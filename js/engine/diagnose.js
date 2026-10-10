@@ -1,0 +1,108 @@
+// Answer checking and error classification. A tag names the *kind* of mistake, so the game
+// can spot a repeating difficulty instead of reacting to a single slip.
+import { smallest, largest } from './generators.js';
+
+const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+const noZeros = (n) => String(n).replace(/0/g, '');
+
+function tagNumber(q, input) {
+  const d = q.data || {};
+  switch (q.skill) {
+    case 'w2d':
+      return noZeros(input) === noZeros(q.answer) ? 'zeros' : 'other';
+    case 'value':
+      if (input === d.d) return 'digit-not-value';
+      return new RegExp(`^${d.d}0*$`).test(String(input)) ? 'wrong-place' : 'other';
+    case 'digitAt':
+      return input < 10 && String(d.n).includes(String(input)) ? 'wrong-place' : 'other';
+    case 'prev': case 'next': case 'secret': {
+      if (input === d.shown - d.delta) return 'direction';
+      const last = d.shown % 10;
+      return (d.delta < 0 && last === 0) || (d.delta > 0 && last === 9) ? 'borrow' : 'other';
+    }
+    case 'add2': case 'add3': {
+      const width = String(q.answer).length;
+      let noCarry = 0;
+      for (let col = 0; col < width; col++) noCarry += (d.addends.reduce((a, n) => a + (Math.floor(n / 10 ** col) % 10), 0) % 10) * 10 ** col;
+      if (input === noCarry || /^10*$/.test(String(Math.abs(input - q.answer)))) return 'carry';
+      if (d.addends.length === 3) {
+        const [a, b, c] = d.addends;
+        if ([a + b, a + c, b + c].includes(input)) return 'missing-addend';
+      }
+      return 'other';
+    }
+    default:
+      return 'other';
+  }
+}
+
+function tagSequence(q, input) {
+  const { step } = q.data;
+  if (input[0] === q.answer[0]) return 'crossing';
+  const d = input[1] - input[0];
+  if (input[2] - input[1] !== d) return 'other';
+  if (d === -step) return 'seq-direction';
+  return d === step ? 'other' : 'wrong-step';
+}
+
+function tagWords(q, input) {
+  const sorted = (a) => a.slice().sort().join('|');
+  return sorted(input) === sorted(q.answer) ? 'words-order' : 'other';
+}
+
+// input: number for 'number'/'vadd', string of digits for 'digits', arrays for the rest.
+export function check(q, input) {
+  let correct;
+  let tag = 'other';
+  switch (q.type) {
+    case 'number': case 'vadd':
+      correct = input === q.answer;
+      if (!correct) tag = tagNumber(q, input);
+      break;
+    case 'digits':
+      correct = input === q.answer;
+      if (!correct) {
+        const other = q.data.mode === 'min' ? largest(q.data.digits) : smallest(q.data.digits);
+        tag = input.startsWith('0') ? 'leading-zero' : input === other ? 'reversed' : 'digit-order';
+      }
+      break;
+    case 'order':
+      correct = same(input, q.answer);
+      if (!correct) tag = same(input, q.answer.slice().reverse()) ? 'descending' : 'compare';
+      break;
+    case 'sequence':
+      correct = same(input, q.answer);
+      if (!correct) tag = tagSequence(q, input);
+      break;
+    case 'words':
+      correct = same(input, q.answer);
+      if (!correct) tag = tagWords(q, input);
+      break;
+    default:
+      throw new Error('unknown question type: ' + q.type);
+  }
+  return { correct, tag: correct ? null : tag };
+}
+
+// Shown when the same kind of mistake repeats. `aid` is the hint level that helps most.
+export const TAG_TIPS = {
+  zeros: 'נראה שהאפסים מבלבלים קצת. בכל חלק (מיליונים, אלפים, יחידות) כותבים שלוש ספרות — וכשלא אומרים כלום, כותבים אפסים.',
+  'words-order': 'המילים נכונות, רק הסדר צריך תיקון: קודם המיליונים, אחר כך האלפים, ובסוף היחידות.',
+  'digit-not-value': 'הספרה עצמה היא לא הערך שלה. הערך תלוי במקום: 7 במקום האלפים שווה 7,000.',
+  'wrong-place': 'כדאי לבדוק שוב באיזה מקום הספרה עומדת. טבלת המבנה העשרוני תעזור.',
+  'leading-zero': 'מספר לא מתחיל ב-0. שמים בהתחלה את הספרה הקטנה ביותר שאינה 0, ומיד אחריה את ה-0.',
+  reversed: 'שימי לב מה מבקשים: את המספר הקטן ביותר או את הגדול ביותר?',
+  'digit-order': 'זכרי: הספרה השמאלית שווה הכי הרבה, ולכן היא הכי חשובה.',
+  direction: 'הקודם קטן ב-1 והעוקב גדול ב-1. כדאי לבדוק לאיזה כיוון מבקשים.',
+  borrow: 'כשהמספר נגמר ב-0 או ב-9, משתנות כמה ספרות בבת אחת. חשבי: מה הקודם ל-100? מה העוקב של 99?',
+  descending: 'מהקטן לגדול — מתחילים במספר הקטן ביותר.',
+  compare: 'משווים ספרה מול ספרה משמאל לימין, עד שמוצאים את המקום הראשון שבו הספרות שונות.',
+  'wrong-step': 'כדאי לבדוק שוב בכמה משתנה כל מספר: חשבי את ההפרש בין שני מספרים סמוכים.',
+  'seq-direction': 'בדקי: האם הסדרה עולה או יורדת?',
+  crossing: 'ההתחלה נכונה! שימי לב למעבר — כשעוברים עשרת, מאה או אלף, משתנות כמה ספרות.',
+  carry: 'אל תשכחי את ההמרה: כשהסכום בטור הוא 10 או יותר, מעבירים 1 לטור הבא.',
+  'missing-addend': 'יש שלושה מחוברים — בדקי שחיברת את כולם בכל טור.',
+};
+
+// How many mistakes of one kind before the game offers help on its own.
+export const REPEAT_THRESHOLD = 2;

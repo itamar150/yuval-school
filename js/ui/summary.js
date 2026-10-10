@@ -1,0 +1,49 @@
+import { stationById, PASS, BONUS } from '../data/stations.js';
+import { ROUND_SIZE } from '../engine/generators.js';
+import { characterPic, itemPic, ITEMS } from '../assets.js';
+import { starsHtml, stageName, celebrate } from './common.js';
+
+export function summaryScreen(root, ctx, { stationId, outcome, solved, alone }) {
+  const { state } = ctx;
+  const station = stationById(stationId);
+  const needPass = Math.ceil(PASS * ROUND_SIZE);
+  const needBonus = Math.ceil(BONUS * ROUND_SIZE);
+
+  const lines = [];
+  if (outcome.unlockedNext) lines.push(`<p class="news good">🔓 נפתחה תחנה חדשה: <b>${stationById(outcome.unlockedNext).name}</b></p>`);
+  if (outcome.finishedAll) lines.push('<p class="news good">🏰 השלמת את כל שבע התחנות במסע!</p>');
+  if (outcome.evolvedTo) lines.push(`<p class="news good">✨ הדמות שלך התפתחה: <b>${stageName(state.character, outcome.evolvedTo)}</b></p>`);
+  if (!outcome.passed) lines.push(`<p class="news">כדי לפתוח את התחנה הבאה צריך ${needPass} תשובות נכונות מתוך ${ROUND_SIZE}. בכל סבב יש שאלות חדשות — עוד ניסיון ואת שם!</p>`);
+  else if (solved < needBonus) lines.push(`<p class="news">עם ${needBonus} תשובות נכונות תקבלי כאן פרס נוסף: ${ITEMS[station.bonus].name}.</p>`);
+  else if (solved < ROUND_SIZE && !state.items.includes(station.special)) lines.push(`<p class="news">סבב מושלם יזכה אותך בפרס המיוחד של התחנה: ${ITEMS[station.special].name}.</p>`);
+
+  root.innerHTML = `
+    <main class="summary" style="--c:${station.color}">
+      <section class="card">
+        <p class="topic">${station.name}</p>
+        <h1>${outcome.score === 1 ? 'סבב מושלם!' : outcome.passed ? 'כל הכבוד!' : 'התקדמת יפה!'}</h1>
+        <div class="summary-hero">
+          ${characterPic(state.character, state.stage, 'char-big')}
+          <div>
+            <div class="big-stars">${starsHtml(outcome.stars)}</div>
+            <p class="score">פתרת נכון <b>${solved}</b> מתוך <b>${ROUND_SIZE}</b></p>
+            <p class="hint-text">מתוכן ${alone} לבד, בלי רמז ובניסיון הראשון</p>
+          </div>
+        </div>
+        ${outcome.newItems.length ? `
+          <div class="prizes">
+            <h2>פרסים חדשים</h2>
+            <div class="prize-row">${outcome.newItems.map((id) => `<div class="prize">${itemPic(id)}<span>${ITEMS[id].name}</span></div>`).join('')}</div>
+          </div>` : ''}
+        ${lines.join('')}
+        <div class="btn-row">
+          ${outcome.passed ? `<button class="btn primary big" id="to-map">למפה</button><button class="btn ghost" id="again">לשחק שוב כאן</button>`
+            : `<button class="btn primary big" id="again">לנסות שוב</button><button class="btn ghost" id="to-map">למפה</button>`}
+        </div>
+      </section>
+    </main>`;
+
+  root.querySelector('#to-map').addEventListener('click', () => ctx.go('map'));
+  root.querySelector('#again').addEventListener('click', () => ctx.go('mission', { stationId }));
+  if (outcome.passed) celebrate();
+}

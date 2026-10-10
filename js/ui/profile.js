@@ -1,0 +1,81 @@
+import { STATIONS, STAGES, SKILL_NAMES, BONUS } from '../data/stations.js';
+import { SKILLS_BY_STATION } from '../engine/generators.js';
+import { passedCount, skillSummary, totalStars } from '../state.js';
+import { CHARACTERS, ITEMS, characterPic, itemPic } from '../assets.js';
+import { stageName, modal } from './common.js';
+
+const LEVELS = { new: 'עוד לא תרגלת', practicing: 'בתרגול', mastered: 'שליטה!' };
+const pct = (x) => Math.round(x * 100) + '%';
+
+export function profileScreen(root, ctx) {
+  const { state } = ctx;
+  const char = CHARACTERS[state.character];
+  const passed = passedCount(state);
+  const source = {};
+  for (const s of STATIONS) {
+    source[s.bonus] = `${pct(BONUS)} ב${s.name}`;
+    source[s.special] = `סבב מושלם ב${s.name}`;
+  }
+
+  root.innerHTML = `
+    <main class="profile">
+      <header class="topbar">
+        <button class="btn small ghost" id="back">→ חזרה למפה</button>
+        <span class="pill">★ ${totalStars(state)} / ${STATIONS.length * 3}</span>
+      </header>
+
+      <section class="card">
+        <h1>${char.name}</h1>
+        <div class="stage-row">
+          ${STAGES.map((st) => {
+            const got = state.stage >= st.stage;
+            return `<div class="stage ${got ? 'got' : 'not'}${state.stage === st.stage ? ' now' : ''}">
+              ${characterPic(state.character, st.stage)}
+              <b>${stageName(state.character, st.stage)}</b>
+              <small>${got ? (state.stage === st.stage ? 'השלב שלך עכשיו' : 'הושג') : `אחרי ${st.need} תחנות (יש לך ${passed})`}</small>
+            </div>`;
+          }).join('')}
+        </div>
+        <button class="btn small" id="switch">להחליף דמות</button>
+      </section>
+
+      <section class="card">
+        <h2>הפרסים שלי (${state.items.length} מתוך ${Object.keys(ITEMS).length})</h2>
+        <div class="item-grid">
+          ${Object.keys(ITEMS).map((id) => {
+            const got = state.items.includes(id);
+            return `<div class="item ${got ? 'got' : 'not'}">${itemPic(id)}<b>${ITEMS[id].name}</b><small>${got ? 'אצלך!' : source[id]}</small></div>`;
+          }).join('')}
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>מה כבר למדתי</h2>
+        <p class="hint-text">"שליטה" מקבלים אחרי כמה תשובות נכונות לבד, ביותר מסבב אחד.</p>
+        ${STATIONS.map((s) => `
+          <div class="skill-block">
+            <h3 style="color:${s.color}">${s.id}. ${s.name}</h3>
+            <table class="skills">
+              <thead><tr><th>מיומנות</th><th>מצב</th><th>הצלחה</th><th>לבד</th><th>רמזים</th></tr></thead>
+              <tbody>${SKILLS_BY_STATION[s.id].map((k) => {
+                const sum = skillSummary(state, k);
+                const none = sum.level === 'new';
+                return `<tr><td>${SKILL_NAMES[k]}</td><td><span class="lvl ${sum.level}">${LEVELS[sum.level]}</span></td>
+                  <td>${none ? '–' : pct(sum.success)}</td><td>${none ? '–' : pct(sum.independence)}</td><td>${none ? '–' : sum.hints}</td></tr>`;
+              }).join('')}</tbody>
+            </table>
+          </div>`).join('')}
+      </section>
+
+      <section class="card">
+        <button class="btn small ghost danger" id="reset">למחוק הכול ולהתחיל מחדש</button>
+      </section>
+    </main>`;
+
+  root.querySelector('#back').addEventListener('click', () => ctx.go('map'));
+  root.querySelector('#switch').addEventListener('click', () => ctx.go('start'));
+  root.querySelector('#reset').addEventListener('click', async () => {
+    const yes = await modal({ title: 'למחוק את כל ההתקדמות?', html: '<p>הכוכבים, הפרסים והשלב של הדמות יימחקו. אי אפשר לבטל את זה.</p>', yes: 'לא, להשאיר הכול', no: 'כן, למחוק' });
+    if (!yes) { ctx.store.reset(); ctx.go('start'); }
+  });
+}

@@ -1,0 +1,30 @@
+// The seven learning stations. Game data only — pictures live in assets.js.
+export const PASS = 0.6;
+export const BONUS = 0.8;
+export const PERFECT = 1;
+
+export const STATIONS = [
+  { id: 1, name: 'עמק המספרים', topic: 'מספרים בספרות ובמילים', intro: 'בעמק הזה כל מספר נכתב בשתי דרכים: בספרות ובמילים. עזרי לתושבים לתרגם!', color: '#4caf6a', bonus: 'collect-crystal', special: 'item-backpack' },
+  { id: 2, name: 'מערת הערך', topic: 'המבנה העשרוני וערך הספרה', intro: 'במערה כל ספרה זוהרת לפי המקום שלה. גלי כמה שווה כל ספרה.', color: '#6a5ae0', bonus: 'collect-star', special: 'item-power-crystal' },
+  { id: 3, name: 'בית המלאכה למספרים', topic: 'בניית מספרים מספרות', intro: 'בבית המלאכה בונים מספרים! הרכיבי את המספר הקטן ביותר או הגדול ביותר.', color: '#e09a2b', bonus: 'collect-compass', special: 'item-scarf' },
+  { id: 4, name: 'גשר המספרים', topic: 'המספר הקודם והמספר העוקב', intro: 'כדי לחצות את הגשר צריך למצוא את השכנים של כל מספר: הקודם והעוקב.', color: '#2aa7d8', bonus: 'collect-potion', special: 'item-wand' },
+  { id: 5, name: 'שביל הסדר', topic: 'סידור מספרים מהקטן לגדול', intro: 'אבני השביל התבלבלו! סדרי את המספרים מהקטן לגדול כדי להמשיך.', color: '#3f9d4f', bonus: 'collect-chest', special: 'item-glow-star' },
+  { id: 6, name: 'יער הדפוסים', topic: 'סדרות וחוקיות', intro: 'ביער הקסום כל סדרה מסתירה חוקיות. גלי אותה והמשיכי את הסדרה.', color: '#9a4fd6', bonus: 'collect-wings', special: 'item-ribbon' },
+  { id: 7, name: 'טירת החיבור', topic: 'חיבור במאונך', intro: 'שערי הטירה נפתחים רק למי שפותרת תרגילי חיבור. בהצלחה!', color: '#d6557f', bonus: 'collect-trophy', special: 'collect-crown' },
+];
+
+export const stationById = (id) => STATIONS.find((s) => s.id === id);
+
+// Character growth is separate from the stations: it depends on how many stations were passed.
+export const STAGES = [
+  { stage: 1, name: 'ניצן קסום', need: 0 },
+  { stage: 2, name: 'מגלה המספרים', need: 3 },
+  { stage: 3, name: 'שומרת המספרים', need: 7 },
+];
+
+export const SKILL_NAMES = {
+  w2d: 'ממילים לספרות', d2w: 'מספרות למילים', value: 'ערך הספרה', digitAt: 'ספרה לפי מקום',
+  buildMin: 'המספר הקטן ביותר', buildMax: 'המספר הגדול ביותר', prev: 'המספר הקודם', next: 'המספר העוקב',
+  secret: 'המספר הסודי', order: 'סידור מספרים', sequence: 'השלמת סדרה', step: 'גילוי החוקיות',
+  add2: 'חיבור שני מחוברים', add3: 'חיבור שלושה מחוברים',
+};
