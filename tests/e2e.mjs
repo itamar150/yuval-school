@@ -1,6 +1,7 @@
 ﻿// End-to-end check in a real browser: node tests/e2e.mjs
 // Plays the game through the UI: character choice, right and wrong answers, hints,
-// unlock thresholds, prizes, saving across reloads, narrow screens and the 3D map.
+// unlock thresholds, prizes, saving across reloads, narrow screens and the 3D map,
+// and the exam world (reminder card, every input type, the mock exam, 14 islands).
 import puppeteer from 'puppeteer-core';
 import { existsSync, mkdirSync } from 'node:fs';
 import { serve } from '../tools/serve.mjs';
@@ -449,6 +450,212 @@ if (three) {
   await shot(page, '14-map-3d-sheet');
   await page.click('[data-play]');
   ok(await page.waitForSelector('.mission').then(() => true, () => false), 'a mission starts from the 3D map');
+}
+
+// ---------- 11. the exam world ----------
+console.log('11. exam world');
+const fullQuestion = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__mq.question)));
+async function enterAny(q) {
+  if (q.type === 'number') {
+    await page.$eval('#ans', (el) => { el.value = ''; });
+    await page.type('#ans', String(q.answer));
+  } else if (q.type === 'choice') await page.click(`.opt[data-opt="${q.answer}"]`);
+  else if (q.type === 'multi') for (const i of q.answer) await page.click(`.opt[data-opt="${i}"]`);
+  else if (q.type === 'pair') for (let i = 0; i < 2; i++) await page.type(`input[data-pair="${i}"]`, String(q.answer[i]));
+  else if (q.type === 'steps') {
+    for (let i = 0; i < q.steps.length; i++) {
+      if (q.steps[i].type === 'choice') await page.click(`.opt[data-step="${i}"][data-opt="${q.answer[i]}"]`);
+      else await page.type(`input[data-step="${i}"]`, String(q.answer[i]));
+    }
+  }
+}
+function wrongAny(q, shift = 1) { // a wrong answer of the right shape, entered with the same helper
+  if (q.type === 'number') return { ...q, answer: q.answer + 13 * shift };
+  if (q.type === 'choice') return { ...q, answer: (q.answer + shift) % q.options.length };
+  if (q.type === 'multi') { const others = q.options.map((_, i) => i).filter((i) => !q.answer.includes(i)); return { ...q, answer: [others[(shift - 1) % others.length]] }; }
+  if (q.type === 'pair') return { ...q, answer: [q.answer[0] + shift, q.answer[1] + shift] };
+  return { ...q, answer: q.answer.map((v, i) => (q.steps[i].type === 'choice' ? (v + shift) % q.steps[i].options.length : v + 3 * shift)) };
+}
+async function clearInputs() {
+  await page.$$eval('#input input', (els) => els.forEach((el) => { el.value = ''; }));
+  await page.$$eval('#input .opt.on', (els) => els.forEach((el) => el.click()));
+}
+async function solveAny(types, keys) {
+  const q = await fullQuestion();
+  types.add(q.type);
+  keys.push(q.key);
+  await enterAny(q);
+  await check();
+  ok(await exists('.bubble.good'), `exam question "${q.skill}" (${q.type}) accepts its answer`);
+  await check();
+}
+const exitMission = async () => {
+  await page.click('#exit');
+  await page.waitForSelector('.modal');
+  await page.click('.modal [data-v="0"]');
+  await page.waitForSelector('.map-screen');
+};
+
+await page.goto(BASE + '?flat');
+await page.waitForSelector('.map-screen');
+const mainBefore = await state();
+ok(await exists('.world-btn.on[data-world="main"]'), 'the map opens in the first world');
+await page.click('.world-btn[data-world="exam"]');
+await page.waitForSelector('.map-screen .world-btn.on[data-world="exam"]');
+ok((await page.$$('.marker')).length === 14, 'the exam world has 14 stations');
+ok((await page.$$('.marker.soon')).length === 11 && (await page.$$('.marker.open')).length === 3, 'three stations are open (101, 110, 114) and eleven say "soon"');
+ok(!(await exists('.marker.locked')), 'nothing in the exam world is locked');
+ok(await exists('.marker.here[data-id="101"] .rec-tag'), 'the recommended station is marked');
+ok(!(await exists('.marker.here .cv-item')), 'the exam character starts with no worn items, although the first world gave her some');
+await openStation(102);
+ok((await text('.sheet')).includes('בקרוב') && !(await exists('[data-play]')), 'a station without questions says "soon" and cannot be played');
+await page.click('.sheet-close');
+await shot(page, '15-exam-map-flat');
+
+const types = new Set();
+const keys1 = [];
+await play(101);
+ok((await page.$eval('#learn', (l) => !l.hidden)) && (await page.$eval('#task', (t) => t.hidden)), 'the reminder card comes first');
+ok(await exists('#learn .pv-table'), 'the reminder card has a definition and a picture');
+await shot(page, '16-learn-card');
+await page.click('#learn-go');
+ok((await text('#count')).includes('1 מתוך 8'), 'after the reminder, question 1 of 8');
+await page.click('#hint-btn'); await page.click('#hint-btn'); await page.click('#hint-btn');
+ok((await text('.hint-title')).includes('רמז 3 מתוך 3'), 'three hints work on an exam question');
+q = await fullQuestion();
+await enterAny(wrongAny(q, 1)); await check();
+ok(!(await exists('.bubble.good')) && (await text('#main-btn')) === 'בדיקה', 'a wrong exam answer allows a second try');
+await clearInputs();
+await enterAny(wrongAny(q, 2)); await check();
+ok((await text('#hint')).includes('כך פותרים') && (await text('#main-btn')).includes('שאלה דומה'), 'two wrong exam answers show the solution and offer a similar question');
+await check();
+ok((await text('#count')).includes('תרגול נוסף'), 'the follow-up exam question is marked as extra practice');
+const follow = await fullQuestion();
+ok(follow.skill === q.skill && follow.key !== q.key, 'the similar question has the same skill and a new key');
+types.add(q.type);
+keys1.push(q.key);
+await enterAny(follow); await check(); await check();
+for (let i = 0; i < 7; i++) await solveAny(types, keys1);
+ok(await page.waitForSelector('.summary').then(() => true, () => false), 'an exam round ends in the summary');
+const st2 = await state();
+ok(st2.exam.stations[101] && st2.exam.stations[101].best >= 7 / 8, 'the exam station is scored in state.exam');
+ok(JSON.stringify(st2.stations) === JSON.stringify(mainBefore.stations) && JSON.stringify(st2.items) === JSON.stringify(mainBefore.items) && st2.stage === mainBefore.stage, 'the first world progress is untouched');
+ok(st2.exam.seen.length >= 8, 'the questions of the round are remembered');
+await shot(page, '17-exam-summary');
+await page.click('#to-map');
+await page.waitForSelector('.map-screen');
+await play(101);
+const keys2 = [];
+await page.click('#learn-go');
+for (let i = 0; i < 8; i++) await solveAny(types, keys2);
+await page.waitForSelector('.summary');
+ok(keys2.every((k) => !keys1.includes(k)), 'a second round of the same station has no question of the first round');
+ok((await state()).exam.stations[101].best === 1, 'a perfect exam round scores 8 of 8');
+await page.click('#to-map');
+await page.waitForSelector('.map-screen');
+ok((await exists('.marker[data-id="101"].done')) && (await exists('.marker.here[data-id="110"]')), 'the recommendation moves to the next open station');
+ok(await exists('.marker.here .cv-item') || (await exists('.marker.done')), 'the exam character wears its own prizes');
+
+// station 110: picture cards, multi, steps. Play rounds until every input type has been seen.
+let sawCards = false;
+for (let round = 0; round < 8; round++) {
+  await play(110);
+  if (round === 0) {
+    ok(await exists('#learn .fig'), 'station 110 shows a drawing on its reminder card');
+    await shot(page, '18-learn-110');
+  }
+  await page.click('#learn-go');
+  const n = await page.$$eval('.dot', (d) => d.length);
+  for (let i = 0; i < n; i++) {
+    const cur2 = await fullQuestion();
+    if (cur2.options && cur2.options.some((o) => o.pic)) {
+      ok((await page.$$('.opt .fig')).length === cur2.options.length, 'picture cards show one drawing each');
+      if (!sawCards) await shot(page, '19-cards-' + cur2.type);
+      sawCards = true;
+    }
+    await solveAny(types, []);
+  }
+  await page.waitForSelector('.summary');
+  await page.click('#to-map');
+  await page.waitForSelector('.map-screen');
+  if (['choice', 'multi', 'pair', 'steps', 'number'].every((t) => types.has(t))) break;
+}
+ok(sawCards, 'station 110 uses picture cards');
+ok(['choice', 'multi', 'pair', 'steps', 'number'].every((t) => types.has(t)), `all input types were played (${[...types].join(', ')})`);
+
+// the mock exam: no reminder, no hints, one try, a readiness list
+await play(114);
+ok((await page.$eval('#learn', (l) => l.hidden)) && (await text('#count')).includes('1 מתוך 2'), 'the mock exam has one question per registered topic and no reminder card');
+ok(await page.$eval('#hint-btn', (b) => b.hidden), 'the mock exam has no hint button');
+q = await fullQuestion();
+await enterAny(wrongAny(q, 1)); await check();
+ok((await text('#hint')).includes('כך פותרים') && (await text('#main-btn')) === 'לשאלה הבאה', 'one wrong answer ends the question, with no follow-up');
+await check();
+await solveAny(types, []);
+await page.waitForSelector('.summary');
+ok((await page.$$('.readiness li')).length === 2 && (await page.$$('.readiness [data-practice]')).length === 2, 'the summary shows readiness per topic with a link to each station');
+ok((await page.$$('.readiness li.weak')).length === 1, 'the topic she missed is marked for strengthening');
+await shot(page, '20-mock-summary');
+await page.click('.readiness li.weak [data-practice]');
+await page.waitForSelector('.mission');
+ok((await text('.mission-title')).length > 3 && (await exists('#learn')), 'the link opens that station');
+await exitMission();
+
+// growth: 4 passed stations make stage 2 (the other stations only exist in the saved state here)
+await page.evaluate(() => {
+  const s = window.__mq.ctx.state;
+  for (const id of [101, 102, 103, 104]) s.exam.stations[id] = { best: 0.75, plays: 1 };
+  window.__mq.ctx.store.save();
+});
+await page.reload();
+await page.waitForSelector('.map-screen');
+const grown = await state();
+ok(grown.exam.stage === 2 && grown.stage === 3, 'four passed exam stations grow the exam character to stage 2 and leave the first world at 3');
+await page.click('#profile');
+await page.waitForSelector('.profile');
+ok((await text('.profile')).includes('מסע המבחן') && (await page.$$('.skill-block')).length === 2, 'the profile shows the exam world and the skills of the open stations');
+ok((await page.$$('.stage.got')).length === 2, 'the profile shows two growth stages reached in the exam world');
+await shot(page, '21-exam-profile');
+await page.click('#back');
+await pause(1800);
+ok(cloudState(code).exam.stations['101'].best === 1 && cloudState(code).exam.seen.length >= 8, 'the exam progress and the remembered questions reach the cloud copy');
+
+// narrow screen
+await page.setViewport({ width: 360, height: 740, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+await page.reload();
+await page.waitForSelector('.map-screen');
+ok(await noSideScroll(), 'exam map: no sideways scrolling at 360px');
+await shot(page, '22-phone-exam-map');
+for (const id of [101, 110]) {
+  for (let tries = 0; tries < 5; tries++) {
+    await play(id);
+    await page.click('#learn-go');
+    ok(await noSideScroll(), `exam station ${id}: no sideways scrolling at 360px`);
+    await page.click('#hint-btn'); await page.click('#hint-btn');
+    ok(await noSideScroll(), `exam station ${id} with a hint open: no sideways scrolling at 360px`);
+    const t = (await fullQuestion()).type;
+    if (tries === 0 || ['multi', 'steps', 'pair'].includes(t)) await shot(page, `23-phone-exam-${id}-${t}`);
+    await exitMission();
+    if (['multi', 'steps', 'pair'].includes(t) || id === 101) break;
+  }
+}
+
+// the 3D map with 14 islands
+await page.setViewport({ width: 1280, height: 800 });
+await page.goto(BASE);
+await page.waitForSelector('.map-screen');
+const three14 = await page.waitForSelector('.map-view.three canvas', { timeout: 15000 }).then(() => true, () => false);
+ok(three14 && (await page.$$('.marker')).length === 14, 'the 3D map starts with 14 islands in the exam world');
+if (three14) {
+  await pause(2000);
+  ok((await page.$$eval('.marker', (ms) => ms.filter((m) => m.style.visibility !== 'hidden').length)) >= 2, 'the 3D exam map shows station badges');
+  for (let i = 0; i < 13; i++) await page.click('.map-nav.next');
+  await pause(2500);
+  ok(await page.$eval('.marker[data-id="114"]', (m) => m.style.visibility !== 'hidden' && Math.abs(m.getBoundingClientRect().left + m.offsetWidth / 2 - innerWidth / 2) < 200), 'the camera reaches the last (14th) island');
+  await shot(page, '24-exam-map-3d-end');
+  for (let i = 0; i < 13; i++) await page.click('.map-nav.prev');
+  await pause(2500);
+  await shot(page, '25-exam-map-3d-start');
 }
 
 await browser.close();

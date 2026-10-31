@@ -1,6 +1,7 @@
-import { STATIONS, STAGES, SKILL_NAMES, BONUS } from '../data/stations.js';
+import { WORLDS, SKILL_NAMES, BONUS } from '../data/stations.js';
 import { SKILLS_BY_STATION } from '../engine/generators.js';
-import { passedCount, skillSummary, totalStars, isWearable, sparkles } from '../state.js';
+import { skillsOf } from '../engine/exam/index.js';
+import { passedCount, skillSummary, totalStars, isWearable, sparkles, progressOf, currentWorld } from '../state.js';
 import { CHARACTERS, ITEMS, characterPic, itemPic } from '../assets.js';
 import { stageName, modal, heroView } from './common.js';
 import { clearRound } from '../roundStore.js';
@@ -11,7 +12,11 @@ const pct = (x) => Math.round(x * 100) + '%';
 export function profileScreen(root, ctx) {
   const { state } = ctx;
   const char = CHARACTERS[state.character];
-  const passed = passedCount(state);
+  const world = currentWorld(state);
+  const { stations: STATIONS, stages: STAGES } = WORLDS[world];
+  const prog = progressOf(state, world);
+  const passed = passedCount(state, world);
+  const skillsFor = (id) => (world === 'exam' ? skillsOf(id) : SKILLS_BY_STATION[id]);
   const source = {};
   for (const s of STATIONS) {
     source[s.wear] = `מעבר ${s.name}`;
@@ -22,22 +27,23 @@ export function profileScreen(root, ctx) {
     <main class="profile">
       <header class="topbar">
         <button class="btn small ghost" id="back">→ חזרה למפה</button>
-        <span class="pill"><bdi dir="ltr">★ ${totalStars(state)} / ${STATIONS.length * 3}</bdi></span>
+        <span class="pill"><bdi dir="ltr">★ ${totalStars(state, world)} / ${STATIONS.length * 3}</bdi></span>
       </header>
 
       <section class="card">
         <h1>${char.name}</h1>
+        <p class="hint-text">${WORLDS[world].name}</p>
         <div class="stage-row">
           ${STAGES.map((st) => {
-            const got = state.stage >= st.stage;
-            return `<div class="stage ${got ? 'got' : 'not'}${state.stage === st.stage ? ' now' : ''}">
-              ${state.stage === st.stage ? heroView(state) : characterPic(state.character, st.stage)}
+            const got = prog.stage >= st.stage;
+            return `<div class="stage ${got ? 'got' : 'not'}${prog.stage === st.stage ? ' now' : ''}">
+              ${prog.stage === st.stage ? heroView(state) : characterPic(state.character, st.stage)}
               <b>${stageName(state.character, st.stage)}</b>
-              <small>${got ? (state.stage === st.stage ? 'השלב שלך עכשיו' : 'הושג') : `אחרי ${st.need} תחנות (יש לך ${passed})`}</small>
+              <small>${got ? (prog.stage === st.stage ? 'השלב שלך עכשיו' : 'הושג') : `אחרי ${st.need} תחנות (יש לך ${passed})`}</small>
             </div>`;
           }).join('')}
         </div>
-        <p class="hint-text">ניצוצות קסם: ${sparkles(state).length} מתוך ${STATIONS.length} · כל סבב מושלם בתחנה מוסיף ניצוץ.</p>
+        <p class="hint-text">ניצוצות קסם: ${sparkles(state, world).length} מתוך ${STATIONS.length} · כל סבב מושלם בתחנה מוסיף ניצוץ.</p>
         <button class="btn small" id="switch">להחליף דמות</button>
       </section>
 
@@ -51,10 +57,10 @@ export function profileScreen(root, ctx) {
       </section>
 
       <section class="card">
-        <h2>הפרסים שלי (${state.items.length} מתוך ${Object.keys(ITEMS).length})</h2>
+        <h2>הפרסים שלי (${prog.items.length} מתוך ${Object.keys(ITEMS).length})</h2>
         <div class="item-grid">
           ${Object.keys(ITEMS).map((id) => {
-            const got = state.items.includes(id);
+            const got = prog.items.includes(id);
             return `<div class="item ${got ? 'got' : 'not'}">${itemPic(id)}<b>${ITEMS[id].name}</b><small>${got ? (isWearable(id) ? 'על הדמות!' : 'באוסף') : source[id]}</small></div>`;
           }).join('')}
         </div>
@@ -63,13 +69,13 @@ export function profileScreen(root, ctx) {
       <section class="card">
         <h2>מה כבר למדתי</h2>
         <p class="hint-text">"שליטה" מקבלים אחרי כמה תשובות נכונות לבד, ביותר מסבב אחד.</p>
-        ${STATIONS.map((s) => `
+        ${STATIONS.filter((s) => skillsFor(s.id)?.length).map((s) => `
           <div class="skill-block">
-            <h3 style="color:${s.color}">${s.id}. ${s.name}</h3>
+            <h3 style="color:${s.color}">${world === 'exam' ? s.id - 100 : s.id}. ${s.name}</h3>
             <table class="skills">
               <thead><tr><th>מיומנות</th><th>מצב</th><th>הצלחה</th><th>לבד</th><th>רמזים</th></tr></thead>
-              <tbody>${SKILLS_BY_STATION[s.id].map((k) => {
-                const sum = skillSummary(state, k);
+              <tbody>${skillsFor(s.id).map((k) => {
+                const sum = skillSummary(state, k, world);
                 const none = sum.level === 'new';
                 return `<tr><td>${SKILL_NAMES[k]}</td><td><span class="lvl ${sum.level}">${LEVELS[sum.level]}</span></td>
                   <td>${none ? '–' : pct(sum.success)}</td><td>${none ? '–' : pct(sum.independence)}</td><td>${none ? '–' : sum.hints}</td></tr>`;

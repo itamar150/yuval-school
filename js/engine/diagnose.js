@@ -50,9 +50,30 @@ function tagWords(q, input) {
   return sorted(input) === sorted(q.answer) ? 'words-order' : 'other';
 }
 
+// Exam-world questions name their expected mistakes: q.misses = [{ value, tag }] (value has the shape of
+// the answer), and a choice or multi option may carry a tag of its own.
+const missTag = (q, input) => (q.misses || []).find((m) => JSON.stringify(m.value) === JSON.stringify(input))?.tag;
+
+function tagMulti(q, input) {
+  const wrong = input.find((i) => !q.answer.includes(i));
+  if (wrong === undefined) return 'multi-missing';
+  return q.options[wrong]?.tag || 'multi-extra';
+}
+
+function tagSteps(q, input) {
+  const first = input.findIndex((x, i) => x !== q.answer[i]);
+  return first === 0 ? 'steps-first' : 'steps-later';
+}
+
 // input: number for 'number'/'vadd', string of digits for 'digits', arrays for the rest.
+// 'choice' takes the index of the chosen option, 'multi' the sorted indexes, 'pair' two numbers,
+// 'steps' one entry per step (a number, or an option index for a choice step).
 const SHAPES = {
   number: Number.isFinite, vadd: Number.isFinite,
+  choice: Number.isInteger,
+  multi: (x) => Array.isArray(x) && x.length > 0 && x.every(Number.isInteger),
+  pair: (x) => Array.isArray(x) && x.length === 2 && x.every(Number.isFinite),
+  steps: (x) => Array.isArray(x) && x.length > 0 && x.every(Number.isFinite),
   digits: (x) => typeof x === 'string',
   order: Array.isArray, sequence: (x) => Array.isArray(x) && x.length === 3, words: Array.isArray,
 };
@@ -65,7 +86,23 @@ export function check(q, input) {
   switch (q.type) {
     case 'number': case 'vadd':
       correct = input === q.answer;
-      if (!correct) tag = tagNumber(q, input);
+      if (!correct) tag = missTag(q, input) || tagNumber(q, input);
+      break;
+    case 'choice':
+      correct = input === q.answer;
+      if (!correct) tag = q.options[input]?.tag || 'other';
+      break;
+    case 'multi':
+      correct = same(input.slice().sort((a, b) => a - b), q.answer);
+      if (!correct) tag = tagMulti(q, input);
+      break;
+    case 'pair':
+      correct = same(input, q.answer);
+      if (!correct) tag = missTag(q, input) || 'other';
+      break;
+    case 'steps':
+      correct = input.length === q.answer.length && same(input, q.answer);
+      if (!correct) tag = missTag(q, input) || tagSteps(q, input);
       break;
     case 'digits':
       correct = input === q.answer;
@@ -110,6 +147,32 @@ export const TAG_TIPS = {
   crossing: 'ההתחלה נכונה! שימי לב למעבר — כשעוברים עשרת, מאה או אלף, משתנות כמה ספרות.',
   carry: 'אל תשכחי את ההמרה: כשהסכום בטור הוא 10 או יותר, מעבירים 1 לטור הבא.',
   'missing-addend': 'יש שלושה מחוברים — בדקי שחיברת את כולם בכל טור.',
+  // exam world
+  'zero-gap': 'נראה שחסר 0. כשאין חלק במקום מסוים כותבים שם 0. למשל ב-40,000 + 300 + 7 אין אלפים ואין עשרות, ולכן כותבים 40,307.',
+  'pv-place': 'כל חלק בפירוק צריך לעמוד במקום שלו. בדקי שוב: ספרת העשרות היא כפול 10, ספרת המאות כפול 100.',
+  'pv-swap': 'שימי לב: הספרות הן אותן ספרות, אבל כל ספרה צריכה לעמוד במקום שלה במספר.',
+  regroup: 'כשיש 10 או יותר מאותו מקום, מעבירים למקום שמשמאלו: 12 מאות הן אלף אחד ועוד 2 מאות.',
+  'digit-vs-count': 'ספרת המאות היא רק הספרה שבמקום המאות. מספר המאות הוא כל מה שכתוב משמאל לקו, כולל האלפים.',
+  'round-up': 'מבקשים רק שלמים. מה שנשאר ולא מספיק לעוד אחד — לא סופרים.',
+  'change-digit': 'ההפרש בין הספרות הוא לא התשובה. צריך להכפיל בערך של המקום: ספרה במקום המאות שווה פי 100.',
+  'swap-pair': 'הסדר חשוב: קודם כמה אריזות מלאות, ואחר כך כמה נשארו.',
+  'multi-missing': 'מצאת נכון, אבל יש עוד כתובים שמתאימים. בדקי את כל האפשרויות.',
+  'multi-extra': 'אחת האפשרויות שסימנת לא מתאימה. בדקי כל אחת בנפרד.',
+  'steps-first': 'השלב הראשון עוד לא נכון. כל השלבים הבאים נשענים עליו.',
+  'steps-later': 'השלבים הראשונים נכונים! בדקי שוב את השלב הבא.',
+  'side-as-diagonal': 'צלע היא קטע שמחבר שני קודקודים שכנים. אלכסון מחבר שני קודקודים שאינם שכנים.',
+  'midline-as-diagonal': 'אלכסון חייב להתחיל וגם להסתיים בקודקוד. קטע שמגיע לאמצע של צלע אינו אלכסון.',
+  'kind-mixup': 'בדקי את שני הקצוות של הקטע האדום: האם שניהם קודקודים? ואם כן, האם הם שכנים?',
+  'count-sides': 'מספר האלכסונים אינו מספר הצלעות. אלכסון מחבר שני קודקודים שאינם שכנים, וכל אלכסון נספר פעם אחת.',
+  'one-vertex': 'מקודקוד אחד יוצאים רק חלק מהאלכסונים. כדי לספור את כולם עוברים על כל הקודקודים, בלי לספור אלכסון פעמיים.',
+  'concave-one': 'גם במרובע קעור יש 2 אלכסונים. האלכסון שיוצא מחוץ לצורה הוא עדיין אלכסון.',
+  'vertex-all': 'לא לכל קודקוד אחר מגיע אלכסון: אל שני השכנים מגיעות צלעות, ואי אפשר לחבר קודקוד לעצמו.',
+  'equal-always': 'האלכסונים שווים תמיד רק במלבן ובריבוע. בצורות אחרות הם יכולים להיות שונים באורכם.',
+  'perp-always': 'האלכסונים ניצבים זה לזה תמיד רק במעוין ובריבוע.',
+  'bisect-always': 'בדלתון רק אחד האלכסונים חוצה את השני. שני האלכסונים חוצים זה את זה — זו תכונה של מקבילית.',
+  'shape-mixup': 'בדקי כל מרובע מול התכונות: מקבילית — חוצים זה את זה; מלבן — גם שווים; מעוין — גם ניצבים; ריבוע — כל אלה.',
+  'half-forgot': 'האלכסונים חוצים זה את זה. הקטע שמהקודקוד עד נקודת המפגש הוא חצי מהאלכסון.',
+  'half-wrong': 'במלבן וריבוע האלכסון השני שווה לראשון, בלי לחלק בשניים.',
 };
 
 // How many mistakes of one kind before the game offers help on its own.

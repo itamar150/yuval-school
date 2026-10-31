@@ -1,6 +1,6 @@
 import { STAGES } from '../data/stations.js';
 import { CHARACTERS, ITEMS, WEAR, WEAR_ORDER, pic, characterImage } from '../assets.js';
-import { sparkles } from '../state.js';
+import { sparkles, progressOf, currentWorld } from '../state.js';
 
 // The character with everything it has earned: worn items, an aura and one sparkle
 // per perfect station. `fresh` items get a "putting it on" animation.
@@ -26,7 +26,11 @@ export function characterView(charId, stage, items = [], sparkleColors = [], cls
     </div>`;
 }
 
-export const heroView = (state, cls = '', fresh = []) => characterView(state.character, state.stage, state.items, sparkles(state), cls, fresh);
+// The character as she is in the current world: the exam world has its own growth stage and worn items.
+export function heroView(state, cls = '', fresh = [], world = currentWorld(state)) {
+  const prog = progressOf(state, world);
+  return characterView(state.character, prog.stage, prog.items, sparkles(state, world), cls, fresh);
+}
 
 export function starsHtml(count, max = 3) {
   let out = '';

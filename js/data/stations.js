@@ -15,7 +15,38 @@ export const STATIONS = [
   { id: 7, name: 'טירת החיבור', topic: 'חיבור במאונך', intro: 'שערי הטירה נפתחים רק למי שפותרת תרגילי חיבור. בהצלחה!', color: '#d6557f', wear: 'collect-crown', bonus: 'collect-trophy' },
 ];
 
-export const stationById = (id) => STATIONS.find((s) => s.id === id);
+
+// ---------- the exam world ("מסע המבחן") ----------
+// Same shape as STATIONS, plus `art` (1-7): which existing picture set (background, island, 3D decor) the
+// station reuses. Prizes reuse the existing images too, but the exam world owns its own copy of them.
+// The questions and the reminder card of a topic live in js/engine/exam/<topic>.js; a station whose
+// topic is not registered in js/engine/exam/index.js shows as "בקרוב".
+const examStation = (id, name, topic, intro, color, art, wear, bonus, extra = {}) => ({ id, name, topic, intro, color, art, wear, bonus, ...extra });
+export const MOCK_STATION = 114;
+export const EXAM_STATIONS = [
+  examStation(101, 'מכרה הערכים', 'מבנה עשרוני', 'במכרה מפרקים מספרים לחלקים ומרכיבים אותם בחזרה. שימי לב לאפסים!', '#6a5ae0', 2, 'item-backpack', 'collect-crystal'),
+  examStation(102, 'מסילת הקפיצות', 'ישר המספרים', 'על המסילה כל קפיצה היא בגודל אחר. גלי את הגודל ומצאי את המקום.', '#2aa7d8', 4, 'item-power-crystal', 'collect-star'),
+  examStation(103, 'עיר הפסים', 'מקבילות ומאונכות', 'בעיר יש רחובות שלא נפגשים לעולם, ורחובות שנפגשים בפינה ישרה. מי מי?', '#4caf6a', 1, 'item-scarf', 'collect-compass'),
+  examStation(104, 'גן הראשוניים', 'מספרים ראשוניים ופריקים', 'בגן גדלים רק מספרים ראשוניים. תבדקי מי באמת שייך לכאן.', '#3f9d4f', 5, 'item-wand', 'collect-potion'),
+  examStation(105, 'מפעל הפעולות', 'ארבע פעולות וחילוק ארוך', 'במפעל מחברים, מחסרים, מכפילים ומחלקים. כל תרגיל נבדק בקפידה.', '#e09a2b', 3, 'item-glow-star', 'collect-chest'),
+  examStation(106, 'מגדל הסוגריים', 'סדר פעולות', 'במגדל יש סדר קבוע: קודם הסוגריים. מי פותרת ראשון?', '#9a4fd6', 7, 'item-ribbon', 'collect-wings'),
+  examStation(107, 'מצפן הזוויות', 'זוויות', 'המצפן מראה לכל כיוון זווית אחרת: חדה, ישרה, קהה או שטוחה.', '#17a2c9', 6, 'collect-crown', 'collect-trophy'),
+  examStation(108, 'ארמון הנעלם', 'מציאת הנעלם', 'בארמון מסתתר מספר חסר בכל תרגיל. מצאי אותו!', '#d6557f', 7, 'item-backpack', 'collect-crystal'),
+  examStation(109, 'שוק האומדן', 'עיגול ואומדן', 'בשוק לא תמיד צריך תשובה מדויקת. מספיק לדעת בערך כמה.', '#e98b2a', 1, 'item-power-crystal', 'collect-star'),
+  examStation(110, 'מגרש הדגלים', 'אלכסונים', 'במגרש הדגלים מותחים חבלים בין הקודקודים. איזה חבל הוא אלכסון?', '#c94f4f', 5, 'item-scarf', 'collect-compass'),
+  examStation(111, 'מאפיית השברים', 'שברים', 'במאפייה כל עוגה נחתכת לחלקים שווים. כמה חלקים לקחנו?', '#e0709a', 3, 'item-wand', 'collect-potion'),
+  examStation(112, 'חוות הגדרות', 'שטח והיקף', 'בחווה מודדים גדרות ושדות. מה מודדים כאן: שטח או היקף?', '#5a9d2f', 6, 'item-glow-star', 'collect-chest'),
+  examStation(113, 'נמל המשימות', 'בעיות דו־שלביות', 'בנמל כל משימה היא סיפור קטן בשני שלבים. הגיעי עד לתשובה המלאה.', '#2a86b8', 4, 'item-ribbon', 'collect-wings'),
+  examStation(MOCK_STATION, 'טירת המבחן', 'מבחן דמה', 'מבחן דמה: שאלה מכל נושא, בלי רמזים ובניסיון אחד. בהצלחה!', '#7a4fd6', 7, 'collect-crown', 'collect-trophy', { exam: true }),
+];
+export const EXAM_STAGES = [
+  { stage: 1, name: 'ניצן קסום', need: 0 },
+  { stage: 2, name: 'מגלה המספרים', need: 4 },
+  { stage: 3, name: 'שומרת המספרים', need: 8 },
+];
+
+export const worldOfStation = (id) => (id >= 100 ? 'exam' : 'main');
+export const stationById = (id) => STATIONS.find((s) => s.id === id) || EXAM_STATIONS.find((s) => s.id === id);
 
 // Character growth is separate from the stations: it depends on how many stations were passed.
 export const STAGES = [
@@ -29,4 +60,9 @@ export const SKILL_NAMES = {
   buildMin: 'המספר הקטן ביותר', buildMax: 'המספר הגדול ביותר', prev: 'המספר הקודם', next: 'המספר העוקב',
   secret: 'המספר הסודי', order: 'סידור מספרים', sequence: 'השלמת סדרה', step: 'גילוי החוקיות',
   add2: 'חיבור שני מחוברים', add3: 'חיבור שלושה מחוברים',
+};
+
+export const WORLDS = {
+  main: { id: 'main', name: 'מסע המספרים', stations: STATIONS, stages: STAGES },
+  exam: { id: 'exam', name: 'מסע המבחן', stations: EXAM_STATIONS, stages: EXAM_STAGES },
 };

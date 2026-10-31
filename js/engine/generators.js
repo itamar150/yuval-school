@@ -16,8 +16,8 @@ export function makeRng(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-const ri = (rng, lo, hi) => lo + Math.floor(rng() * (hi - lo + 1));
-const pick = (rng, arr) => arr[Math.floor(rng() * arr.length)];
+export const ri = (rng, lo, hi) => lo + Math.floor(rng() * (hi - lo + 1));
+export const pick = (rng, arr) => arr[Math.floor(rng() * arr.length)];
 export function shuffle(rng, arr) {
   const a = arr.slice();
   for (let i = a.length - 1; i > 0; i--) {
@@ -26,7 +26,7 @@ export function shuffle(rng, arr) {
   }
   return a;
 }
-const sample = (rng, arr, k) => shuffle(rng, arr).slice(0, k);
+export const sample = (rng, arr, k) => shuffle(rng, arr).slice(0, k);
 const list = (nums) => nums.map(fmt).join(' , ');
 const big = (n) => `<span class="num" dir="ltr">${fmt(n)}</span>`;
 const eq = (text) => `<span class="num" dir="ltr">${text}</span>`;
@@ -278,7 +278,7 @@ function genAddends(rng, count) {
 // ---------- rounds: every question is generated, so rounds never repeat each other ----------
 // The review sheet only defines the kinds of questions and the number ranges.
 const keyOf = (q) => JSON.stringify([q.skill, q.prompt, q.show, q.tiles, q.answer]);
-function distinct(count, make) {
+export function distinct(count, make) {
   const seen = new Set();
   const out = [];
   for (let i = 0; i < count * 60 && out.length < count; i++) {
@@ -352,13 +352,22 @@ const SIMILAR = {
   add3: (rng) => addition(genAddends(rng, 3)),
 };
 
-export function makeRound(station, rng = Math.random) {
+// Exam-world stations (ids 100 and up) are built by js/engine/exam/index.js, which registers itself here
+// when it is loaded; `seen` holds the keys of the exam questions she already got.
+// The first world's stations make exactly ROUND_SIZE questions.
+let exam = null;
+export function registerExam(builders) { exam = builders; }
+const needExam = () => { if (!exam) throw new Error('the exam world is not loaded (import js/engine/exam/index.js)'); return exam; };
+
+export function makeRound(station, rng = Math.random, seen = []) {
+  if (station >= 100) return needExam().makeRound(station, rng, seen);
   const qs = ROUNDS[station](rng);
   if (qs.length !== ROUND_SIZE) throw new Error(`station ${station} produced ${qs.length} questions`);
   return qs;
 }
 
 export function makeSimilar(q, rng = Math.random) {
+  if (q.station >= 100) return needExam().makeSimilar(q, rng);
   return SIMILAR[q.skill](rng);
 }
 

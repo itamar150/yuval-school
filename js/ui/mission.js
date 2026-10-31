@@ -1,8 +1,9 @@
-import { makeRound, makeSimilar, ROUND_SIZE } from '../engine/generators.js';
+import { makeRound, makeSimilar } from '../engine/generators.js';
+import { learnOf } from '../engine/exam/index.js';
 import { check, TAG_TIPS, REPEAT_THRESHOLD } from '../engine/diagnose.js';
 import { fmt } from '../engine/hebrewNumbers.js';
-import { stationById } from '../data/stations.js';
-import { recordAnswer, applyRound } from '../state.js';
+import { stationById, worldOfStation } from '../data/stations.js';
+import { recordAnswer, applyRound, recordSeen, progressOf } from '../state.js';
 import { stationBackground } from '../assets.js';
 import { modal, heroView } from './common.js';
 import { loadRound, saveRound, clearRound } from '../roundStore.js';
@@ -17,30 +18,42 @@ const onlyDigits = (s) => s.replace(/\D/g, '');
 export function missionScreen(root, ctx, { stationId, resume = false, run = false }) {
   const { state, session } = ctx;
   const station = stationById(stationId);
+  const world = worldOfStation(stationId);
+  const prog = progressOf(state, world);
+  const examMode = Boolean(station.exam); // the mock exam: no hints, one try, no follow-up question
+  const maxTries = examMode ? 1 : MAX_TRIES;
   const saved = resume ? loadRound(stationId) : null;
-  if (!saved) state.roundCount += 1; // a continued round is still the same round
-  const round = saved ? saved.questions : makeRound(stationId);
+  if (!saved) prog.roundCount += 1; // a continued round is still the same round
+  const round = saved ? saved.questions : makeRound(stationId, Math.random, world === 'exam' ? state.exam.seen : []);
   const results = saved ? saved.results : round.map(() => ({ status: 'todo' }));
+  const learn = saved ? null : learnOf(stationId);
   let idx = saved ? saved.idx : 0;
   let cur = null;     // { q, wrong, hintLevel, followUp, phase: answer | solved | failed }
   let picked = [];    // chosen tile indexes, in order
+  let sel = null;     // choice: the option index; multi: a Set of them; steps: one entry per step
   let guardUntil = 0;
 
   root.innerHTML = `
     <main class="mission" style="--c:${station.color}">
-      <div class="mission-bg" style="background-image:url('${stationBackground(stationId)}')"></div>
+      <div class="mission-bg" style="background-image:url('${stationBackground(station.art || stationId)}')"></div>
       <header class="topbar">
         <button class="icon-btn" id="exit" aria-label="חזרה למפה">✕</button>
         <h1 class="mission-title">${station.name}</h1>
         <div class="dots" id="dots" aria-hidden="true"></div>
       </header>
-      <section class="card task">
+      <section class="card learn" id="learn" hidden>
+        <p class="task-count">תזכורת קצרה לפני שמתחילים</p>
+        <div class="learn-text" id="learn-text"></div>
+        <div class="learn-fig" id="learn-fig"></div>
+        <div class="btn-row"><button class="btn primary big" id="learn-go">הבנתי, מתחילים!</button></div>
+      </section>
+      <section class="card task" id="task">
         <p class="task-count" id="count"></p>
         <p class="task-prompt" id="prompt"></p>
         <div class="task-show" id="show"></div>
         <div class="task-input" id="input"></div>
         <div class="buddy">
-          ${heroView(state, 'buddy-pic')}
+          ${heroView(state, 'buddy-pic', [], world)}
           <div class="bubble" id="feedback" role="status" aria-live="polite"></div>
         </div>
         <div class="hint-box" id="hint" hidden></div>
@@ -62,9 +75,10 @@ export function missionScreen(root, ctx, { stationId, resume = false, run = fals
   function startQuestion(q, followUp = false) {
     cur = { q, wrong: 0, hintLevel: 0, followUp, phase: 'answer', lastWrong: null };
     picked = [];
+    sel = q.type === 'multi' ? new Set() : q.type === 'steps' ? q.steps.map(() => null) : null;
     window.__mq.question = q;
     renderDots();
-    els.count.textContent = followUp ? `שאלה ${idx + 1} מתוך ${ROUND_SIZE} · תרגול נוסף` : `שאלה ${idx + 1} מתוך ${ROUND_SIZE}`;
+    els.count.textContent = followUp ? `שאלה ${idx + 1} מתוך ${round.length} · תרגול נוסף` : `שאלה ${idx + 1} מתוך ${round.length}`;
     els.prompt.innerHTML = q.prompt;
     els.show.innerHTML = q.show;
     els.show.hidden = !q.show;
@@ -82,17 +96,19 @@ export function missionScreen(root, ctx, { stationId, resume = false, run = fals
     let at = idx;
     let follow = null;
     if (cur.phase === 'answer') follow = cur.followUp ? cur.q : null;
-    else if (cur.phase === 'solved' || cur.followUp) at = idx + 1;
+    else if (cur.phase === 'solved' || cur.followUp || !cur.nextFollow) at = idx + 1;
     else follow = cur.nextFollow;
     saveRound({ stationId, questions: round, results, idx: at, followUp: follow });
   }
 
   function finish() {
     const solved = results.filter((r) => r.status !== 'missed').length;
-    const outcome = applyRound(state, stationId, solved, ROUND_SIZE);
+    const outcome = applyRound(state, stationId, solved, round.length);
+    if (world === 'exam') recordSeen(state, round.map((q) => q.key));
     clearRound();
     ctx.store.save();
-    ctx.go('summary', { stationId, outcome, solved, run, alone: results.filter((r) => r.status === 'solved').length });
+    const readiness = examMode ? round.map((q, i) => ({ topic: q.topic, ok: results[i].status !== 'missed' })) : null;
+    ctx.go('summary', { stationId, outcome, solved, total: round.length, run, alone: results.filter((r) => r.status === 'solved').length, readiness });
   }
 
   function say(html, mood) {
@@ -101,24 +117,47 @@ export function missionScreen(root, ctx, { stationId, resume = false, run = fals
   }
 
   function renderButtons() {
-    const last = idx === ROUND_SIZE - 1;
+    const last = idx === round.length - 1;
+    const offerSimilar = cur.phase === 'failed' && !cur.followUp && cur.nextFollow;
     els.main.textContent = cur.phase === 'answer' ? 'בדיקה'
-      : cur.phase === 'failed' && !cur.followUp ? 'הבנתי, תני לי שאלה דומה'
+      : offerSimilar ? 'הבנתי, תני לי שאלה דומה'
       : last ? 'לסיכום התחנה' : 'לשאלה הבאה';
     const answering = cur.phase === 'answer';
-    els.hintBtn.hidden = !answering;
+    els.hintBtn.hidden = !answering || examMode;
     els.hintBtn.disabled = cur.hintLevel >= 3;
     els.hintBtn.textContent = cur.hintLevel === 0 ? '💡 רמז' : cur.hintLevel < 3 ? `💡 רמז נוסף (${cur.hintLevel}/3)` : 'אין עוד רמזים';
   }
+
+  // Options of a choice or multi question, or of one choice step. Cards show a picture, with or without a label.
+  function optionsHtml(options, step) {
+    const locked = cur.phase !== 'answer';
+    const pics = options.some((o) => o.pic);
+    return `<div class="opts${pics ? ' pics' : ''}" role="group">${options.map((o, j) => `
+      <button type="button" class="opt${o.pic ? ' card-opt' : ''}" data-opt="${j}"${step === undefined ? '' : ` data-step="${step}"`} aria-pressed="false" ${locked ? 'disabled' : ''}>
+        ${o.pic ? `<span class="opt-pic">${o.pic}</span>` : ''}${o.label ? `<span class="opt-label">${o.label}</span>` : ''}
+      </button>`).join('')}</div>`;
+  }
+
+  const numberInput = (cls, label, extra = '') => `<input class="answer ${cls}" ${extra} type="text" inputmode="numeric" autocomplete="off" dir="ltr" aria-label="${label}" placeholder="?" maxlength="14">`;
 
   function renderInput() {
     const q = cur.q;
     const locked = cur.phase !== 'answer';
     if (q.type === 'number' || q.type === 'vadd') {
-      els.input.innerHTML = `<input class="answer${q.type === 'vadd' ? ' vadd' : ''}" id="ans" type="text" inputmode="numeric" autocomplete="off" dir="ltr" aria-label="התשובה שלך" placeholder="?" maxlength="14">`;
+      els.input.innerHTML = numberInput(q.type === 'vadd' ? 'vadd' : '', 'התשובה שלך', 'id="ans"');
     } else if (q.type === 'sequence') {
       els.input.innerHTML = `<div class="seq" dir="ltr">${q.data.shown.map((n) => `<span class="num">${fmt(n)}</span><span class="comma">,</span>`).join('')}
         ${[0, 1, 2].map((i) => `<input class="answer seq-in" type="text" inputmode="numeric" autocomplete="off" dir="ltr" aria-label="המספר החסר ${i + 1}" placeholder="?" maxlength="9">${i < 2 ? '<span class="comma">,</span>' : ''}`).join('')}</div>`;
+    } else if (q.type === 'choice' || q.type === 'multi') {
+      els.input.innerHTML = optionsHtml(q.options);
+      markSelected();
+      return;
+    } else if (q.type === 'pair') {
+      els.input.innerHTML = `<div class="pair">${q.labels.map((label, i) => `<label class="pair-field"><span>${label}</span>${numberInput('pair-in', label, `data-pair="${i}"`)}</label>`).join('')}</div>`;
+    } else if (q.type === 'steps') {
+      els.input.innerHTML = `<ol class="steps">${q.steps.map((s, i) => `
+        <li class="step"><p class="step-prompt">${s.prompt}</p>${s.type === 'choice' ? optionsHtml(s.options, i) : numberInput('step-in', `שלב ${i + 1}`, `data-step="${i}"`)}</li>`).join('')}</ol>`;
+      markSelected();
     } else {
       renderTiles();
       return;
@@ -131,7 +170,24 @@ export function missionScreen(root, ctx, { stationId, resume = false, run = fals
       });
       inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); onMain(); } });
     });
-    if (!locked) els.input.querySelector('input').focus({ preventScroll: true });
+    if (!locked) els.input.querySelector('input')?.focus({ preventScroll: true });
+  }
+
+  // Show which options are chosen (and, once the question is over, which were right).
+  function markSelected() {
+    const q = cur.q;
+    const done = cur.phase !== 'answer';
+    els.input.querySelectorAll('.opt').forEach((b) => {
+      const j = Number(b.dataset.opt);
+      const step = b.dataset.step === undefined ? null : Number(b.dataset.step);
+      const on = q.type === 'multi' ? sel.has(j) : q.type === 'choice' ? sel === j : sel[step] === j;
+      const answer = step === null ? q.answer : q.answer[step];
+      const right = Array.isArray(answer) ? answer.includes(j) : answer === j;
+      b.classList.toggle('on', on);
+      b.classList.toggle('right', done && right);
+      b.classList.toggle('wrong', done && on && !right);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
   }
 
   function renderTiles() {
@@ -155,6 +211,15 @@ export function missionScreen(root, ctx, { stationId, resume = false, run = fals
 
   els.input.addEventListener('click', (e) => {
     if (cur.phase !== 'answer') return;
+    const opt = e.target.closest('[data-opt]');
+    if (opt) {
+      const j = Number(opt.dataset.opt);
+      if (cur.q.type === 'multi') { if (sel.has(j)) sel.delete(j); else sel.add(j); }
+      else if (cur.q.type === 'choice') sel = j;
+      else sel[Number(opt.dataset.step)] = j;
+      markSelected();
+      return;
+    }
     const add = e.target.closest('[data-in]');
     const remove = e.target.closest('[data-out]');
     if (add) picked.push(Number(add.dataset.in));
@@ -165,15 +230,24 @@ export function missionScreen(root, ctx, { stationId, resume = false, run = fals
   });
 
   // ---------- reading the answer ----------
+  const typed = (inp) => { const d = onlyDigits(inp.value); return d ? Number(d) : null; };
+
   function readAnswer() {
     const q = cur.q;
-    if (q.type === 'number' || q.type === 'vadd') {
-      const d = onlyDigits(els.input.querySelector('input').value);
-      return d ? Number(d) : null;
-    }
+    if (q.type === 'number' || q.type === 'vadd') return typed(els.input.querySelector('input'));
     if (q.type === 'sequence') {
       const vals = [...els.input.querySelectorAll('input')].map((i) => onlyDigits(i.value));
       return vals.every(Boolean) ? vals.map(Number) : null;
+    }
+    if (q.type === 'choice') return sel;
+    if (q.type === 'multi') return sel.size ? [...sel].sort((a, b) => a - b) : null;
+    if (q.type === 'pair') {
+      const vals = [...els.input.querySelectorAll('input')].map(typed);
+      return vals.every((v) => v !== null) ? vals : null;
+    }
+    if (q.type === 'steps') {
+      const vals = q.steps.map((s, i) => (s.type === 'choice' ? sel[i] : typed(els.input.querySelector(`input[data-step="${i}"]`))));
+      return vals.every((v) => v !== null) ? vals : null;
     }
     const chosen = picked.map((i) => q.tiles[i]);
     if (q.type === 'words') return chosen.length ? chosen : null;
@@ -185,6 +259,8 @@ export function missionScreen(root, ctx, { stationId, resume = false, run = fals
     number: 'כתבי תשובה ואז לחצי על "בדיקה".', vadd: 'כתבי את התוצאה ואז לחצי על "בדיקה".',
     sequence: 'צריך למלא את שלושת המספרים החסרים.', digits: 'צריך להשתמש בכל הספרות.',
     order: 'צריך לסדר את כל המספרים.', words: 'בני את המספר מהמילים ואז לחצי על "בדיקה".',
+    choice: 'בחרי תשובה ואז לחצי על "בדיקה".', multi: 'סמני את כל התשובות הנכונות ואז לחצי על "בדיקה".',
+    pair: 'צריך למלא את שני המספרים.', steps: 'צריך להשלים את כל השלבים.',
   };
 
   // ---------- flow ----------
@@ -197,15 +273,18 @@ export function missionScreen(root, ctx, { stationId, resume = false, run = fals
 
   function conclude(solved) {
     const independent = solved && !cur.followUp && cur.wrong === 0 && cur.hintLevel === 0;
-    recordAnswer(state, cur.q.skill, { solved, independent, hints: cur.hintLevel });
+    recordAnswer(state, cur.q.skill, { solved, independent, hints: cur.hintLevel }, world);
     if (solved) results[idx].status = cur.followUp ? 'fixed' : independent ? 'solved' : 'helped';
     else results[idx].status = 'missed';
     cur.phase = solved ? 'solved' : 'failed';
-    if (!solved && !cur.followUp) cur.nextFollow = makeSimilar(cur.q);
+    if (!solved && !cur.followUp && !examMode) cur.nextFollow = makeSimilar(cur.q);
     saveProgress();
     ctx.store.save();
     if (els.input.querySelector('.tiles')) renderTiles();
-    else els.input.querySelectorAll('input').forEach((inp) => { inp.disabled = true; });
+    else {
+      els.input.querySelectorAll('input, .opt').forEach((el) => { el.disabled = true; });
+      if (els.input.querySelector('.opt')) markSelected();
+    }
     renderButtons();
     renderDots();
     els.main.focus({ preventScroll: true });
@@ -226,10 +305,10 @@ export function missionScreen(root, ctx, { stationId, resume = false, run = fals
     if (sent === cur.lastWrong) { say('זו אותה תשובה כמו קודם. שני אותה ואז לחצי שוב על "בדיקה".', 'note'); return; }
     cur.lastWrong = sent;
     cur.wrong += 1;
-    const tagKey = stationId + ':' + res.tag;
+    const tagKey = (cur.q.topic ?? stationId) + ':' + res.tag;
     session.tagCounts[tagKey] = (session.tagCounts[tagKey] || 0) + 1;
-    if (cur.wrong >= MAX_TRIES) {
-      say(cur.followUp ? 'לא נורא! בואי נראה יחד איך פותרים, ונמשיך הלאה.' : 'לא נורא! בואי נראה יחד איך פותרים, ואז תקבלי שאלה דומה.', 'note');
+    if (cur.wrong >= maxTries) {
+      say(examMode ? 'זו לא התשובה הנכונה. הנה הפתרון, ונמשיך הלאה.' : cur.followUp ? 'לא נורא! בואי נראה יחד איך פותרים, ונמשיך הלאה.' : 'לא נורא! בואי נראה יחד איך פותרים, ואז תקבלי שאלה דומה.', 'note');
       els.hint.hidden = false;
       els.hint.innerHTML = `<p class="hint-title">כך פותרים:</p><div>${cur.q.solution}</div>`;
       conclude(false);
@@ -250,9 +329,9 @@ export function missionScreen(root, ctx, { stationId, resume = false, run = fals
     if (Date.now() < guardUntil) return;
     guardUntil = Date.now() + TAP_GUARD_MS;
     if (cur.phase === 'answer') { onCheck(); return; }
-    if (cur.phase === 'failed' && !cur.followUp) { startQuestion(cur.nextFollow, true); return; }
+    if (cur.phase === 'failed' && !cur.followUp && cur.nextFollow) { startQuestion(cur.nextFollow, true); return; }
     idx += 1;
-    if (idx < ROUND_SIZE) { startQuestion(round[idx]); return; }
+    if (idx < round.length) { startQuestion(round[idx]); return; }
     finish();
   }
 
@@ -263,7 +342,19 @@ export function missionScreen(root, ctx, { stationId, resume = false, run = fals
     if (!stay) ctx.go('map');
   });
 
-  if (idx >= ROUND_SIZE) finish(); // the saved round had every question answered
-  else if (saved && saved.followUp) startQuestion(saved.followUp, true);
-  else startQuestion(round[idx]);
+  function begin() {
+    if (idx >= round.length) finish(); // the saved round had every question answered
+    else if (saved && saved.followUp) startQuestion(saved.followUp, true);
+    else startQuestion(round[idx]);
+  }
+
+  if (learn) {
+    // The reminder card comes first; the questions start when she presses the button.
+    $('task').hidden = true;
+    $('learn').hidden = false;
+    $('learn-text').innerHTML = learn.text;
+    $('learn-fig').innerHTML = learn.figure ? learn.figure() : '';
+    $('learn-go').addEventListener('click', () => { $('learn').hidden = true; $('task').hidden = false; begin(); });
+    window.__mq.question = null;
+  } else begin();
 }

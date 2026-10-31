@@ -373,3 +373,67 @@ main { width: min(100%, 860px); margin: 0 auto; padding: 14px 16px 28px; display
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- exam world: switch, reminder card, new answer types, figures ---------- */
+.world-switch { display: flex; gap: 6px; justify-content: center; padding: 4px; background: rgba(255, 255, 255, 0.55); border-radius: 999px; align-self: center; }
+.world-btn { border: 0; border-radius: 999px; padding: 8px 18px; min-height: 44px; background: transparent; font-family: var(--font-head); font-weight: 600; color: var(--ink-soft); }
+.world-btn.on { background: linear-gradient(180deg, #37c98b, #17a66b); color: #fff; box-shadow: 0 3px 0 #0f7a4e; }
+.marker.soon .marker-thumb { filter: grayscale(1) brightness(0.85); opacity: 0.8; }
+.marker.soon .marker-num { background: #8a93ab; }
+.marker.soon .marker-label { background: rgba(90, 98, 125, 0.85); }
+.marker-label small { font-size: 0.74rem; opacity: 0.9; }
+.marker-label .rec-tag { background: #ffd54a; color: #5a3d00; border-radius: 10px; padding: 0 8px; font-weight: 700; }
+
+.learn { border-top: 8px solid var(--c); }
+.learn-text p { margin-bottom: 0.6em; }
+.learn-fig { display: flex; justify-content: center; margin: 8px 0 14px; }
+.learn-fig .fig { max-width: 240px; }
+
+.fig { display: block; width: 100%; max-width: 240px; height: auto; margin: 6px auto; }
+.fig.line-fig { max-width: 420px; }
+.fig.frac-fig { max-width: 150px; }
+.task-show .fig { max-width: 230px; }
+.task-show .statement { font-family: var(--font-head); font-weight: 600; font-size: clamp(1.15rem, 5vw, 1.6rem); margin: 0; }
+.hint-box .fig { max-width: 200px; }
+.frac-wrap { display: inline-flex; align-items: center; gap: 4px; vertical-align: middle; unicode-bidi: isolate; }
+.frac { display: inline-flex; flex-direction: column; align-items: center; line-height: 1.15; font-family: var(--font-head); font-weight: 600; }
+.frac-n { border-bottom: 2.5px solid currentColor; padding: 0 6px 1px; }
+.frac-d { padding: 1px 6px 0; }
+.frac-whole { font-size: 1.4em; }
+
+.opts { width: 100%; display: flex; flex-direction: column; gap: 10px; }
+.opts.pics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.opt {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 56px; padding: 10px 14px;
+  border: 3px solid var(--line); border-radius: 16px; background: #fff; font-family: var(--font-head); font-weight: 600; font-size: 1.15rem; color: var(--ink);
+  box-shadow: 0 4px 0 #b9c6e2;
+}
+.opt.on { border-color: var(--c); background: #eef4ff; box-shadow: 0 4px 0 var(--c); }
+.opt.right { border-color: var(--good); background: var(--good-soft); }
+.opt.wrong { border-color: #e0734a; background: #ffe9e0; }
+.opt:disabled { cursor: default; }
+.opt-pic { display: block; width: 100%; }
+.opt-pic .fig { max-width: 100%; margin: 0 auto; }
+.opt-label { font-size: 0.95rem; }
+.card-opt { padding: 8px; }
+
+.pair { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; width: 100%; }
+.pair-field { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: 1; min-width: 140px; max-width: 220px; font-size: 0.95rem; color: var(--ink-soft); }
+.pair-in { width: 100%; height: 60px; font-size: 1.6rem; }
+.steps { width: 100%; list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 14px; }
+.step { background: #f3f7ff; border-radius: 16px; padding: 10px 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.step-prompt { margin: 0; font-weight: 500; text-align: center; }
+.step-in { height: 56px; font-size: 1.5rem; }
+
+.readiness ul { list-style: none; padding: 0; margin: 0 0 12px; display: flex; flex-direction: column; gap: 6px; }
+.readiness li { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 14px; background: #f3f7ff; }
+.readiness li span { flex: 1; font-weight: 500; }
+.readiness li.ok b { color: var(--good); }
+.readiness li.weak { background: var(--note-soft); }
+.readiness li.weak b { color: var(--note); }
+
+@media (max-width: 520px) {
+  .world-btn { padding: 8px 12px; font-size: 0.95rem; }
+  .opts.pics { gap: 8px; }
+}
+.task-show .num.form { font-size: clamp(1.15rem, 5.4vw, 1.9rem); white-space: normal; }

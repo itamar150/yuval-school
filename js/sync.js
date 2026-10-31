@@ -65,7 +65,8 @@ export function createSync(store, { onRemoteChange = () => {}, onStatus = () => 
 
   // What the player can see change; used to decide whether a screen must be redrawn.
   const visible = (st) => JSON.stringify([st.character, st.stage, st.items.slice().sort(),
-    Object.entries(st.stations).map(([id, r]) => [id, r.best]).sort(), Object.entries(st.skills).map(([k, v]) => [k, v.answered]).sort()]);
+    Object.entries(st.stations).map(([id, r]) => [id, r.best]).sort(), Object.entries(st.skills).map(([k, v]) => [k, v.answered]).sort(),
+    st.exam.stage, st.exam.items.slice().sort(), Object.entries(st.exam.stations).map(([id, r]) => [id, r.best]).sort()]);
 
   function adopt(merged) {
     const before = visible(state);

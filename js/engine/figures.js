@@ -1,0 +1,228 @@
+// Figures for questions: polygons, number lines and fraction parts. Pure functions that return
+// SVG / HTML strings (no DOM), like visuals.js, so they run in tests too.
+// Every picture is generated from coordinates, and the functions hand the final coordinates back
+// ({ svg, points, ... }) so a test can check the geometry without looking at the picture.
+import { fmt } from './hebrewNumbers.js';
+
+export const FIG_COLORS = { line: '#33415c', fill: '#e8f1ff', red: '#e53935', blue: '#1e6fd9', green: '#2e9d5b', shade: '#ffb74d', soft: '#c9d7f0' };
+const r2 = (x) => Math.round(x * 100) / 100;
+const pt = ([x, y]) => ({ x: r2(x), y: r2(y) });
+const LETTERS = 'ABCDEFGHIJKLMNOP';
+
+// ---------- plain geometry (also used by the tests) ----------
+export function rotatePoint([x, y], deg, [cx, cy]) {
+  const a = (deg * Math.PI) / 180;
+  const dx = x - cx;
+  const dy = y - cy;
+  return [cx + dx * Math.cos(a) - dy * Math.sin(a), cy + dx * Math.sin(a) + dy * Math.cos(a)];
+}
+
+// Corners of a regular polygon with radius 1 around (0, 0). The first corner points up.
+export const regularPolygon = (n) => Array.from({ length: n }, (_, i) => [Math.cos(((-90 + (360 * i) / n) * Math.PI) / 180), Math.sin(((-90 + (360 * i) / n) * Math.PI) / 180)]);
+
+// Where the line through a and b meets the line through c and d (null when they are parallel).
+export function lineCross(a, b, c, d) {
+  const den = (b[0] - a[0]) * (d[1] - c[1]) - (b[1] - a[1]) * (d[0] - c[0]);
+  if (Math.abs(den) < 1e-9) return null;
+  const t = ((c[0] - a[0]) * (d[1] - c[1]) - (c[1] - a[1]) * (d[0] - c[0])) / den;
+  return [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
+}
+
+export function pointInPolygon([x, y], poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i];
+    const [xj, yj] = poly[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+// ---------- polygons ----------
+// A point can be named by: a corner index, { mid: [i, j] } (middle of the segment between two corners),
+// { cross: [i, j, k, l] } (where line i-j meets line k-l), { lerp: [refA, refB, t] } or { pt: [x, y] }.
+function resolve(ref, pts) {
+  if (typeof ref === 'number') return pts[ref];
+  if (ref.mid) return [(pts[ref.mid[0]][0] + pts[ref.mid[1]][0]) / 2, (pts[ref.mid[0]][1] + pts[ref.mid[1]][1]) / 2];
+  if (ref.cross) return lineCross(pts[ref.cross[0]], pts[ref.cross[1]], pts[ref.cross[2]], pts[ref.cross[3]]);
+  if (ref.lerp) {
+    const a = resolve(ref.lerp[0], pts);
+    const b = resolve(ref.lerp[1], pts);
+    return [a[0] + (b[0] - a[0]) * ref.lerp[2], a[1] + (b[1] - a[1]) * ref.lerp[2]];
+  }
+  return ref.pt;
+}
+
+// spec: { points: [[x, y]...] in any units, rotate (degrees), size, labels (true or array of letters),
+//   segments: [{ from, to, color, width, tick, dash }], marks: [{ vertex, kind: 'auto' | 'right' | 'arc' }],
+//   dots: [{ at, label, color }], fill, alt }
+// Returns { svg, points: [{x, y}], segments: [{ from, to, a, b, color }], dots: [{ at, a }] } in picture units.
+export function polygonFigure(spec) {
+  const { points, rotate = 0, size = 200, pad = 24, segments = [], marks = [], dots = [], fill = FIG_COLORS.fill, alt = 'ציור' } = spec;
+  const rawRefs = [...segments.flatMap((s) => [s.from, s.to]), ...dots.map((d) => d.at)].map((r) => resolve(r, points));
+  const rawAll = [...points, ...rawRefs];
+  const xs0 = points.map((p) => p[0]);
+  const ys0 = points.map((p) => p[1]);
+  const center = [(Math.min(...xs0) + Math.max(...xs0)) / 2, (Math.min(...ys0) + Math.max(...ys0)) / 2];
+  const spun = rawAll.map((p) => rotatePoint(p, rotate, center));
+  const vx = spun.slice(0, points.length).map((p) => p[0]);
+  const vy = spun.slice(0, points.length).map((p) => p[1]);
+  const w = Math.max(...vx) - Math.min(...vx);
+  const h = Math.max(...vy) - Math.min(...vy);
+  const k = (size - 2 * pad) / Math.max(w, h, 1e-9);
+  const fit = ([x, y]) => [(x - Math.min(...vx) - w / 2) * k + size / 2, (y - Math.min(...vy) - h / 2) * k + size / 2];
+  const all = spun.map(fit);
+  const verts = all.slice(0, points.length);
+  const refs = all.slice(points.length);
+  const centroid = [verts.reduce((a, p) => a + p[0], 0) / verts.length, verts.reduce((a, p) => a + p[1], 0) / verts.length];
+
+  const parts = [`<polygon points="${verts.map((p) => p.map(r2).join(',')).join(' ')}" fill="${fill}" stroke="${FIG_COLORS.line}" stroke-width="2.5" stroke-linejoin="round"/>`];
+  for (const m of marks) parts.push(angleMark(verts, m.vertex, m.kind || 'auto'));
+  const outSegs = segments.map((s, i) => {
+    const a = refs[2 * i];
+    const b = refs[2 * i + 1];
+    const color = s.color || FIG_COLORS.red;
+    parts.push(`<line x1="${r2(a[0])}" y1="${r2(a[1])}" x2="${r2(b[0])}" y2="${r2(b[1])}" stroke="${color}" stroke-width="${s.width || 4.5}" stroke-linecap="round"${s.dash ? ' stroke-dasharray="6 5"' : ''}/>`);
+    if (s.tick) parts.push(ticks(a, b, s.tick, color));
+    return { from: s.from, to: s.to, a: pt(a), b: pt(b), color };
+  });
+  verts.forEach((p) => parts.push(`<circle cx="${r2(p[0])}" cy="${r2(p[1])}" r="3.5" fill="${FIG_COLORS.line}"/>`));
+  const outDots = dots.map((d, i) => {
+    const p = refs[2 * segments.length + i];
+    parts.push(`<circle cx="${r2(p[0])}" cy="${r2(p[1])}" r="4.5" fill="${d.color || FIG_COLORS.blue}"/>`);
+    if (d.label) parts.push(label(p, centroid, d.label, 13, true));
+    return { at: d.at, a: pt(p) };
+  });
+  const names = Array.isArray(spec.labels) ? spec.labels : spec.labels === false ? null : LETTERS.split('');
+  if (names) verts.forEach((p, i) => parts.push(label(p, centroid, names[i], 16, false)));
+  return {
+    svg: `<svg class="fig" viewBox="0 0 ${size} ${size}" role="img" aria-label="${alt}" direction="ltr">${parts.join('')}</svg>`,
+    points: verts.map(pt), segments: outSegs, dots: outDots,
+  };
+}
+
+function label(p, from, text, offset, small) {
+  const dx = p[0] - from[0];
+  const dy = p[1] - from[1];
+  const len = Math.hypot(dx, dy) || 1;
+  const x = p[0] + (dx / len) * offset;
+  const y = p[1] + (dy / len) * offset;
+  return `<text x="${r2(x)}" y="${r2(y + 5)}" text-anchor="middle" font-size="${small ? 14 : 16}" font-weight="700" fill="${FIG_COLORS.line}" font-family="Arial, sans-serif">${text}</text>`;
+}
+
+function ticks(a, b, n, color) {
+  const mx = (a[0] + b[0]) / 2;
+  const my = (a[1] + b[1]) / 2;
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  const ux = (b[0] - a[0]) / len;
+  const uy = (b[1] - a[1]) / len;
+  let out = '';
+  for (let i = 0; i < n; i++) {
+    const off = (i - (n - 1) / 2) * 5;
+    const cx = mx + ux * off;
+    const cy = my + uy * off;
+    out += `<line x1="${r2(cx - uy * 6)}" y1="${r2(cy + ux * 6)}" x2="${r2(cx + uy * 6)}" y2="${r2(cy - ux * 6)}" stroke="${color}" stroke-width="2.5" stroke-linecap="round"/>`;
+  }
+  return out;
+}
+
+// The angle at corner `i` between its two neighbours: a small square for a right angle, an arc otherwise.
+function angleMark(verts, i, kind) {
+  const p = verts[i];
+  const prev = verts[(i + verts.length - 1) % verts.length];
+  const next = verts[(i + 1) % verts.length];
+  const unit = (q) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return [(q[0] - p[0]) / d, (q[1] - p[1]) / d]; };
+  const u = unit(prev);
+  const v = unit(next);
+  const right = kind === 'right' || (kind === 'auto' && Math.abs(u[0] * v[0] + u[1] * v[1]) < 1e-6);
+  const style = `fill="none" stroke="${FIG_COLORS.green}" stroke-width="2.5"`;
+  if (right) {
+    const s = 13;
+    const a = [p[0] + u[0] * s, p[1] + u[1] * s];
+    const b = [a[0] + v[0] * s, a[1] + v[1] * s];
+    const c = [p[0] + v[0] * s, p[1] + v[1] * s];
+    return `<path d="M ${r2(a[0])} ${r2(a[1])} L ${r2(b[0])} ${r2(b[1])} L ${r2(c[0])} ${r2(c[1])}" ${style}/>`;
+  }
+  const rad = 17;
+  const sweep = u[0] * v[1] - u[1] * v[0] > 0 ? 1 : 0;
+  return `<path d="M ${r2(p[0] + u[0] * rad)} ${r2(p[1] + u[1] * rad)} A ${rad} ${rad} 0 0 ${sweep} ${r2(p[0] + v[0] * rad)} ${r2(p[1] + v[1] * rad)}" ${style}/>`;
+}
+
+// ---------- number line ----------
+// A line from `min` to `max` with a tick every `step`; every `labelEvery`-th tick shows its number
+// (a value listed in `hide` shows "?" instead). `marks`: [{ value, label, color }] are dots above the line.
+export function numberLine({ min, max, step, labelEvery = 1, marks = [], hide = [], width = 320 }) {
+  const padX = 26;
+  const height = 78;
+  const y = 44;
+  const at = (v) => padX + ((v - min) / (max - min)) * (width - 2 * padX);
+  const tickList = [];
+  for (let v = min, i = 0; v <= max + 1e-9; v += step, i++) tickList.push({ value: v, x: r2(at(v)), labelled: i % labelEvery === 0 });
+  const parts = [`<line x1="${padX - 12}" y1="${y}" x2="${width - padX + 12}" y2="${y}" stroke="${FIG_COLORS.line}" stroke-width="3" stroke-linecap="round"/>`];
+  for (const t of tickList) {
+    parts.push(`<line x1="${t.x}" y1="${y - (t.labelled ? 9 : 5)}" x2="${t.x}" y2="${y + (t.labelled ? 9 : 5)}" stroke="${FIG_COLORS.line}" stroke-width="2.5"/>`);
+    if (t.labelled) parts.push(`<text x="${t.x}" y="${y + 28}" text-anchor="middle" font-size="12" font-weight="600" fill="${FIG_COLORS.line}" font-family="Arial, sans-serif">${hide.includes(t.value) ? '?' : fmt(t.value)}</text>`);
+  }
+  const placed = marks.map((m) => {
+    const x = r2(at(m.value));
+    const color = m.color || FIG_COLORS.red;
+    parts.push(`<circle cx="${x}" cy="${y}" r="6" fill="${color}" stroke="#fff" stroke-width="2"/>`);
+    if (m.label) parts.push(`<text x="${x}" y="${y - 16}" text-anchor="middle" font-size="15" font-weight="700" fill="${color}" font-family="Arial, sans-serif">${m.label}</text>`);
+    return { value: m.value, x };
+  });
+  return {
+    svg: `<svg class="fig line-fig" viewBox="0 0 ${width} ${height}" role="img" aria-label="ישר מספרים" direction="ltr">${parts.join('')}</svg>`,
+    points: { ticks: tickList.map(({ value, x }) => ({ value, x })), marks: placed },
+  };
+}
+
+// ---------- fraction parts ----------
+// The first `n` of `d` equal parts are shaded.
+export function fractionCircle(n, d, { size = 120 } = {}) {
+  const c = size / 2;
+  const r = c - 6;
+  const parts = [];
+  const shapes = [];
+  for (let i = 0; i < d; i++) {
+    const a0 = -90 + (360 * i) / d;
+    const a1 = -90 + (360 * (i + 1)) / d;
+    const shaded = i < n;
+    shapes.push({ index: i, shaded, from: r2(a0), to: r2(a1) });
+    const fillColor = shaded ? FIG_COLORS.shade : '#fff';
+    if (d === 1) { parts.push(`<circle cx="${c}" cy="${c}" r="${r}" fill="${fillColor}" stroke="${FIG_COLORS.line}" stroke-width="2.5"/>`); continue; }
+    const p0 = [c + r * Math.cos((a0 * Math.PI) / 180), c + r * Math.sin((a0 * Math.PI) / 180)];
+    const p1 = [c + r * Math.cos((a1 * Math.PI) / 180), c + r * Math.sin((a1 * Math.PI) / 180)];
+    parts.push(`<path d="M ${c} ${c} L ${r2(p0[0])} ${r2(p0[1])} A ${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${r2(p1[0])} ${r2(p1[1])} Z" fill="${fillColor}" stroke="${FIG_COLORS.line}" stroke-width="2.5" stroke-linejoin="round"/>`);
+  }
+  return { svg: `<svg class="fig frac-fig" viewBox="0 0 ${size} ${size}" role="img" aria-label="עיגול מחולק ל-${d} חלקים, ${n} מהם צבועים" direction="ltr">${parts.join('')}</svg>`, parts: shapes };
+}
+
+export function fractionRect(n, d, { width = 180, height = 56 } = {}) {
+  const w = (width - 8) / d;
+  const shapes = [];
+  const parts = [];
+  for (let i = 0; i < d; i++) {
+    shapes.push({ index: i, shaded: i < n });
+    parts.push(`<rect x="${r2(4 + i * w)}" y="4" width="${r2(w)}" height="${height - 8}" fill="${i < n ? FIG_COLORS.shade : '#fff'}" stroke="${FIG_COLORS.line}" stroke-width="2.5"/>`);
+  }
+  return { svg: `<svg class="fig frac-fig" viewBox="0 0 ${width} ${height}" role="img" aria-label="מלבן מחולק ל-${d} חלקים, ${n} מהם צבועים" direction="ltr">${parts.join('')}</svg>`, parts: shapes };
+}
+
+// A set of `d` dots, `n` of them coloured (a fraction of a group).
+export function fractionSet(n, d, { perRow = Math.min(d, 6) } = {}) {
+  const gap = 34;
+  const rows = Math.ceil(d / perRow);
+  const width = perRow * gap + 8;
+  const height = rows * gap + 8;
+  const shapes = [];
+  const parts = [];
+  for (let i = 0; i < d; i++) {
+    shapes.push({ index: i, shaded: i < n });
+    parts.push(`<circle cx="${4 + gap / 2 + (i % perRow) * gap}" cy="${4 + gap / 2 + Math.floor(i / perRow) * gap}" r="12" fill="${i < n ? FIG_COLORS.shade : '#fff'}" stroke="${FIG_COLORS.line}" stroke-width="2.5"/>`);
+  }
+  return { svg: `<svg class="fig frac-fig" viewBox="0 0 ${width} ${height}" role="img" aria-label="${d} עיגולים, ${n} מהם צבועים" direction="ltr">${parts.join('')}</svg>`, parts: shapes };
+}
+
+// A fraction written one above the other. dir="ltr" keeps the numerator on top in right-to-left text.
+export const stackedFraction = (n, d, whole = null) =>
+  `<span class="frac-wrap" dir="ltr">${whole !== null ? `<span class="frac-whole">${whole}</span>` : ''}<span class="frac"><span class="frac-n">${n}</span><span class="frac-d">${d}</span></span></span>`;

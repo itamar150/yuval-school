@@ -1,16 +1,22 @@
-import { STATIONS, PASS, stationById } from '../data/stations.js';
+import { WORLDS, PASS, stationById } from '../data/stations.js';
 import { ROUND_SIZE } from '../engine/generators.js';
-import { bestScore, isPassed, isUnlocked, starsFor, totalStars, currentStation, passedCount } from '../state.js';
+import { isBuilt, roundLength } from '../engine/exam/index.js';
+import { bestScore, isPassed, isUnlocked, starsFor, totalStars, currentStation, passedCount, currentWorld, progressOf } from '../state.js';
 import { isCode } from '../sync.js';
 import { CHARACTERS, characterPic, stationBackground, islandImage, pic } from '../assets.js';
 import { starsHtml, stageName, heroView } from './common.js';
 import { resumableRound } from '../roundStore.js';
 
-const statusOf = (state, id) => (isPassed(state, id) ? 'done' : isUnlocked(state, id) ? 'open' : 'locked');
+// First world: done | open | locked. Exam world: every station is open, and one that has no questions yet is "soon".
+const statusOf = (state, s) => (isPassed(state, s.id) ? 'done' : s.id >= 100 ? (isBuilt(s.id) ? 'open' : 'soon') : isUnlocked(state, s.id) ? 'open' : 'locked');
+const sizeOf = (id) => (id >= 100 ? roundLength(id) : ROUND_SIZE);
 
 export function mapScreen(root, ctx) {
   const { state } = ctx;
-  const here = currentStation(state);
+  const world = currentWorld(state);
+  const list = WORLDS[world].stations;
+  const numberOf = (s) => (world === 'exam' ? s.id - 100 : s.id);
+  const here = currentStation(state, world, world === 'exam' ? isBuilt : undefined);
   const flat = Boolean(state.settings.flatMap) || new URLSearchParams(location.search).has('flat');
   let view3d = null;
   let gone = false;
@@ -19,16 +25,19 @@ export function mapScreen(root, ctx) {
     <main class="map-screen">
       <header class="topbar">
         <button class="avatar-btn" id="profile" aria-label="הדמות והפרסים שלי">
-          ${characterPic(state.character, state.stage, 'avatar')}
-          <span class="avatar-text"><b>${CHARACTERS[state.character].name}</b><small>${stageName(state.character, state.stage)}</small></span>
+          ${characterPic(state.character, progressOf(state, world).stage, 'avatar')}
+          <span class="avatar-text"><b>${CHARACTERS[state.character].name}</b><small>${stageName(state.character, progressOf(state, world).stage)}</small></span>
         </button>
         <div class="topbar-end">
           <button class="pill code-pill" id="code-btn" aria-label="קוד המסע שלך: לחצי כדי לראות או להכניס קוד">🔑 <bdi dir="ltr">${state.code || '----'}</bdi></button>
-          <span class="pill" aria-label="כוכבים"><bdi dir="ltr">★ ${totalStars(state)} / ${STATIONS.length * 3}</bdi></span>
+          <span class="pill" aria-label="כוכבים"><bdi dir="ltr">★ ${totalStars(state, world)} / ${list.length * 3}</bdi></span>
           <button class="btn small ghost" id="toggle-map">${flat ? 'מפה תלת־ממדית' : 'מפה פשוטה'}</button>
         </div>
       </header>
-      ${passedCount(state) === STATIONS.length ? `
+      <nav class="world-switch" aria-label="בחירת עולם">
+        ${Object.values(WORLDS).map((w) => `<button class="world-btn${w.id === world ? ' on' : ''}" data-world="${w.id}" aria-pressed="${w.id === world}">${w.name}</button>`).join('')}
+      </nav>
+      ${world === 'main' && passedCount(state) === WORLDS.main.stations.length ? `
       <div class="all-done card">
         <b>🎉 סיימת את כל המסע!</b>
         <span class="all-done-btns">
@@ -49,42 +58,48 @@ export function mapScreen(root, ctx) {
   const markersEl = root.querySelector('#markers');
   const sheetEl = root.querySelector('#sheet');
 
-  markersEl.innerHTML = STATIONS.map((s) => {
-    const status = statusOf(state, s.id);
+  markersEl.innerHTML = list.map((s) => {
+    const status = statusOf(state, s);
     const stars = starsFor(bestScore(state, s.id));
+    const mark = status === 'locked' ? '🔒' : status === 'soon' ? '🔜' : status === 'done' ? '✓' : numberOf(s);
+    const tip = world === 'exam' && s.id === here && status === 'open' ? '<small class="rec-tag">מומלצת</small>' : '';
     return `
       <button class="marker ${status}${s.id === here ? ' here' : ''}" data-id="${s.id}" style="--c:${s.color}"
-        aria-label="תחנה ${s.id}: ${s.name}${status === 'locked' ? ' (נעולה)' : ''}">
-        <span class="marker-thumb">${pic(stationBackground(s.id), '🏝️')}</span>
-        <span class="marker-num">${status === 'locked' ? '🔒' : status === 'done' ? '✓' : s.id}</span>
-        <span class="marker-label"><b>${s.id}. ${s.name}</b>${status === 'locked' ? '' : starsHtml(stars)}</span>
+        aria-label="תחנה ${numberOf(s)}: ${s.name}${status === 'locked' ? ' (נעולה)' : status === 'soon' ? ' (בקרוב)' : s.id === here && world === 'exam' ? ' (מומלצת)' : ''}">
+        <span class="marker-thumb">${pic(stationBackground(s.art || s.id), '🏝️')}</span>
+        <span class="marker-num">${mark}</span>
+        <span class="marker-label"><b>${numberOf(s)}. ${s.name}</b>${status === 'locked' || status === 'soon' ? (status === 'soon' ? '<small>בקרוב</small>' : '') : starsHtml(stars)}${tip}</span>
         ${s.id === here ? `<span class="marker-char">${heroView(state, 'fill')}</span>` : ''}
       </button>`;
   }).join('');
 
   function openSheet(id) {
     const s = stationById(id);
-    const status = statusOf(state, id);
+    const status = statusOf(state, s);
     const best = bestScore(state, id);
-    const need = Math.ceil(PASS * ROUND_SIZE);
+    const size = sizeOf(id);
+    const need = Math.ceil(PASS * size);
+    const rec = progressOf(state, world).stations[id];
     sheetEl.innerHTML = `
       <div class="sheet card" style="--c:${s.color}">
         <button class="icon-btn sheet-close" aria-label="סגירה">✕</button>
-        <h2>${s.id}. ${s.name}</h2>
+        <h2>${numberOf(s)}. ${s.name}</h2>
         <p class="topic">${s.topic}</p>
         ${status === 'locked'
-          ? `<p>🔒 התחנה הזאת עדיין נעולה. היא תיפתח כשתפתרי נכון לפחות ${need} מתוך ${ROUND_SIZE} שאלות ב"${stationById(id - 1).name}".</p>
+          ? `<p>🔒 התחנה הזאת עדיין נעולה. היא תיפתח כשתפתרי נכון לפחות ${need} מתוך ${size} שאלות ב"${stationById(id - 1).name}".</p>
              <button class="btn primary" data-go="${id - 1}">אל ${stationById(id - 1).name}</button>`
-          : `<p>${s.intro}</p>
-             <p class="best">${starsHtml(starsFor(best))} ${state.stations[id] ? `השיא שלך: ${Math.round(best * ROUND_SIZE)} מתוך ${ROUND_SIZE}` : `${ROUND_SIZE} שאלות · בלי שעון`}</p>
+          : status === 'soon'
+            ? '<p>🔜 בקרוב! התחנה הזאת עוד בבנייה, והיא תיפתח ברגע שהשאלות יהיו מוכנות.</p>'
+            : `<p>${s.intro}</p>
+             <p class="best">${starsHtml(starsFor(best))} ${rec ? `השיא שלך: ${Math.round(best * size)} מתוך ${size}` : `${size} שאלות · בלי שעון`}</p>
              ${(() => {
                const r = resumableRound(id);
-               if (!r) return `<button class="btn primary big" data-play="${id}">${state.stations[id] ? 'לשחק שוב' : 'מתחילים!'}</button>`;
-               const label = r.idx >= ROUND_SIZE ? 'לסיים את הסבב' : `להמשיך משאלה ${r.idx + 1}`;
+               if (!r) return `<button class="btn primary big" data-play="${id}">${rec ? 'לשחק שוב' : 'מתחילים!'}</button>`;
+               const label = r.idx >= r.questions.length ? 'לסיים את הסבב' : `להמשיך משאלה ${r.idx + 1}`;
                return `<div class="btn-row"><button class="btn primary big" data-resume="${id}">${label}</button><button class="btn ghost" data-play="${id}">סבב חדש</button></div>`;
              })()}`}
       </div>`;
-    sheetEl.querySelector('.btn').focus();
+    sheetEl.querySelector('.btn')?.focus();
     if (view3d) view3d.focus(id);
   }
 
@@ -100,6 +115,14 @@ export function mapScreen(root, ctx) {
     if (resume) { ctx.go('mission', { stationId: Number(resume.dataset.resume), resume: true }); return; }
     const go = e.target.closest('[data-go]');
     if (go) openSheet(Number(go.dataset.go));
+  });
+  root.querySelector('.world-switch').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-world]');
+    if (!b || b.dataset.world === world) return;
+    if (b.dataset.world === 'exam') state.settings.world = 'exam';
+    else delete state.settings.world;
+    ctx.store.save();
+    ctx.go('map');
   });
   // ---- journey code: see it, and continue another device's journey ----
   function openCodeSheet() {
@@ -152,7 +175,7 @@ export function mapScreen(root, ctx) {
         <button class="icon-btn sheet-close" aria-label="סגירה">✕</button>
         <h2>איזו תחנה לחזור עליה?</h2>
         <p class="hint-text">בכל פעם מקבלים שאלות חדשות.</p>
-        <div class="pick-list">${STATIONS.map((s) => `<button class="btn" data-play="${s.id}" style="border-inline-start:8px solid ${s.color}">${s.id}. ${s.name}</button>`).join('')}</div>
+        <div class="pick-list">${list.map((s) => `<button class="btn" data-play="${s.id}" style="border-inline-start:8px solid ${s.color}">${s.id}. ${s.name}</button>`).join('')}</div>
       </div>`;
   });
 
@@ -167,8 +190,8 @@ export function mapScreen(root, ctx) {
   function buildFlat() {
     viewEl.classList.add('flat');
     const stepY = 150;
-    const height = STATIONS.length * stepY + 90;
-    const pts = STATIONS.map((s, i) => ({ x: i % 2 ? 68 : 32, y: height - 110 - i * stepY }));
+    const height = list.length * stepY + 90;
+    const pts = list.map((s, i) => ({ x: i % 2 ? 68 : 32, y: height - 110 - i * stepY }));
     let d = `M ${pts[0].x} ${pts[0].y}`;
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1], b = pts[i], mid = (a.y + b.y) / 2;
@@ -192,10 +215,11 @@ export function mapScreen(root, ctx) {
       .then((m) => {
         if (gone) return;
         view3d = m.createMap3D(viewEl, {
-          stations: STATIONS.map((s) => ({ id: s.id, color: s.color, status: statusOf(state, s.id) })),
+          // `art` picks the island decoration and picture; an unfinished exam station is drawn grey like a locked one.
+          stations: list.map((s) => ({ id: s.id, color: s.color, art: s.art || s.id, status: statusOf(state, s) === 'soon' ? 'locked' : statusOf(state, s) })),
           current: here,
-          islandImages: STATIONS.map((s) => islandImage(s.id)),
-          characterModel: CHARACTERS[state.character].models[state.stage - 1],
+          islandImages: list.map((s) => islandImage(s.art || s.id)),
+          characterModel: CHARACTERS[state.character].models[progressOf(state, world).stage - 1],
           heroEl: root.querySelector('#hero3d'),
           markers: markersEl,
           onSelect: openSheet,

@@ -1,4 +1,4 @@
-// 3D world map: seven floating islands, a plank path between them, soft clouds for depth,
+// 3D world map: floating islands (seven, or fourteen in the exam world; each station's `art` picks its decoration), a plank path between them, soft clouds for depth,
 // and the character standing on the current island. Each island is a painted picture
 // (assets/island-N.png) when one exists, otherwise a small island built from shapes.
 // The station badges and the character are ordinary HTML (owned by map.js) that this
@@ -125,7 +125,7 @@ export function createMap3D(container, { stations, current, islandImages = [], c
     add(g, new THREE.CylinderGeometry(2.7, 2.45, 0.6, 9), mat(tone(0x77cf5b)), 0, 0.3, 0);
     add(g, new THREE.CylinderGeometry(2.45, 2.0, 0.6, 9), mat(tone(0xa9793f)), 0, -0.3, 0);
     add(g, new THREE.ConeGeometry(2.0, 3.4, 7), mat(tone(0x8a6235)), 0, -2.3, 0).rotation.x = Math.PI;
-    DECOR[st.id](g, tone, !locked);
+    DECOR[st.art](g, tone, !locked);
     scene.add(g);
     const isl = { id: st.id, group: g, base, phase: i * 1.3, marker: markers.querySelector(`.marker[data-id="${st.id}"]`), markerH: 0 };
     if (islandImages[i]) {
@@ -155,7 +155,7 @@ export function createMap3D(container, { stations, current, islandImages = [], c
     }
   });
   const curve = new THREE.CatmullRomCurve3(curvePts);
-  const plankCount = 150;
+  const plankCount = Math.round(stations.length * 21.4); // the same plank spacing however many islands there are
   const plankGeo = new THREE.BoxGeometry(0.22, 0.07, 0.95);
   const plankMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
   disposables.push(plankGeo, plankMat);
@@ -192,7 +192,8 @@ export function createMap3D(container, { stations, current, islandImages = [], c
   cloudTex.colorSpace = THREE.SRGBColorSpace;
   disposables.push(cloudTex);
   const clouds = [];
-  for (let i = 0; i < 22; i++) {
+  const scale = stations.length / 7; // clouds and far rocks keep their density when there are more islands
+  for (let i = 0; i < Math.round(22 * scale); i++) {
     const front = i % 4 === 0;
     const m = new THREE.SpriteMaterial({ map: cloudTex, transparent: true, depthWrite: false, opacity: front ? 0.75 : 0.95 });
     disposables.push(m);
@@ -203,7 +204,7 @@ export function createMap3D(container, { stations, current, islandImages = [], c
     scene.add(c);
     clouds.push(c);
   }
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < Math.round(9 * scale); i++) {
     const rock = new THREE.Group();
     add(rock, new THREE.CylinderGeometry(0.9, 0.7, 0.3, 7), mat(0x86d06a), 0, 0.15, 0);
     add(rock, new THREE.ConeGeometry(0.7, 1.3, 6), mat(0x9a7445), 0, -0.65, 0).rotation.x = Math.PI;
