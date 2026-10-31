@@ -1,14 +1,14 @@
 // Game state, rules for progress and rewards, and saving.
-// Saving goes through an adapter ({ load, save }) so a cloud-sync adapter can replace
-// localStorage later without touching the rest of the game.
+// Saving goes through an adapter ({ load, save }); js/sync.js adds the cloud copy on top.
 import { STATIONS, STAGES, PASS, BONUS, PERFECT, stationById } from './data/stations.js';
+import { CHARACTERS, ITEMS } from './assets.js';
 
 export const SAVE_VERSION = 1;
 const SAVE_KEY = 'mathquest.save';
 const RECENT_WINDOW = 8;
 
 export function newState() {
-  return { v: SAVE_VERSION, character: null, stations: {}, items: [], stage: 1, skills: {}, roundCount: 0, settings: {}, updatedAt: 0 };
+  return { v: SAVE_VERSION, code: null, character: null, stations: {}, items: [], stage: 1, skills: {}, roundCount: 0, settings: {}, updatedAt: 0 };
 }
 
 export const localAdapter = {
@@ -20,14 +20,88 @@ export const localAdapter = {
   },
 };
 
+const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+const count = (x) => (Number.isFinite(x) && x >= 0 ? Math.floor(x) : 0);
+
+// Rebuild a saved game field by field, so a damaged or hand-edited save can never break the game.
+export function sanitize(saved) {
+  const state = newState();
+  if (!isObj(saved) || saved.v !== SAVE_VERSION) return state;
+  if (Object.hasOwn(CHARACTERS, saved.character)) state.character = saved.character;
+  if (typeof saved.code === 'string' && /^\d{4}$/.test(saved.code)) state.code = saved.code;
+  if (isObj(saved.stations)) {
+    for (const s of STATIONS) {
+      const rec = saved.stations[s.id];
+      if (!isObj(rec) || !Number.isFinite(rec.best)) continue;
+      state.stations[s.id] = { best: Math.min(1, Math.max(0, rec.best)), plays: count(rec.plays) };
+      if (Number.isFinite(rec.last)) state.stations[s.id].last = rec.last;
+    }
+  }
+  if (Array.isArray(saved.items)) state.items = [...new Set(saved.items.filter((id) => Object.hasOwn(ITEMS, id)))];
+  if (isObj(saved.skills)) {
+    for (const [skill, s] of Object.entries(saved.skills)) {
+      if (!isObj(s)) continue;
+      state.skills[skill] = {
+        answered: count(s.answered), solved: count(s.solved), independent: count(s.independent), hints: count(s.hints),
+        recent: Array.isArray(s.recent) ? s.recent.slice(-RECENT_WINDOW).map((x) => (x ? 1 : 0)) : [],
+        rounds: count(s.rounds), lastRound: Number.isFinite(s.lastRound) ? s.lastRound : -1,
+      };
+    }
+  }
+  state.roundCount = count(saved.roundCount);
+  if (isObj(saved.settings) && saved.settings.flatMap) state.settings.flatMap = true;
+  const savedStage = [1, 2, 3].includes(saved.stage) ? saved.stage : 1;
+  state.stage = Math.max(savedStage, stageFor(passedCount(state)));
+  state.updatedAt = count(saved.updatedAt);
+  grantEarned(state);
+  return state;
+}
+
+// Combine two copies of the same journey (two devices). Progress only grows, so every field
+// takes the larger value and nothing either copy earned is lost.
+export function merge(a, b) {
+  const x = sanitize(a);
+  const y = sanitize(b);
+  const newer = x.updatedAt >= y.updatedAt ? x : y;
+  const out = newState();
+  out.code = x.code || y.code;
+  out.character = newer.character || x.character || y.character;
+  out.settings = { ...newer.settings };
+  for (const s of STATIONS) {
+    const p = x.stations[s.id];
+    const q = y.stations[s.id];
+    if (p || q) out.stations[s.id] = { best: Math.max(p?.best ?? 0, q?.best ?? 0), plays: Math.max(p?.plays ?? 0, q?.plays ?? 0) };
+  }
+  out.items = [...new Set([...x.items, ...y.items])];
+  for (const k of new Set([...Object.keys(x.skills), ...Object.keys(y.skills)])) {
+    const p = x.skills[k];
+    const q = y.skills[k];
+    out.skills[k] = structuredClone(!q || (p && p.answered >= q.answered) ? p : q);
+  }
+  out.roundCount = Math.max(x.roundCount, y.roundCount);
+  out.stage = Math.max(x.stage, y.stage, stageFor(passedCount(out)));
+  out.updatedAt = Math.max(x.updatedAt, y.updatedAt);
+  grantEarned(out);
+  return out;
+}
+
 export function createStore(adapter = localAdapter) {
-  const saved = adapter.load();
-  const state = saved && saved.v === SAVE_VERSION ? { ...newState(), ...saved } : newState();
-  return {
+  let saved = null;
+  try { saved = adapter.load(); } catch { saved = null; }
+  const state = sanitize(saved);
+  const store = {
     state,
-    save() { state.updatedAt = Date.now(); return adapter.save(state); },
-    reset() { Object.assign(state, newState()); return this.save(); },
+    onSave: null, // set by main.js to push the change to the cloud copy
+    saveLocal() { return adapter.save(state); },
+    save() {
+      state.updatedAt = Date.now();
+      const ok = adapter.save(state);
+      if (store.onSave) store.onSave();
+      return ok;
+    },
+    reset() { Object.assign(state, newState()); return store.save(); },
   };
+  return store;
 }
 
 // ---------- progress ----------
@@ -44,6 +118,17 @@ function stageFor(passed) {
   return STAGES.filter((s) => passed >= s.need).pop().stage;
 }
 
+// Rewards follow from the best scores, so an old save or a merged one always holds
+// everything its scores have earned.
+function grantEarned(state) {
+  for (const s of STATIONS) {
+    const best = bestScore(state, s.id);
+    for (const [need, id] of [[PASS, s.wear], [BONUS, s.bonus]]) if (best >= need && !state.items.includes(id)) state.items.push(id);
+  }
+}
+export const sparkles = (state) => STATIONS.filter((s) => bestScore(state, s.id) >= PERFECT).map((s) => s.color);
+export const isWearable = (id) => STATIONS.some((s) => s.wear === id);
+
 // Apply a finished round. Nothing already earned is ever taken away.
 export function applyRound(state, stationId, solved, total) {
   const station = stationById(stationId);
@@ -52,17 +137,19 @@ export function applyRound(state, stationId, solved, total) {
   const wasPassed = rec.best >= PASS;
   rec.plays += 1;
   rec.last = score;
+  const hadSparkleBefore = rec.best >= PERFECT;
   rec.best = Math.max(rec.best, score);
 
   const newItems = [];
   const give = (id) => { if (!state.items.includes(id)) { state.items.push(id); newItems.push(id); } };
+  if (score >= PASS) give(station.wear);
   if (score >= BONUS) give(station.bonus);
-  if (score >= PERFECT) give(station.special);
 
   const stageBefore = state.stage;
   state.stage = Math.max(state.stage, stageFor(passedCount(state)));
   return {
     score, stars: starsFor(score), passed: score >= PASS, newItems,
+    newSparkle: !hadSparkleBefore && score >= PERFECT ? station.color : null,
     unlockedNext: !wasPassed && score >= PASS && stationId < STATIONS.length ? stationId + 1 : null,
     finishedAll: !wasPassed && passedCount(state) === STATIONS.length,
     evolvedTo: state.stage > stageBefore ? state.stage : null,

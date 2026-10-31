@@ -1,8 +1,9 @@
 import { STATIONS, STAGES, SKILL_NAMES, BONUS } from '../data/stations.js';
 import { SKILLS_BY_STATION } from '../engine/generators.js';
-import { passedCount, skillSummary, totalStars } from '../state.js';
+import { passedCount, skillSummary, totalStars, isWearable, sparkles } from '../state.js';
 import { CHARACTERS, ITEMS, characterPic, itemPic } from '../assets.js';
-import { stageName, modal } from './common.js';
+import { stageName, modal, heroView } from './common.js';
+import { clearRound } from '../roundStore.js';
 
 const LEVELS = { new: 'עוד לא תרגלת', practicing: 'בתרגול', mastered: 'שליטה!' };
 const pct = (x) => Math.round(x * 100) + '%';
@@ -13,15 +14,15 @@ export function profileScreen(root, ctx) {
   const passed = passedCount(state);
   const source = {};
   for (const s of STATIONS) {
+    source[s.wear] = `מעבר ${s.name}`;
     source[s.bonus] = `${pct(BONUS)} ב${s.name}`;
-    source[s.special] = `סבב מושלם ב${s.name}`;
   }
 
   root.innerHTML = `
     <main class="profile">
       <header class="topbar">
         <button class="btn small ghost" id="back">→ חזרה למפה</button>
-        <span class="pill">★ ${totalStars(state)} / ${STATIONS.length * 3}</span>
+        <span class="pill"><bdi dir="ltr">★ ${totalStars(state)} / ${STATIONS.length * 3}</bdi></span>
       </header>
 
       <section class="card">
@@ -30,13 +31,23 @@ export function profileScreen(root, ctx) {
           ${STAGES.map((st) => {
             const got = state.stage >= st.stage;
             return `<div class="stage ${got ? 'got' : 'not'}${state.stage === st.stage ? ' now' : ''}">
-              ${characterPic(state.character, st.stage)}
+              ${state.stage === st.stage ? heroView(state) : characterPic(state.character, st.stage)}
               <b>${stageName(state.character, st.stage)}</b>
               <small>${got ? (state.stage === st.stage ? 'השלב שלך עכשיו' : 'הושג') : `אחרי ${st.need} תחנות (יש לך ${passed})`}</small>
             </div>`;
           }).join('')}
         </div>
+        <p class="hint-text">ניצוצות קסם: ${sparkles(state).length} מתוך ${STATIONS.length} · כל סבב מושלם בתחנה מוסיף ניצוץ.</p>
         <button class="btn small" id="switch">להחליף דמות</button>
+      </section>
+
+      <section class="card code-card">
+        <h2>קוד המסע</h2>
+        ${state.code
+          ? `<p class="code-big" dir="ltr">${state.code}</p>
+             <p>כדי להמשיך במכשיר אחר: במסך הפתיחה לוחצים על "יש לי קוד מסע" ומקלידים את הקוד.</p>`
+          : '<p>הקוד ייווצר ברגע שיהיה חיבור לאינטרנט.</p>'}
+        <p class="sync-line" data-sync-status="${ctx.sync.status}"><span class="s-saved">✓ ההתקדמות שמורה בענן</span><span class="s-saving">שומרים…</span><span class="s-offline">אין חיבור כרגע — ההתקדמות שמורה במכשיר ותישלח כשיחזור החיבור</span><span class="s-off"></span></p>
       </section>
 
       <section class="card">
@@ -44,7 +55,7 @@ export function profileScreen(root, ctx) {
         <div class="item-grid">
           ${Object.keys(ITEMS).map((id) => {
             const got = state.items.includes(id);
-            return `<div class="item ${got ? 'got' : 'not'}">${itemPic(id)}<b>${ITEMS[id].name}</b><small>${got ? 'אצלך!' : source[id]}</small></div>`;
+            return `<div class="item ${got ? 'got' : 'not'}">${itemPic(id)}<b>${ITEMS[id].name}</b><small>${got ? (isWearable(id) ? 'על הדמות!' : 'באוסף') : source[id]}</small></div>`;
           }).join('')}
         </div>
       </section>
@@ -75,7 +86,7 @@ export function profileScreen(root, ctx) {
   root.querySelector('#back').addEventListener('click', () => ctx.go('map'));
   root.querySelector('#switch').addEventListener('click', () => ctx.go('start'));
   root.querySelector('#reset').addEventListener('click', async () => {
-    const yes = await modal({ title: 'למחוק את כל ההתקדמות?', html: '<p>הכוכבים, הפרסים והשלב של הדמות יימחקו. אי אפשר לבטל את זה.</p>', yes: 'לא, להשאיר הכול', no: 'כן, למחוק' });
-    if (!yes) { ctx.store.reset(); ctx.go('start'); }
+    const yes = await modal({ title: 'למחוק את כל ההתקדמות?', html: '<p>הכוכבים, הפרסים והשלב של הדמות יימחקו מהמכשיר הזה, ויתחיל מסע חדש עם קוד חדש. אי אפשר לבטל את זה.</p>', yes: 'לא, להשאיר הכול', no: 'כן, למחוק' });
+    if (!yes) { ctx.sync.forget(); clearRound(); ctx.store.reset(); ctx.go('start'); }
   });
 }

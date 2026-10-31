@@ -29,6 +29,7 @@ export function shuffle(rng, arr) {
 const sample = (rng, arr, k) => shuffle(rng, arr).slice(0, k);
 const list = (nums) => nums.map(fmt).join(' , ');
 const big = (n) => `<span class="num" dir="ltr">${fmt(n)}</span>`;
+const eq = (text) => `<span class="num" dir="ltr">${text}</span>`;
 
 // ---------- station 1: digits <-> words ----------
 function wordsToDigits(n, prompt) {
@@ -170,7 +171,7 @@ function neighbor(shown, kind) {
       'הנה המספר עם השכנים שלו:' + V.neighbors(shown, delta < 0 ? 'prev' : 'next'),
       `דוגמאות: הקודם ל-${big(4000)} הוא ${big(3999)}. העוקב של ${big(2599)} הוא ${big(2600)}. כשמגיעים ל-0 או ל-9 משתנות כמה ספרות!`,
     ],
-    solution: `<p>${big(shown)} ${delta > 0 ? '+ 1' : '− 1'} = ${big(answer)}</p>`,
+    solution: `<p>${eq(`${fmt(shown)} ${delta > 0 ? '+' : '−'} 1 = ${fmt(answer)}`)}</p>`,
   };
 }
 
@@ -238,8 +239,8 @@ function stepSize(start, step) {
     show: `<span class="num seq-show" dir="ltr">${list(terms)}</span>`,
     hints: [
       'בחרי שני מספרים סמוכים בסדרה וחשבי את ההפרש ביניהם.',
-      `איזו ספרה משתנה בין ${big(terms[0])} לבין ${big(terms[1])}?` + V.compareTable(terms.slice(0, 2)),
-      `דוגמה: בסדרה ${big(300)} , ${big(350)} , ${big(400)} כל מספר גדול ב-50 מהקודם, כי 350 − 300 = 50.`,
+      `השווי בין שני המספרים הראשונים. העמודה הצבועה היא המקום הראשון שבו הם שונים. בכמה ${grows ? 'גדל' : 'קטן'} המספר?` + V.compareTable(terms.slice(0, 2)),
+      `דוגמה: בסדרה ${big(300)} , ${big(350)} , ${big(400)} כל מספר גדול ב-50 מהקודם, כי ${eq('350 − 300 = 50')}.`,
     ],
     solution: V.seqDiffs(terms) + `<p>כל מספר ${grows ? 'גדול' : 'קטן'} ב-${big(Math.abs(step))} מהקודם.</p>`,
   };
@@ -274,54 +275,62 @@ function genAddends(rng, count) {
   return Array.from({ length: count }, (_, i) => (i === 1 && rng() < 0.3 ? ri(rng, 100, 999) : ri(rng, 1000, cap)));
 }
 
-// ---------- the sheet's own items ----------
-const SHEET = {
-  w2d: [[600700000], [600000700], [3000820, 'ניר רצה לכתוב 3,820,000, אבל כתב במילים כך. איזה מספר הוא כתב באמת?']],
-  d2w: [7000142, 9000070, 15275008, 3820000],
-  value: [[7000142, 6], [15275008, 4], [9000070, 1], [26837400, 3]],
-  digits: [[1, 2, 3, 4], [1, 2, 3, 4, 5], [2, 4, 6, 8, 3, 5], [3, 5, 1, 4, 2, 6, 8], [3, 3, 5, 5, 1, 1, 7], [9, 0, 8, 8, 2, 9, 9]],
-  neighbors: [[7000142, 'prev'], [15275008, 'next'], [600700000, 'prev'], [9000070, 'prev'], [26837400, 'prev'], [15690, 'prev'], [15600, 'prev'], [15609, 'next'], [15069, 'next'], [15693, 'next']],
-  secrets: [[18755, 'fromPrev'], [6500128, 'fromNext']],
-  order: [[650290, 652900, 695020, 650209, 650902]],
-  seq: [[2584, 4], [2992, 2], [6173, 1000], [6173, 1001], [55200, -10000]],
-  step: [[6173, 1000], [55200, -10000]],
-  add2: [[4875, 9634], [5678, 3421], [12450, 7389], [3487, 5261], [18635, 7254], [45216, 23789], [7098, 16457], [34127, 25846], [6205, 38497], [43876, 15783], [27548, 31629], [56321, 18467]],
-  add3: [[4267, 8345, 7196], [15324, 451, 8320], [12450, 6387, 5216], [2345, 6712, 5431], [12789, 23564, 14823], [425, 237, 476], [3876, 24519, 16324], [21543, 12678, 30456], [108, 15467, 2369], [6854, 2316, 1529], [3456, 7892, 437], [5678, 345, 6789]],
-};
+// ---------- rounds: every question is generated, so rounds never repeat each other ----------
+// The review sheet only defines the kinds of questions and the number ranges.
+const keyOf = (q) => JSON.stringify([q.skill, q.prompt, q.show, q.tiles, q.answer]);
+function distinct(count, make) {
+  const seen = new Set();
+  const out = [];
+  for (let i = 0; i < count * 60 && out.length < count; i++) {
+    const q = make(out.length);
+    const k = keyOf(q);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(q);
+  }
+  if (out.length < count) throw new Error('could not make enough different questions');
+  return out;
+}
 
-// ---------- rounds ----------
+const genSecret = (rng) => neighbor(genNeighbor(rng).data.shown, pick(rng, ['fromPrev', 'fromNext']));
+
+// "Someone wrote the number in words, but dropped the word 'thousand'": what number did they write?
+function genSlip(rng) {
+  const m = ri(rng, 1, 9);
+  const t = ri(rng, 1, 9) * 100 + ri(rng, 0, 9) * 10;
+  return wordsToDigits(m * 1_000_000 + t, `ניר רצה לכתוב ${big(m * 1_000_000 + t * 1000)}, אבל כתב במילים כך. איזה מספר הוא כתב באמת?`);
+}
+
 const ROUNDS = {
   1(rng) {
-    const w = sample(rng, SHEET.w2d, 2).map(([n, p]) => wordsToDigits(n, p)).concat([wordsToDigits(genGappy(rng)), wordsToDigits(genGappy(rng))]);
-    const d = sample(rng, SHEET.d2w, 2).map((n) => digitsToWords(n, rng)).concat([digitsToWords(genGappy(rng, 7), rng), digitsToWords(genGappy(rng, 7), rng)]);
+    const w = distinct(4, (i) => (i === 0 ? genSlip(rng) : wordsToDigits(genGappy(rng))));
+    const d = distinct(4, () => digitsToWords(genGappy(rng, 7), rng));
     return w.flatMap((q, i) => [q, d[i]]);
   },
   2(rng) {
-    const gen = () => { const g = genPlace(rng); return valueOfDigit(g.n, g.pos); };
-    const at = () => { const g = genPlace(rng); return digitAtPlace(g.n, ri(rng, 0, g.len - 1)); };
-    return shuffle(rng, SHEET.value.map(([n, p]) => valueOfDigit(n, p)).concat([gen(), gen()])).concat([at(), at()]);
+    const value = distinct(6, () => { const g = genPlace(rng); return valueOfDigit(g.n, g.pos); });
+    const at = distinct(2, () => { const g = genPlace(rng); return digitAtPlace(g.n, ri(rng, 0, g.len - 1)); });
+    return value.concat(at);
   },
   3(rng) {
-    const all = SHEET.digits.flatMap((d) => [[d, 'min'], [d, 'max']]);
-    const fromSheet = sample(rng, all, 5).map(([d, m]) => buildNumber(d, m));
-    return shuffle(rng, fromSheet.concat([buildNumber(genDigits(rng, true), 'min'), buildNumber(genDigits(rng, false), 'max'), buildNumber(genDigits(rng, true), 'min')]));
+    const plan = shuffle(rng, [['min', true], ['min', true], ['min', true], ['min', false], ['max', true], ['max', false], ['max', false], ['max', false]]);
+    return distinct(8, (i) => buildNumber(genDigits(rng, plan[i][1]), plan[i][0]));
   },
   4(rng) {
-    const qs = sample(rng, SHEET.neighbors, 3).map(([n, k]) => neighbor(n, k)).concat([genNeighbor(rng), genNeighbor(rng), genNeighbor(rng)]);
-    return shuffle(rng, qs).concat(SHEET.secrets.map(([n, k]) => neighbor(n, k)));
+    const want = shuffle(rng, ['prev', 'prev', 'prev', 'next', 'next', 'next']);
+    const six = distinct(6, (i) => { for (;;) { const q = genNeighbor(rng); if (q.skill === want[i]) return q; } });
+    return six.concat(distinct(2, () => genSecret(rng)));
   },
   5(rng) {
-    return [ordering(SHEET.order[0], rng)].concat(Array.from({ length: ROUND_SIZE - 1 }, () => genOrdering(rng)));
+    return distinct(ROUND_SIZE, () => genOrdering(rng));
   },
   6(rng) {
-    const g = () => genSeq(rng);
-    const a = g(), b = g(), c = g();
-    const seqs = sample(rng, SHEET.seq, 4).map(([s, d]) => sequence(s, d)).concat([sequence(a.start, a.step), sequence(b.start, b.step)]);
-    const [s0, d0] = pick(rng, SHEET.step);
-    return seqs.concat([stepSize(s0, d0), stepSize(c.start, c.step)]);
+    const seqs = distinct(6, () => { const g = genSeq(rng); return sequence(g.start, g.step); });
+    const steps = distinct(2, () => { const g = genSeq(rng); return stepSize(g.start, g.step); });
+    return seqs.concat(steps);
   },
   7(rng) {
-    return sample(rng, SHEET.add2, 2).concat([genAddends(rng, 2), genAddends(rng, 2)], sample(rng, SHEET.add3, 2), [genAddends(rng, 3), genAddends(rng, 3)]).map(addition);
+    return distinct(4, () => addition(genAddends(rng, 2))).concat(distinct(4, () => addition(genAddends(rng, 3))));
   },
 };
 
@@ -335,7 +344,7 @@ const SIMILAR = {
   buildMax: (rng) => buildNumber(genDigits(rng, false), 'max'),
   prev: (rng) => { for (;;) { const q = genNeighbor(rng); if (q.skill === 'prev') return q; } },
   next: (rng) => { for (;;) { const q = genNeighbor(rng); if (q.skill === 'next') return q; } },
-  secret: (rng) => neighbor(ri(rng, 10000, 9999999), pick(rng, ['fromPrev', 'fromNext'])),
+  secret: (rng) => genSecret(rng),
   order: (rng) => genOrdering(rng),
   sequence: (rng) => { const g = genSeq(rng); return sequence(g.start, g.step); },
   step: (rng) => { const g = genSeq(rng); return stepSize(g.start, g.step); },
@@ -357,3 +366,6 @@ export const SKILLS_BY_STATION = {
   1: ['w2d', 'd2w'], 2: ['value', 'digitAt'], 3: ['buildMin', 'buildMax'], 4: ['prev', 'next', 'secret'],
   5: ['order'], 6: ['sequence', 'step'], 7: ['add2', 'add3'],
 };
+
+// The question builders, exported so tests can build exact questions (for instance the sheet's own items).
+export const builders = { wordsToDigits, digitsToWords, valueOfDigit, digitAtPlace, buildNumber, neighbor, ordering, sequence, stepSize, addition };

@@ -1,14 +1,20 @@
-// 3D world map: seven floating islands built from simple shapes, a plank path between them,
-// and the character standing on the current island. The station badges are ordinary HTML
-// buttons (owned by map.js) that this module keeps glued to the islands.
+// 3D world map: seven floating islands, a plank path between them, soft clouds for depth,
+// and the character standing on the current island. Each island is a painted picture
+// (assets/island-N.png) when one exists, otherwise a small island built from shapes.
+// The station badges and the character are ordinary HTML (owned by map.js) that this
+// module keeps glued to the 3D scene; tapping an island opens its station.
 import * as THREE from 'three';
 
 const SPACING = 9;
 const GREY = 0x9aa3b8;
+// Size of a painted island in world units, and how far its picture's centre sits below
+// the island's walking surface. Tune these once the final island pictures arrive.
+const ISLAND_ART = { size: 8.5, centerBelowTop: 1.3 };
+const TAP_SLOP = 8;
 
 const islandPos = (i) => new THREE.Vector3(i * SPACING, Math.sin(i * 1.7) * 0.9, Math.sin(i * 1.15 + 0.6) * 4.2);
 
-export function createMap3D(container, { stations, current, characterImage, characterModel, markers }) {
+export function createMap3D(container, { stations, current, islandImages = [], characterModel, heroEl, markers, onSelect }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   container.prepend(renderer.domElement);
@@ -22,6 +28,8 @@ export function createMap3D(container, { stations, current, characterImage, char
   const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 200);
 
   const disposables = [];
+  const loader = new THREE.TextureLoader();
+  let alive = true;
   const spinners = [];
   const glowers = [];
   const mat = (color, opts = {}) => {
@@ -119,7 +127,22 @@ export function createMap3D(container, { stations, current, characterImage, char
     add(g, new THREE.ConeGeometry(2.0, 3.4, 7), mat(tone(0x8a6235)), 0, -2.3, 0).rotation.x = Math.PI;
     DECOR[st.id](g, tone, !locked);
     scene.add(g);
-    return { id: st.id, group: g, base, phase: i * 1.3, marker: markers.querySelector(`.marker[data-id="${st.id}"]`) };
+    const isl = { id: st.id, group: g, base, phase: i * 1.3, marker: markers.querySelector(`.marker[data-id="${st.id}"]`), markerH: 0 };
+    if (islandImages[i]) {
+      loader.load(islandImages[i], (tex) => {
+        if (!alive) { tex.dispose(); return; }
+        tex.colorSpace = THREE.SRGBColorSpace;
+        const m = new THREE.SpriteMaterial({ map: tex, transparent: true, color: locked ? 0x8f97ab : 0xffffff });
+        disposables.push(m, tex);
+        const sprite = new THREE.Sprite(m);
+        const aspect = tex.image.width / tex.image.height;
+        sprite.scale.set(ISLAND_ART.size * Math.min(1, aspect), ISLAND_ART.size / Math.max(1, aspect), 1);
+        sprite.position.set(0, 0.6 - ISLAND_ART.centerBelowTop, 0);
+        g.clear();
+        g.add(sprite);
+      }, undefined, () => { /* no painted island yet: keep the one built from shapes */ });
+    }
+    return isl;
   });
 
   // ---------- plank path ----------
@@ -150,23 +173,35 @@ export function createMap3D(container, { stations, current, characterImage, char
   }
   scene.add(planks);
 
-  // ---------- clouds and far rocks, for depth ----------
-  const cloudMat = mat(0xffffff, { transparent: true, opacity: 0.9, flatShading: false });
-  const cloudGeo = new THREE.SphereGeometry(1, 10, 8);
-  disposables.push(cloudGeo);
+  // ---------- soft clouds and far rocks, for depth ----------
+  const cloudCanvas = document.createElement('canvas');
+  cloudCanvas.width = 256;
+  cloudCanvas.height = 128;
+  const cg = cloudCanvas.getContext('2d');
+  [[70, 78, 46], [120, 62, 58], [178, 76, 44], [100, 92, 40], [150, 94, 42]].forEach(([x, y, r]) => {
+    const grad = cg.createRadialGradient(x, y - r * 0.3, r * 0.1, x, y, r);
+    grad.addColorStop(0, 'rgba(255,255,255,1)');
+    grad.addColorStop(0.65, 'rgba(250,252,255,0.9)');
+    grad.addColorStop(1, 'rgba(235,242,255,0)');
+    cg.fillStyle = grad;
+    cg.beginPath();
+    cg.arc(x, y, r, 0, Math.PI * 2);
+    cg.fill();
+  });
+  const cloudTex = new THREE.CanvasTexture(cloudCanvas);
+  cloudTex.colorSpace = THREE.SRGBColorSpace;
+  disposables.push(cloudTex);
   const clouds = [];
-  for (let i = 0; i < 16; i++) {
-    const g = new THREE.Group();
-    for (let k = 0; k < 4; k++) {
-      const puff = new THREE.Mesh(cloudGeo, cloudMat);
-      puff.position.set(k * 1.1 - 1.6, Math.sin(k * 2.1) * 0.25, Math.cos(k * 1.7) * 0.4);
-      puff.scale.setScalar(0.7 + ((i + k) % 3) * 0.28);
-      g.add(puff);
-    }
-    g.position.set(-10 + i * 5.2, -5 + (i % 4) * 2.6 + (i % 3 === 0 ? 9 : 0), -9 - (i % 5) * 3.5);
-    g.scale.setScalar(1 + (i % 3) * 0.5);
-    scene.add(g);
-    clouds.push(g);
+  for (let i = 0; i < 22; i++) {
+    const front = i % 4 === 0;
+    const m = new THREE.SpriteMaterial({ map: cloudTex, transparent: true, depthWrite: false, opacity: front ? 0.75 : 0.95 });
+    disposables.push(m);
+    const c = new THREE.Sprite(m);
+    const size = front ? 7 + (i % 3) * 2 : 9 + (i % 5) * 3;
+    c.scale.set(size, size / 2, 1);
+    c.position.set(-14 + i * 3.6, front ? -4.5 - (i % 3) : -6 + (i % 4) * 3.2 + (i % 3 === 0 ? 8 : 0), front ? 5 + (i % 2) * 2 : -8 - (i % 5) * 4);
+    scene.add(c);
+    clouds.push(c);
   }
   for (let i = 0; i < 9; i++) {
     const rock = new THREE.Group();
@@ -176,36 +211,25 @@ export function createMap3D(container, { stations, current, characterImage, char
     scene.add(rock);
   }
 
-  // ---------- character ----------
+  // ---------- character: the HTML character (with its worn items) stands on the island ----------
   const hero = new THREE.Group();
   const heroIsland = islands.find((isl) => isl.id === current) || islands[0];
   scene.add(hero);
-  const loader = new THREE.TextureLoader();
-  let heroTexture = null;
-  function standPicture() {
-    heroTexture = loader.load(characterImage, (tex) => {
-      tex.colorSpace = THREE.SRGBColorSpace;
-      const m = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
-      disposables.push(m);
-      const sprite = new THREE.Sprite(m);
-      sprite.scale.set(2.5, 2.5, 1);
-      sprite.position.y = 1.25;
-      hero.add(sprite);
-    });
-  }
   if (characterModel) {
     import('three/addons/loaders/GLTFLoader.js')
       .then(({ GLTFLoader }) => new GLTFLoader().loadAsync(characterModel))
       .then((gltf) => {
+        if (!alive) return;
         const box = new THREE.Box3().setFromObject(gltf.scene);
         const size = box.getSize(new THREE.Vector3());
         gltf.scene.scale.setScalar(2.3 / size.y);
         gltf.scene.position.y = -box.min.y * (2.3 / size.y);
         hero.add(gltf.scene);
         hero.userData.spin = true;
+        if (heroEl) heroEl.hidden = true;
       })
-      .catch(standPicture);
-  } else standPicture();
+      .catch((err) => console.warn('character model not loaded, using the picture', err));
+  }
 
   // ---------- camera: glides along the path; drag, wheel or arrow keys to look around ----------
   const minX = islands[0].base.x;
@@ -223,6 +247,7 @@ export function createMap3D(container, { stations, current, characterImage, char
   function resize() {
     width = container.clientWidth || 1;
     height = container.clientHeight || 1;
+    islands.forEach((isl) => { if (isl.marker) isl.markerH = isl.marker.offsetHeight; });
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
@@ -234,9 +259,30 @@ export function createMap3D(container, { stations, current, characterImage, char
   const canvas = renderer.domElement;
   let drag = null;
   const worldPerPixel = () => 16 / Math.max(width, 320);
-  const onDown = (e) => { drag = { x: e.clientX, start: targetX }; canvas.setPointerCapture(e.pointerId); canvas.style.cursor = 'grabbing'; };
-  const onMove = (e) => { if (drag) targetX = THREE.MathUtils.clamp(drag.start - (e.clientX - drag.x) * worldPerPixel(), minX, maxX); };
-  const onUp = () => { drag = null; canvas.style.cursor = 'grab'; };
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  function islandAt(clientX, clientY) {
+    const r = canvas.getBoundingClientRect();
+    pointer.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+    raycaster.setFromCamera(pointer, camera);
+    const hit = raycaster.intersectObjects(islands.map((isl) => isl.group), true)[0];
+    if (!hit) return null;
+    return islands.find((isl) => { for (let o = hit.object; o; o = o.parent) if (o === isl.group) return true; return false; }) || null;
+  }
+  const onDown = (e) => { drag = { x: e.clientX, y: e.clientY, start: targetX, moved: false }; canvas.setPointerCapture(e.pointerId); canvas.style.cursor = 'grabbing'; };
+  const onMove = (e) => {
+    if (!drag) return;
+    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > TAP_SLOP) drag.moved = true;
+    if (drag.moved) targetX = THREE.MathUtils.clamp(drag.start - (e.clientX - drag.x) * worldPerPixel(), minX, maxX);
+  };
+  const onUp = (e) => {
+    const tap = drag && !drag.moved && e.type === 'pointerup';
+    drag = null;
+    canvas.style.cursor = 'grab';
+    if (!tap) return;
+    const isl = islandAt(e.clientX, e.clientY);
+    if (isl && onSelect) onSelect(isl.id);
+  };
   const onWheel = (e) => { e.preventDefault(); targetX = THREE.MathUtils.clamp(targetX + (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * 0.02, minX, maxX); };
   const onFocus = (e) => { const m = e.target.closest('.marker'); if (m) focus(Number(m.dataset.id)); };
   canvas.addEventListener('pointerdown', onDown);
@@ -257,9 +303,9 @@ export function createMap3D(container, { stations, current, characterImage, char
 
   // ---------- loop ----------
   const anchor = new THREE.Vector3();
+  const heroUp = new THREE.Vector3(0, 2.8, 0);
   const clock = new THREE.Clock();
   let raf = 0;
-  let alive = true;
   function frame() {
     if (!alive) return;
     raf = requestAnimationFrame(frame);
@@ -289,9 +335,19 @@ export function createMap3D(container, { stations, current, characterImage, char
       isl.marker.style.visibility = visible ? 'visible' : 'hidden';
       if (visible) {
         isl.marker.style.left = ((anchor.x + 1) / 2) * width + 'px';
-        isl.marker.style.top = ((1 - anchor.y) / 2) * height + 'px';
+        isl.marker.style.top = Math.max(((1 - anchor.y) / 2) * height, isl.markerH + 6) + 'px';
       }
     });
+    if (heroEl && !heroEl.hidden) {
+      anchor.copy(hero.position).project(camera);
+      const footX = ((anchor.x + 1) / 2) * width;
+      const footY = ((1 - anchor.y) / 2) * height;
+      anchor.copy(hero.position).add(heroUp).project(camera);
+      const size = Math.max(40, footY - ((1 - anchor.y) / 2) * height);
+      heroEl.style.transform = `translate(${footX - size / 2}px, ${footY - size}px)`;
+      heroEl.style.width = size + 'px';
+      heroEl.style.height = size + 'px';
+    }
   }
   frame();
 
@@ -304,8 +360,9 @@ export function createMap3D(container, { stations, current, characterImage, char
       ro.disconnect();
       markers.removeEventListener('focusin', onFocus);
       disposables.forEach((d) => d.dispose());
-      if (heroTexture) heroTexture.dispose();
+      planks.dispose();
       renderer.dispose();
+      renderer.forceContextLoss();
       canvas.remove();
     },
   };

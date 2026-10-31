@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { toWords } from '../js/engine/hebrewNumbers.js';
-import { makeRound, makeSimilar, makeRng, smallest, largest, ROUND_SIZE, SKILLS_BY_STATION } from '../js/engine/generators.js';
+import { makeRound, makeSimilar, makeRng, smallest, largest, ROUND_SIZE, SKILLS_BY_STATION, builders as B } from '../js/engine/generators.js';
 import { check, TAG_TIPS } from '../js/engine/diagnose.js';
 import { carries } from '../js/engine/visuals.js';
-import { newState, applyRound, isUnlocked, recordAnswer, skillSummary, starsFor, createStore, currentStation } from '../js/state.js';
+import { newState, applyRound, isUnlocked, recordAnswer, skillSummary, starsFor, createStore, currentStation, sanitize, totalStars, merge, sparkles, isWearable } from '../js/state.js';
 import { SKILL_NAMES, STATIONS } from '../js/data/stations.js';
-import { ITEMS } from '../js/assets.js';
+import { ITEMS, WEAR, CHARACTERS } from '../js/assets.js';
 
 test('number words match the review sheet', () => {
   assert.equal(toWords(600700000), 'שש מאות מיליון ושבע מאות אלף');
@@ -68,67 +68,87 @@ test('every station makes 8 well-formed, self-consistent questions', () => {
   }
 });
 
-test('sheet items are solved correctly', () => {
-  const find = (station, pred) => {
-    for (let seed = 1; seed < 400; seed++) {
-      const q = makeRound(station, makeRng(seed)).find(pred);
-      if (q) return q;
+test('questions built like the review sheet are solved correctly', () => {
+  assert.equal(B.valueOfDigit(7000142, 6).answer, 7000000);
+  assert.equal(B.valueOfDigit(15275008, 4).answer, 70000);
+  assert.equal(B.neighbor(9000070, 'prev').answer, 9000069);
+  assert.equal(B.neighbor(15600, 'prev').answer, 15599);
+  assert.equal(B.neighbor(18755, 'fromPrev').answer, 18756);
+  assert.equal(B.neighbor(6500128, 'fromNext').answer, 6500127);
+  assert.deepEqual(B.ordering([650290, 652900, 695020, 650209, 650902], makeRng(1)).answer, [650209, 650290, 650902, 652900, 695020]);
+  assert.deepEqual(B.sequence(2992, 2).answer, [2998, 3000, 3002]);
+  assert.deepEqual(B.sequence(6173, 1001).answer, [9176, 10177, 11178]);
+  assert.deepEqual(B.sequence(55200, -10000).answer, [25200, 15200, 5200]);
+  assert.equal(B.addition([108, 15467, 2369]).answer, 17944);
+  assert.equal(B.addition([4875, 9634]).answer, 14509);
+  assert.equal(B.buildNumber([9, 0, 8, 8, 2, 9, 9], 'min').answer, '2088999');
+  assert.equal(B.buildNumber([9, 0, 8, 8, 2, 9, 9], 'max').answer, '9998820');
+});
+
+test('rounds are fully generated: no repeated question inside a round, and rounds differ from each other', () => {
+  const keyOf = (q) => JSON.stringify([q.skill, q.prompt, q.show, q.tiles, q.answer]);
+  for (const st of STATIONS) {
+    const seen = new Set();
+    let repeated = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const round = makeRound(st.id, makeRng(seed * 7919));
+      const keys = round.map(keyOf);
+      assert.equal(new Set(keys).size, ROUND_SIZE, `station ${st.id} seed ${seed}`);
+      for (const k of keys) { if (seen.has(k)) repeated += 1; seen.add(k); }
     }
-    throw new Error('item not found');
-  };
-  assert.equal(find(2, (q) => q.data.n === 7000142).answer, 7000000);
-  assert.equal(find(2, (q) => q.data.n === 15275008 && q.skill === 'value').answer, 70000);
-  assert.equal(find(4, (q) => q.data.shown === 9000070).answer, 9000069);
-  assert.equal(find(4, (q) => q.data.shown === 15600).answer, 15599);
-  assert.equal(find(4, (q) => q.data.shown === 18755).answer, 18756);
-  assert.equal(find(4, (q) => q.data.shown === 6500128).answer, 6500127);
-  assert.deepEqual(find(5, (q) => q.answer[0] === 650209).answer, [650209, 650290, 650902, 652900, 695020]);
-  assert.deepEqual(find(6, (q) => q.data.shown?.[0] === 2992).answer, [2998, 3000, 3002]);
-  assert.deepEqual(find(6, (q) => q.data.shown?.[0] === 6173 && q.data.step === 1001).answer, [9176, 10177, 11178]);
-  assert.deepEqual(find(6, (q) => q.data.shown?.[0] === 55200).answer, [25200, 15200, 5200]);
-  assert.equal(find(7, (q) => q.data.addends[0] === 108).answer, 17944);
-  assert.equal(find(7, (q) => q.data.addends[0] === 4875).answer, 14509);
+    assert.ok(repeated <= 2, `station ${st.id}: ${repeated} questions repeated across 40 rounds`);
+  }
+});
+
+test('station 1 has a "dropped the word thousand" question each round', () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const q = makeRound(1, makeRng(seed))[0];
+    assert.equal(q.skill, 'w2d');
+    assert.ok(q.prompt.includes('אבל כתב במילים כך'));
+    const m = Math.floor(q.answer / 1_000_000);
+    assert.ok(m >= 1 && m <= 9 && q.answer % 1_000_000 >= 100 && q.answer % 1_000_000 < 1000);
+  }
 });
 
 test('mistakes are classified by kind', () => {
-  const rng = makeRng(7);
-  const byData = (station, pred) => { for (let s = 1; s < 400; s++) { const q = makeRound(station, makeRng(s)).find(pred); if (q) return q; } };
-  const value = byData(2, (q) => q.data.n === 7000142);
+  const value = B.valueOfDigit(7000142, 6);
   assert.equal(check(value, 7).tag, 'digit-not-value');
   assert.equal(check(value, 700).tag, 'wrong-place');
-  const prev = byData(4, (q) => q.data.shown === 15600);
+  const prev = B.neighbor(15600, 'prev');
   assert.equal(check(prev, 15601).tag, 'direction');
   assert.equal(check(prev, 15500).tag, 'borrow');
-  const order = makeRound(5, rng)[0];
+  const order = B.ordering([650290, 652900, 695020, 650209, 650902], makeRng(7));
   assert.equal(check(order, order.answer.slice().reverse()).tag, 'descending');
-  const seq = byData(6, (q) => q.data.shown?.[0] === 2992);
+  const seq = B.sequence(2992, 2);
   assert.equal(check(seq, [2998, 2910, 2912]).tag, 'crossing');
   assert.equal(check(seq, [2990, 2988, 2986]).tag, 'seq-direction');
   assert.equal(check(seq, [2999, 3002, 3005]).tag, 'wrong-step');
-  const add = byData(7, (q) => q.data.addends[0] === 4875);
+  const add = B.addition([4875, 9634]);
   assert.equal(check(add, 3409).tag, 'carry');
-  const add3 = byData(7, (q) => q.data.addends[0] === 108);
+  assert.equal(check(add, 14510).tag, 'other'); // an off-by-one slip is not a carry mistake
+  const add3 = B.addition([108, 15467, 2369]);
   assert.equal(check(add3, 15575).tag, 'missing-addend');
-  const build = byData(3, (q) => q.data.digits.includes(0) && q.data.mode === 'min');
-  assert.equal(check(build, build.data.digits.slice().sort().join('')).tag, 'leading-zero');
-  const w2d = byData(1, (q) => q.answer === 600000700);
+  const build = B.buildNumber([3, 0, 5, 7], 'min');
+  assert.equal(check(build, '0357').tag, 'leading-zero');
+  const w2d = B.wordsToDigits(600000700);
   assert.equal(check(w2d, 600700).tag, 'zeros');
   for (const q of [value, prev, order, seq, add, add3, build, w2d]) assert.equal(check(q, q.answer).tag, null);
   for (const tip of Object.values(TAG_TIPS)) assert.ok(tip.length > 10);
 });
 
-test('unlock at 60%, bonus at 80%, special prize at 100%, nothing is lost', () => {
+test('60% unlocks and dresses the character, 80% adds to the collection, 100% adds a sparkle, nothing is lost', () => {
   const s = newState();
   assert.equal(isUnlocked(s, 1), true);
   assert.equal(isUnlocked(s, 2), false);
   let r = applyRound(s, 1, 4, 8); // 50%
   assert.equal(r.passed, false); assert.equal(isUnlocked(s, 2), false); assert.equal(r.unlockedNext, null);
   r = applyRound(s, 1, 5, 8); // 62.5%
-  assert.equal(r.passed, true); assert.equal(r.unlockedNext, 2); assert.equal(isUnlocked(s, 2), true); assert.deepEqual(r.newItems, []);
+  assert.equal(r.passed, true); assert.equal(r.unlockedNext, 2); assert.equal(isUnlocked(s, 2), true); assert.deepEqual(r.newItems, ['item-backpack']); assert.equal(r.newSparkle, null);
   r = applyRound(s, 1, 7, 8); // 87.5%
   assert.deepEqual(r.newItems, ['collect-crystal']); assert.equal(r.stars, 2); assert.equal(r.unlockedNext, null);
   r = applyRound(s, 1, 8, 8);
-  assert.deepEqual(r.newItems, ['item-backpack']); assert.equal(r.stars, 3);
+  assert.deepEqual(r.newItems, []); assert.equal(r.stars, 3); assert.equal(r.newSparkle, STATIONS[0].color); assert.deepEqual(sparkles(s), [STATIONS[0].color]);
+  assert.equal(applyRound(s, 1, 8, 8).newSparkle, null);
   r = applyRound(s, 1, 0, 8); // a bad round later
   assert.equal(s.stations[1].best, 1); assert.equal(s.items.length, 2); assert.equal(isUnlocked(s, 2), true);
   assert.equal(starsFor(0.59), 0); assert.equal(starsFor(0.6), 1); assert.equal(starsFor(0.8), 2);
@@ -146,7 +166,8 @@ test('character grows after 3 and 7 passed stations and never shrinks', () => {
   assert.equal(last.evolvedTo, 3); assert.equal(last.finishedAll, true);
   applyRound(s, 7, 0, 8);
   assert.equal(s.stage, 3);
-  for (const st of STATIONS) { assert.ok(ITEMS[st.bonus]); assert.ok(ITEMS[st.special]); }
+  for (const st of STATIONS) { assert.ok(ITEMS[st.bonus]); assert.ok(WEAR[st.wear] && isWearable(st.wear)); assert.ok(!isWearable(st.bonus)); }
+  assert.equal(new Set(STATIONS.flatMap((st) => [st.wear, st.bonus])).size, 14);
 });
 
 test('mastery needs several independent answers over more than one round', () => {
@@ -172,8 +193,70 @@ test('save and load through an adapter', () => {
   const b = createStore(adapter);
   assert.equal(b.state.character, 'wizard');
   assert.equal(b.state.stations[1].best, 1);
-  assert.deepEqual(b.state.items, ['collect-crystal', 'item-backpack']);
+  assert.deepEqual(b.state.items, ['item-backpack', 'collect-crystal']);
   b.state.character = 'warrior'; // switching character keeps progress
   b.save();
   assert.equal(createStore(adapter).state.items.length, 2);
+});
+
+test('damaged saves are repaired instead of breaking the game', () => {
+  const bad = [null, 5, 'abc', [], {}, { v: 99 }, { v: 1, character: 'doesNotExist' }, { v: 1, character: 'wizard', stations: null },
+    { v: 1, character: 'wizard', stage: 99 }, { v: 1, character: 'wizard', stage: null }, { v: 1, stations: { 1: { best: 'abc' } } },
+    { v: 1, character: 'warrior', items: null, skills: null }, { v: 1, items: ['nope', 'collect-star', 'collect-star'], skills: { value: 7 } }];
+  for (const save of bad) {
+    const s = sanitize(save);
+    assert.ok(s.character === null || s.character === 'wizard' || s.character === 'warrior');
+    assert.ok([1, 2, 3].includes(s.stage));
+    assert.ok(Array.isArray(s.items) && s.items.every((id) => ITEMS[id]));
+    assert.ok(totalStars(s) >= 0 && currentStation(s) >= 1);
+    assert.equal(skillSummary(s, 'value').level === 'mastered', false);
+  }
+  assert.deepEqual(sanitize(bad[12]).items, ['collect-star']);
+  assert.equal(sanitize({ v: 1, character: 'doesNotExist' }).character, null);
+  const good = newState(); good.character = 'wizard'; applyRound(good, 1, 8, 8); good.settings.flatMap = true;
+  recordAnswer(good, 'w2d', { solved: true, independent: true, hints: 0 });
+  assert.deepEqual(sanitize(JSON.parse(JSON.stringify(good))), good);
+});
+
+test('check never throws and never accepts input of the wrong shape', () => {
+  for (const st of STATIONS) {
+    for (const q of makeRound(st.id, makeRng(3))) {
+      for (const input of [null, undefined, NaN, -1, 5, '', 'abc', [], [1], {}, '9'.repeat(40)]) {
+        const res = check(q, input);
+        if (res.correct) assert.deepEqual(input, q.answer);
+      }
+    }
+  }
+});
+
+test('two devices: merging keeps everything either one earned', () => {
+  const a = newState(); a.code = '0420'; a.character = 'wizard';
+  applyRound(a, 1, 8, 8); applyRound(a, 2, 5, 8); recordAnswer(a, 'value', { solved: true, independent: true, hints: 0 }); a.updatedAt = 100;
+  const b = newState(); b.code = '0420'; b.character = 'warrior';
+  applyRound(b, 1, 3, 8); applyRound(b, 2, 7, 8); applyRound(b, 3, 6, 8); b.updatedAt = 200;
+  for (const m of [merge(a, b), merge(b, a)]) {
+    assert.equal(m.code, '0420');
+    assert.equal(m.character, 'warrior'); // the most recent device decides the character
+    assert.equal(m.stations[1].best, 1); assert.equal(m.stations[2].best, 7 / 8); assert.equal(m.stations[3].best, 6 / 8);
+    assert.equal(m.stage, 2);
+    for (const id of ['item-backpack', 'collect-crystal', 'item-power-crystal', 'collect-star', 'item-scarf']) assert.ok(m.items.includes(id), id);
+    assert.equal(m.skills.value.answered, 1);
+    assert.equal(merge(m, m).items.length, m.items.length);
+  }
+});
+
+test('an old save earns the rewards of its scores', () => {
+  const old = { v: 1, character: 'wizard', stations: { 1: { best: 1, plays: 2 }, 2: { best: 0.625, plays: 1 } }, items: ['collect-crystal', 'item-backpack', 'item-power-crystal'] };
+  const s = sanitize(old);
+  assert.deepEqual(s.items.slice().sort(), ['collect-crystal', 'item-backpack', 'item-power-crystal'].sort());
+  assert.deepEqual(sparkles(s), [STATIONS[0].color]);
+  assert.equal(sanitize({ v: 1, code: '12345' }).code, null);
+  assert.equal(sanitize({ v: 1, code: '0007' }).code, '0007');
+});
+
+test('every worn item has an anchor on every character stage', () => {
+  for (const c of Object.values(CHARACTERS)) {
+    assert.equal(c.anchors.length, 3);
+    for (const a of c.anchors) for (const w of Object.values(WEAR)) assert.ok(Array.isArray(a[w.at]) && a[w.at].length === 2, `${c.id} ${w.at}`);
+  }
 });

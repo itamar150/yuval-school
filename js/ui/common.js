@@ -1,4 +1,32 @@
 import { STAGES } from '../data/stations.js';
+import { CHARACTERS, ITEMS, WEAR, WEAR_ORDER, pic, characterImage } from '../assets.js';
+import { sparkles } from '../state.js';
+
+// The character with everything it has earned: worn items, an aura and one sparkle
+// per perfect station. `fresh` items get a "putting it on" animation.
+export function characterView(charId, stage, items = [], sparkleColors = [], cls = '', fresh = []) {
+  const c = CHARACTERS[charId];
+  const anchors = c.anchors[stage - 1];
+  const worn = WEAR_ORDER.filter((id) => items.includes(id) && !(anchors.has || []).includes(id));
+  const piece = (id) => {
+    const w = WEAR[id];
+    const [x, y] = anchors[w.at];
+    const style = `left:${x}%;top:${y - (w.lift || 0)}%;width:${w.size}%;--rot:${w.rot}deg`;
+    const classes = `cv-item${w.behind ? ' behind' : ''}${w.floats ? ' floats' : ''}${fresh.includes(id) ? ' fresh' : ''}`;
+    return `<img class="${classes}" src="${ITEMS[id].image}" data-fallback="${ITEMS[id].emoji}" alt="" draggable="false" style="${style}">`;
+  };
+  const aura = Math.min(1, (sparkleColors.length + worn.length / 2) / 7);
+  return `
+    <div class="cv ${cls}" style="--aura:${aura.toFixed(2)}" role="img" aria-label="${c.name}">
+      <div class="cv-aura"></div>
+      ${worn.filter((id) => WEAR[id].behind).map(piece).join('')}
+      ${pic(characterImage(charId, stage), c.emoji, 'cv-base', c.name)}
+      ${worn.filter((id) => !WEAR[id].behind).map(piece).join('')}
+      <div class="cv-sparkles">${sparkleColors.map((col, i) => `<i style="--c:${col};--i:${i};--n:${sparkleColors.length}"></i>`).join('')}</div>
+    </div>`;
+}
+
+export const heroView = (state, cls = '', fresh = []) => characterView(state.character, state.stage, state.items, sparkles(state), cls, fresh);
 
 export function starsHtml(count, max = 3) {
   let out = '';

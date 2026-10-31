@@ -1,4 +1,4 @@
-// End-to-end check in a real browser: node tests/e2e.mjs
+﻿// End-to-end check in a real browser: node tests/e2e.mjs
 // Plays the game through the UI: character choice, right and wrong answers, hints,
 // unlock thresholds, prizes, saving across reloads, narrow screens and the 3D map.
 import puppeteer from 'puppeteer-core';
@@ -18,13 +18,40 @@ const shot = (page, name) => page.screenshot({ path: new URL(name + '.png', SHOT
 
 const server = await serve(PORT);
 const browser = await puppeteer.launch({ executablePath: BROWSERS.find(existsSync), headless: true, args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] });
+// ---------- fake cloud: answers the game's Firestore requests from memory ----------
+const cloud = new Map();
+async function attachFakeCloud(pg) {
+  await pg.setRequestInterception(true);
+  pg.on('request', (req) => {
+    const url = new URL(req.url());
+    if (url.hostname !== 'firestore.googleapis.com') { req.continue(); return; }
+    const reply = (status, body) => req.respond({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
+    if (req.method() === 'OPTIONS') { req.respond({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET,POST,PATCH', 'access-control-allow-headers': 'content-type' } }); return; }
+    const parts = url.pathname.split('/');
+    if (req.method() === 'POST') {
+      const code = url.searchParams.get('documentId');
+      if (cloud.has(code)) { reply(409, { error: { status: 'ALREADY_EXISTS' } }); return; }
+      cloud.set(code, JSON.parse(req.postData()));
+      reply(200, cloud.get(code));
+      return;
+    }
+    const code = parts[parts.length - 1];
+    if (req.method() === 'GET') { if (cloud.has(code)) reply(200, cloud.get(code)); else reply(404, { error: { status: 'NOT_FOUND' } }); return; }
+    if (req.method() === 'PATCH') { if (!cloud.has(code)) { reply(404, {}); return; } cloud.set(code, JSON.parse(req.postData())); reply(200, cloud.get(code)); return; }
+    reply(400, {});
+  });
+}
+const cloudState = (code) => JSON.parse(cloud.get(code).fields.data.stringValue);
+const expected404 = (url) => url.includes('/assets/island-') || url.includes('firestore.googleapis.com');
+
 const page = await browser.newPage();
+await attachFakeCloud(page);
 await page.setViewport({ width: 1280, height: 800 });
 const problems = [];
 page.on('pageerror', (e) => problems.push('pageerror: ' + e.message));
-page.on('console', (m) => { if (m.type() === 'error') problems.push('console: ' + m.text()); });
+page.on('console', (m) => { if (m.type() === 'error' && !expected404(m.location()?.url || '')) problems.push('console: ' + m.text()); });
 page.on('requestfailed', (r) => { if (!r.url().includes('fonts.g')) problems.push('request failed: ' + r.url()); });
-page.on('response', (r) => { if (r.status() >= 400 && !r.url().includes('favicon')) problems.push(`HTTP ${r.status()}: ${r.url()}`); });
+page.on('response', (r) => { if (r.status() >= 400 && !r.url().includes('favicon') && !expected404(r.url())) problems.push(`HTTP ${r.status()}: ${r.url()}`); });
 
 const text = (sel) => page.$eval(sel, (el) => el.textContent.trim());
 const exists = async (sel) => Boolean(await page.$(sel));
@@ -57,7 +84,15 @@ function wrongFor(q) {
   if (q.type === 'digits') return q.answer.split('').reverse().join('');
   return q.answer.slice().reverse();
 }
-const check = () => page.click('#main-btn');
+function wrongAgain(q) { // a second wrong answer, different from wrongFor()
+  if (q.type === 'number' || q.type === 'vadd') return q.answer + 23;
+  if (q.type === 'sequence') return q.answer.map((n) => n + 2);
+  if (q.type === 'digits') return q.answer.slice(1) + q.answer[0];
+  if (q.type === 'words') return q.answer.slice(0, -1); // reversing and rotating are the same for two words
+  return q.answer.slice(1).concat(q.answer[0]);
+}
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+const check = async () => { await page.click('#main-btn'); await pause(520); };
 async function solve() {
   await enter((await question()).answer);
   await check();
@@ -65,7 +100,8 @@ async function solve() {
   await check();
 }
 async function failTwice() {
-  for (let i = 0; i < 2; i++) { await enter(wrongFor(await question())); await check(); }
+  await enter(wrongFor(await question())); await check();
+  await enter(wrongAgain(await question())); await check();
 }
 async function failCompletely() { // original + follow-up, both missed
   await failTwice(); await check();
@@ -92,6 +128,10 @@ await shot(page, '01-start');
 await page.click('.char-card[data-char="wizard"]');
 ok(!(await page.$eval('#go', (b) => b.disabled)), 'start button enabled after choosing');
 await page.click('#go');
+await page.waitForSelector('.modal');
+const code = (await text('.modal .code-big')).trim();
+ok(/^\d{4}$/.test(code) && cloud.has(code), `a 4-digit journey code is created and shown (${code})`);
+await page.click('.modal .btn.primary');
 await page.waitForSelector('.map-screen');
 
 // ---------- 2. map: seven stations, only the first open ----------
@@ -101,6 +141,8 @@ ok(statuses.length === 7, 'seven stations on the map');
 ok(statuses[0].includes('open') && statuses[0].includes('here'), 'station 1 is open and active');
 ok(statuses.slice(1).every((c) => c.includes('locked')), 'stations 2-7 start locked');
 ok(await exists('.marker.here .marker-char'), 'the chosen character stands on the map');
+ok((await text('#code-btn')).includes(code), 'the journey code is shown at the top of the map');
+ok(!(await exists('.all-done')), 'no "everything finished" bar before the journey is finished');
 await shot(page, '02-map-flat');
 await openStation(3);
 ok((await text('.sheet')).includes('נעולה') && !(await exists('[data-play]')), 'a locked station explains itself and cannot be played');
@@ -116,9 +158,13 @@ await shot(page, '03-mission');
 for (let i = 0; i < 4; i++) await solve();
 for (let i = 0; i < 4; i++) {
   if (i === 0) {
-    await enter(wrongFor(await question())); await check();
+    await enter(wrongFor(await question()));
+    await page.click('#main-btn'); await page.click('#main-btn'); // a double tap
+    await pause(400);
+    await check();                                                // and the same wrong answer once more
     ok(!(await exists('.bubble.good')) && (await text('#main-btn')) === 'בדיקה', 'first wrong answer allows another try');
-    await enter(wrongFor(await question())); await check();
+    ok(!(await text('#hint')).includes('כך פותרים') && (await text('#feedback')).includes('אותה תשובה'), 'a double tap or the same wrong answer again does not use up the second try');
+    await enter(wrongAgain(await question())); await check();
     ok((await text('#hint')).includes('כך פותרים'), 'after two wrong answers the worked solution is shown');
     ok((await text('#main-btn')).includes('שאלה דומה'), 'then a similar question is offered');
     await check();
@@ -144,11 +190,16 @@ for (let i = 0; i < 3; i++) await failCompletely();
 await page.waitForSelector('.summary');
 ok((await text('.score')).includes('5'), 'recovered question counts: 5 solved');
 ok((await text('.summary')).includes('נפתחה תחנה חדשה'), '62.5% unlocks the next station');
-ok((await state()).items.length === 0, 'no prize below 80%');
+ok(JSON.stringify((await state()).items) === '["item-backpack"]', 'passing (62.5%) gives a wearable and no collection prize');
+ok(await exists('.summary .cv-item.fresh'), 'the new item is put on the character in the summary');
+await shot(page, '04b-summary-wear');
 await page.click('#to-map');
 await page.waitForSelector('.map-screen');
 ok(await exists('.marker[data-id="2"].open.here'), 'station 2 is open and the character moved to it');
 ok(await exists('.marker[data-id="1"].done'), 'station 1 is marked as completed');
+ok(await exists('.marker.here .cv-item'), 'the character on the map wears the new item');
+await pause(1800);
+ok(cloudState(code).stations['1'].best === 5 / 8, 'progress reaches the cloud copy');
 
 // ---------- 5. progress survives a reload ----------
 console.log('5. reload');
@@ -156,6 +207,34 @@ await page.reload();
 await page.waitForSelector('.map-screen');
 ok(await exists('.marker[data-id="2"].open'), 'progress is kept after a page reload');
 ok((await state()).character === 'wizard', 'character is kept after a page reload');
+
+// ---------- 5b. stopping half way: the round continues from the same question ----------
+console.log('5b. continue a round');
+await play(2);
+for (let i = 0; i < 3; i++) await solve();
+const beforeExit = await page.evaluate(() => { const q = window.__mq.question; return q.prompt + '|' + q.show; });
+await page.click('#exit');
+await page.waitForSelector('.modal');
+await page.click('.modal [data-v="0"]');
+await page.waitForSelector('.map-screen');
+await openStation(2);
+ok(await exists('[data-resume]') && (await text('[data-resume]')).includes('משאלה 4'), 'a half-finished station offers to continue from question 4');
+ok(await exists('[data-play]'), 'and still offers a new round');
+await page.click('[data-resume]');
+await page.waitForSelector('.mission');
+ok((await text('#count')).includes('4 מתוך 8'), 'the continued round is at question 4 of 8');
+ok((await page.evaluate(() => { const q = window.__mq.question; return q.prompt + '|' + q.show; })) === beforeExit, 'it is the same question that was on screen when she left');
+ok((await page.$$('.dot.solved')).length === 3, 'the three earlier answers are still marked');
+await page.reload();                 // closing the browser also keeps it
+await page.waitForSelector('.map-screen');
+await openStation(2);
+await page.click('[data-resume]');
+await page.waitForSelector('.mission');
+ok((await text('#count')).includes('4 מתוך 8'), 'the round continues after the page was closed and opened again');
+await page.click('#exit');
+await page.waitForSelector('.modal');
+await page.click('.modal [data-v="0"]');
+await page.waitForSelector('.map-screen');
 
 // ---------- 6. hints: on request, and offered only when a mistake repeats ----------
 console.log('6. station 2, hints');
@@ -170,11 +249,11 @@ ok(await exists('#hint .pv-table') || (await text('#hint')).includes('דוגמה
 ok(await page.$eval('#hint-btn', (b) => b.disabled), 'hint button is disabled after the last hint');
 await solve();
 q = await question();
-await enter(q.data.d); await check();           // the digit itself instead of its value
+await enter(q.data.d * 10 ** (q.data.pos + 1)); await check(); // the digit in the wrong place
 ok(!(await exists('#offer')), 'a single mistake does not trigger targeted help');
 await solve();
 q = await question();
-await enter(q.data.d); await check();           // the same kind of mistake again
+await enter(q.data.d * 10 ** (q.data.pos + 1)); await check(); // the same kind of mistake again
 ok(await exists('#offer'), 'a repeated mistake of the same kind offers targeted help');
 await shot(page, '05-offer-help');
 await page.click('#offer');
@@ -187,6 +266,7 @@ let st = await state();
 ok(st.stations[2].best === 1, 'station 2 finished with 8 of 8');
 ok(st.items.includes('collect-star') && st.items.includes('item-power-crystal'), '100% gives the bonus prize and the special prize');
 ok((await page.$$('.prize')).length === 2, 'both new prizes are shown');
+ok((await page.$$('.summary .cv-sparkles i')).length === 1 && (await text('.summary')).includes('ניצוץ קסם'), 'a perfect round adds a sparkle around the character');
 ok(st.skills.value.hints >= 3 && st.skills.value.independent < st.skills.value.solved, 'hints and independence are tracked apart from success');
 await shot(page, '07-summary-perfect');
 await page.click('#to-map');
@@ -196,7 +276,15 @@ console.log('7. stations 3-7');
 for (const id of [3, 4, 5, 6, 7]) {
   await play(id);
   if (id === 3 || id === 5 || id === 6 || id === 7) await shot(page, `08-station-${id}`);
-  for (let i = 0; i < 8; i++) await solve();
+  if (id === 4) { // the Enter key checks the answer and must not skip the feedback
+    await enter((await question()).answer);
+    await page.keyboard.press('Enter');
+    await pause(420);
+    ok(await exists('.bubble.good') && (await text('#count')).includes('1 מתוך 8'), 'Enter checks the answer and stays on the question');
+    ok((await page.$eval('#ans', (el) => el.value)) !== '', 'the typed answer stays visible after checking');
+    await check();
+    for (let i = 0; i < 7; i++) await solve();
+  } else for (let i = 0; i < 8; i++) await solve();
   await page.waitForSelector('.summary');
   st = await state();
   ok(st.stations[id].best === 1, `station ${id} played to the end`);
@@ -236,6 +324,43 @@ await page.waitForSelector('.map-screen');
 st = await state();
 ok(st.character === 'warrior' && st.stage === 3 && st.items.length === before.items.length, 'everything is kept after another reload');
 
+// ---------- 8b. the code at the top, and going through the finished journey again ----------
+console.log('8b. code dialog and replay');
+await page.waitForSelector('.map-screen');
+ok(await exists('.all-done'), 'a finished journey shows the replay bar');
+await page.click('#code-btn');
+await page.waitForSelector('.sheet .code-big');
+ok((await text('.sheet .code-big')) === code, 'the code dialog shows the journey code');
+await page.type('#join-code', '9999');
+await page.click('#join-go');
+await pause(600);
+ok((await text('#join-msg')).includes('לא מצאתי'), 'entering an unknown code gets a clear message');
+await page.$eval('#join-code', (el) => { el.value = ''; });
+await page.type('#join-code', code);
+await page.click('#join-go');
+await pause(300);
+ok((await text('#join-msg')).includes('כבר'), 'entering the current code says it is already this journey');
+await page.click('.sheet-close');
+await page.click('#pick-station');
+ok((await page.$$('.pick-list [data-play]')).length === 7, 'the finished journey lets her pick any of the seven stations');
+await page.click('.sheet-close');
+const stBefore = await state();
+await page.click('#replay-run');
+await page.waitForSelector('.mission');
+ok((await text('.mission-title')).includes('עמק המספרים'), 'repeating the journey starts at station 1');
+for (let i = 0; i < 8; i++) await solve();
+await page.waitForSelector('.summary');
+ok(await exists('#next-run'), 'after a station in a repeat run, the next station is offered');
+await page.click('#next-run');
+await page.waitForSelector('.mission');
+ok((await text('.mission-title')).includes('מערת הערך'), 'the repeat run continues to station 2');
+await page.click('#exit');
+await page.waitForSelector('.modal');
+await page.click('.modal [data-v="0"]');
+await page.waitForSelector('.map-screen');
+const stAfter = await state();
+ok(stBefore.items.every((id) => stAfter.items.includes(id)) && stAfter.stage === 3 && (await page.$$('.marker.done')).length === 7, 'repeating never takes away stars, prizes or growth');
+
 // ---------- 9. narrow phone screen ----------
 console.log('9. narrow screen (360px)');
 await page.setViewport({ width: 360, height: 740, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
@@ -259,6 +384,40 @@ await page.waitForSelector('.profile');
 ok(await noSideScroll(), 'profile: no sideways scrolling at 360px');
 await page.click('#back');
 
+// ---------- 9b. a damaged save must not break the game ----------
+console.log('9b. damaged saves');
+const goodSave = await page.evaluate(() => localStorage.getItem('mathquest.save'));
+for (const bad of ['garbage{', '{"v":1,"character":"doesNotExist"}', '{"v":1,"character":"wizard","stations":null,"stage":99,"items":null,"skills":null}']) {
+  await page.evaluate((v) => localStorage.setItem('mathquest.save', v), bad);
+  await page.reload();
+  const up = await page.waitForSelector('.start, .map-screen .marker', { timeout: 5000 }).then(() => true, () => false);
+  ok(up, 'the game starts with a damaged save: ' + bad.slice(0, 34));
+}
+await page.evaluate((v) => localStorage.setItem('mathquest.save', v), goodSave);
+
+// ---------- 9c. a second device continues the same journey with the code ----------
+console.log('9c. second device');
+await pause(1800);
+const deviceB = await (await browser.createBrowserContext()).newPage();
+await attachFakeCloud(deviceB);
+deviceB.on('pageerror', (e) => problems.push('device B pageerror: ' + e.message));
+await deviceB.goto(BASE + '?flat');
+await deviceB.waitForSelector('.start');
+await deviceB.click('#join-open');
+await deviceB.type('#join-code', '9999');
+await deviceB.click('#join-go');
+await pause(500);
+ok((await deviceB.$eval('#join-msg', (el) => el.textContent)).includes('לא מצאתי'), 'a wrong code gets a clear message');
+await deviceB.$eval('#join-code', (el) => { el.value = ''; });
+await deviceB.type('#join-code', code);
+await deviceB.click('#join-go');
+await deviceB.waitForSelector('.map-screen');
+const a = JSON.parse(goodSave); // device A's real progress (its open tab still holds a damaged test save)
+const b = await deviceB.evaluate(() => JSON.parse(JSON.stringify(window.__mq.ctx.state)));
+ok(b.code === code && b.stage === a.stage && b.items.length === a.items.length && b.stations['7'].best === a.stations['7'].best, 'the second device has the same progress, items and stage');
+ok((await deviceB.$$('.marker.done')).length === 7, 'the second device shows all stations completed');
+await deviceB.close();
+
 // ---------- 10. the 3D map ----------
 console.log('10. 3D map');
 await page.goto(BASE);
@@ -277,8 +436,16 @@ if (three) {
   await page.click('.map-nav.prev');
   await new Promise((r) => setTimeout(r, 1500));
   ok(await page.$eval('.marker[data-id="6"]', (m) => m.style.visibility !== 'hidden' && Math.abs(m.getBoundingClientRect().left + m.offsetWidth / 2 - innerWidth / 2) < 120), 'the arrow moves the camera to the previous island');
-  await page.click('.marker[data-id="6"]');
-  ok(await exists('.sheet [data-play]'), 'a station can be opened from the 3D map');
+  const clipped = await page.$$eval('.marker', (ms) => {
+    const top = document.querySelector('.map-view').getBoundingClientRect().top;
+    return ms.filter((m) => m.style.visibility !== 'hidden' && m.getBoundingClientRect().top < top - 1).length;
+  });
+  ok(clipped === 0, 'no station label is cut off at the top of the map');
+  ok(await page.$eval('.hero3d', (h) => !h.hidden && h.getBoundingClientRect().height > 40 && h.querySelectorAll('.cv-item').length > 0), 'the character with its items stands on the 3D map');
+  const box = await page.$eval('.map-view canvas', (c) => { const r = c.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height * 0.62 }; });
+  await page.mouse.click(box.x, box.y);
+  await pause(300);
+  ok((await exists('.sheet [data-play]')) && (await text('.sheet h2')).includes('יער הדפוסים'), 'tapping the island itself opens its station');
   await shot(page, '14-map-3d-sheet');
   await page.click('[data-play]');
   ok(await page.waitForSelector('.mission').then(() => true, () => false), 'a mission starts from the 3D map');

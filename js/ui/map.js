@@ -1,8 +1,10 @@
 import { STATIONS, PASS, stationById } from '../data/stations.js';
 import { ROUND_SIZE } from '../engine/generators.js';
-import { bestScore, isPassed, isUnlocked, starsFor, totalStars, currentStation } from '../state.js';
-import { CHARACTERS, characterPic, characterImage, stationBackground, pic } from '../assets.js';
-import { starsHtml, stageName } from './common.js';
+import { bestScore, isPassed, isUnlocked, starsFor, totalStars, currentStation, passedCount } from '../state.js';
+import { isCode } from '../sync.js';
+import { CHARACTERS, characterPic, stationBackground, islandImage, pic } from '../assets.js';
+import { starsHtml, stageName, heroView } from './common.js';
+import { resumableRound } from '../roundStore.js';
 
 const statusOf = (state, id) => (isPassed(state, id) ? 'done' : isUnlocked(state, id) ? 'open' : 'locked');
 
@@ -21,12 +23,22 @@ export function mapScreen(root, ctx) {
           <span class="avatar-text"><b>${CHARACTERS[state.character].name}</b><small>${stageName(state.character, state.stage)}</small></span>
         </button>
         <div class="topbar-end">
-          <span class="pill" aria-label="כוכבים">★ ${totalStars(state)} / ${STATIONS.length * 3}</span>
+          <button class="pill code-pill" id="code-btn" aria-label="קוד המסע שלך: לחצי כדי לראות או להכניס קוד">🔑 <bdi dir="ltr">${state.code || '----'}</bdi></button>
+          <span class="pill" aria-label="כוכבים"><bdi dir="ltr">★ ${totalStars(state)} / ${STATIONS.length * 3}</bdi></span>
           <button class="btn small ghost" id="toggle-map">${flat ? 'מפה תלת־ממדית' : 'מפה פשוטה'}</button>
         </div>
       </header>
+      ${passedCount(state) === STATIONS.length ? `
+      <div class="all-done card">
+        <b>🎉 סיימת את כל המסע!</b>
+        <span class="all-done-btns">
+          <button class="btn small primary" id="replay-run">לחזור על כל המסע מההתחלה</button>
+          <button class="btn small" id="pick-station">לבחור תחנה לחזרה</button>
+        </span>
+      </div>` : ''}
       <div class="map-view" id="map-view">
         <div class="markers" id="markers"></div>
+        <div class="hero3d" id="hero3d" aria-hidden="true">${heroView(state, 'fill')}</div>
         <button class="icon-btn map-nav prev" data-step="-1" aria-label="לתחנה הקודמת במפה">◀</button>
         <button class="icon-btn map-nav next" data-step="1" aria-label="לתחנה הבאה במפה">▶</button>
       </div>
@@ -46,7 +58,7 @@ export function mapScreen(root, ctx) {
         <span class="marker-thumb">${pic(stationBackground(s.id), '🏝️')}</span>
         <span class="marker-num">${status === 'locked' ? '🔒' : status === 'done' ? '✓' : s.id}</span>
         <span class="marker-label"><b>${s.id}. ${s.name}</b>${status === 'locked' ? '' : starsHtml(stars)}</span>
-        ${s.id === here ? `<span class="marker-char">${characterPic(state.character, state.stage)}</span>` : ''}
+        ${s.id === here ? `<span class="marker-char">${heroView(state, 'fill')}</span>` : ''}
       </button>`;
   }).join('');
 
@@ -65,7 +77,12 @@ export function mapScreen(root, ctx) {
              <button class="btn primary" data-go="${id - 1}">אל ${stationById(id - 1).name}</button>`
           : `<p>${s.intro}</p>
              <p class="best">${starsHtml(starsFor(best))} ${state.stations[id] ? `השיא שלך: ${Math.round(best * ROUND_SIZE)} מתוך ${ROUND_SIZE}` : `${ROUND_SIZE} שאלות · בלי שעון`}</p>
-             <button class="btn primary big" data-play="${id}">${state.stations[id] ? 'לשחק שוב' : 'מתחילים!'}</button>`}
+             ${(() => {
+               const r = resumableRound(id);
+               if (!r) return `<button class="btn primary big" data-play="${id}">${state.stations[id] ? 'לשחק שוב' : 'מתחילים!'}</button>`;
+               const label = r.idx >= ROUND_SIZE ? 'לסיים את הסבב' : `להמשיך משאלה ${r.idx + 1}`;
+               return `<div class="btn-row"><button class="btn primary big" data-resume="${id}">${label}</button><button class="btn ghost" data-play="${id}">סבב חדש</button></div>`;
+             })()}`}
       </div>`;
     sheetEl.querySelector('.btn').focus();
     if (view3d) view3d.focus(id);
@@ -79,9 +96,66 @@ export function mapScreen(root, ctx) {
     if (e.target.closest('.sheet-close')) { sheetEl.innerHTML = ''; return; }
     const play = e.target.closest('[data-play]');
     if (play) { ctx.go('mission', { stationId: Number(play.dataset.play) }); return; }
+    const resume = e.target.closest('[data-resume]');
+    if (resume) { ctx.go('mission', { stationId: Number(resume.dataset.resume), resume: true }); return; }
     const go = e.target.closest('[data-go]');
     if (go) openSheet(Number(go.dataset.go));
   });
+  // ---- journey code: see it, and continue another device's journey ----
+  function openCodeSheet() {
+    sheetEl.innerHTML = `
+      <div class="sheet card" style="--c:var(--char)">
+        <button class="icon-btn sheet-close" aria-label="סגירה">✕</button>
+        <h2>קוד המסע שלך</h2>
+        ${state.code
+          ? `<p class="code-big" dir="ltr">${state.code}</p><p>כדי להמשיך את המסע במכשיר אחר, בוחרים שם "יש לי קוד מסע" ומקלידים את הקוד הזה.</p>`
+          : '<p>הקוד ייווצר ברגע שיהיה חיבור לאינטרנט.</p>'}
+        <form id="join-form" class="join-inline">
+          <label for="join-code">יש לך קוד ממכשיר אחר? הקלידי אותו כאן וממשיכים משם:</label>
+          <div class="join-row">
+            <input id="join-code" class="answer code-input" type="text" inputmode="numeric" autocomplete="off" dir="ltr" maxlength="4" placeholder="0000">
+            <button class="btn primary" id="join-go" type="submit">להמשיך</button>
+          </div>
+          <p class="hint-text">ההתקדמות שיש במכשיר הזה נשמרת בקוד ${state.code || 'שלו'}, ואפשר תמיד לחזור אליה.</p>
+          <p class="join-msg" id="join-msg" role="status" aria-live="polite"></p>
+        </form>
+      </div>`;
+    sheetEl.querySelector('#join-code').focus();
+  }
+  root.querySelector('#code-btn').addEventListener('click', openCodeSheet);
+  sheetEl.addEventListener('input', (e) => {
+    if (e.target.id === 'join-code') e.target.value = e.target.value.replace(/\D/g, '').slice(0, 4);
+  });
+  sheetEl.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const code = sheetEl.querySelector('#join-code').value;
+    const msg = sheetEl.querySelector('#join-msg');
+    if (!isCode(code)) { msg.textContent = 'קוד מסע הוא 4 ספרות.'; return; }
+    if (code === state.code) { msg.textContent = 'זה כבר הקוד של המסע הזה.'; return; }
+    const btn = sheetEl.querySelector('#join-go');
+    btn.disabled = true;
+    msg.textContent = 'מחפשים את המסע…';
+    try {
+      if (await ctx.sync.join(code)) { ctx.go(state.character ? 'map' : 'start'); return; }
+      msg.textContent = 'לא מצאתי מסע עם הקוד הזה. כדאי לבדוק את הספרות.';
+    } catch {
+      msg.textContent = 'אין חיבור לאינטרנט כרגע. נסי שוב בעוד רגע.';
+    }
+    btn.disabled = false;
+  });
+
+  // ---- everything finished: go through the whole journey again, or repeat one station ----
+  root.querySelector('#replay-run')?.addEventListener('click', () => ctx.go('mission', { stationId: 1, run: true }));
+  root.querySelector('#pick-station')?.addEventListener('click', () => {
+    sheetEl.innerHTML = `
+      <div class="sheet card" style="--c:var(--char)">
+        <button class="icon-btn sheet-close" aria-label="סגירה">✕</button>
+        <h2>איזו תחנה לחזור עליה?</h2>
+        <p class="hint-text">בכל פעם מקבלים שאלות חדשות.</p>
+        <div class="pick-list">${STATIONS.map((s) => `<button class="btn" data-play="${s.id}" style="border-inline-start:8px solid ${s.color}">${s.id}. ${s.name}</button>`).join('')}</div>
+      </div>`;
+  });
+
   root.querySelectorAll('.map-nav').forEach((b) => b.addEventListener('click', () => { if (view3d) view3d.step(Number(b.dataset.step)); }));
   root.querySelector('#profile').addEventListener('click', () => ctx.go('profile'));
   root.querySelector('#toggle-map').addEventListener('click', () => {
@@ -120,9 +194,11 @@ export function mapScreen(root, ctx) {
         view3d = m.createMap3D(viewEl, {
           stations: STATIONS.map((s) => ({ id: s.id, color: s.color, status: statusOf(state, s.id) })),
           current: here,
-          characterImage: characterImage(state.character, state.stage),
+          islandImages: STATIONS.map((s) => islandImage(s.id)),
           characterModel: CHARACTERS[state.character].models[state.stage - 1],
+          heroEl: root.querySelector('#hero3d'),
           markers: markersEl,
+          onSelect: openSheet,
         });
         viewEl.classList.add('three');
       })

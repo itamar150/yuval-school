@@ -1,2 +1,5 @@
 node_modules/
 shots/
+.firebase/
+/math-quest/
+/exmples/

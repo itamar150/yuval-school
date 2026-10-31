@@ -24,7 +24,7 @@ function tagNumber(q, input) {
       const width = String(q.answer).length;
       let noCarry = 0;
       for (let col = 0; col < width; col++) noCarry += (d.addends.reduce((a, n) => a + (Math.floor(n / 10 ** col) % 10), 0) % 10) * 10 ** col;
-      if (input === noCarry || /^10*$/.test(String(Math.abs(input - q.answer)))) return 'carry';
+      if (input === noCarry || /^10+$/.test(String(Math.abs(input - q.answer)))) return 'carry';
       if (d.addends.length === 3) {
         const [a, b, c] = d.addends;
         if ([a + b, a + c, b + c].includes(input)) return 'missing-addend';
@@ -51,7 +51,15 @@ function tagWords(q, input) {
 }
 
 // input: number for 'number'/'vadd', string of digits for 'digits', arrays for the rest.
+const SHAPES = {
+  number: Number.isFinite, vadd: Number.isFinite,
+  digits: (x) => typeof x === 'string',
+  order: Array.isArray, sequence: (x) => Array.isArray(x) && x.length === 3, words: Array.isArray,
+};
+
 export function check(q, input) {
+  if (!SHAPES[q.type]) throw new Error('unknown question type: ' + q.type);
+  if (!SHAPES[q.type](input)) return { correct: false, tag: 'other' };
   let correct;
   let tag = 'other';
   switch (q.type) {

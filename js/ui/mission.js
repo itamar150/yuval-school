@@ -3,24 +3,28 @@ import { check, TAG_TIPS, REPEAT_THRESHOLD } from '../engine/diagnose.js';
 import { fmt } from '../engine/hebrewNumbers.js';
 import { stationById } from '../data/stations.js';
 import { recordAnswer, applyRound } from '../state.js';
-import { characterPic, stationBackground } from '../assets.js';
-import { modal } from './common.js';
+import { stationBackground } from '../assets.js';
+import { modal, heroView } from './common.js';
+import { loadRound, saveRound, clearRound } from '../roundStore.js';
 
 const MAX_TRIES = 2;
+const TAP_GUARD_MS = 350; // a double tap or a held Enter must not act twice
 const PRAISE = ['מעולה!', 'כל הכבוד!', 'בדיוק כך!', 'יפה מאוד!', 'נכון מאוד!', 'איזה יופי!'];
 const RETRY = ['כמעט! בדקי שוב ונסי עוד פעם.', 'עוד לא בדיוק — יש לך עוד ניסיון.', 'לא נורא, מטעויות לומדים. נסי שוב.'];
 const any = (arr) => arr[Math.floor(Math.random() * arr.length)];
 const onlyDigits = (s) => s.replace(/\D/g, '');
 
-export function missionScreen(root, ctx, { stationId }) {
+export function missionScreen(root, ctx, { stationId, resume = false, run = false }) {
   const { state, session } = ctx;
   const station = stationById(stationId);
-  state.roundCount += 1;
-  const round = makeRound(stationId);
-  const results = round.map(() => ({ status: 'todo' }));
-  let idx = 0;
+  const saved = resume ? loadRound(stationId) : null;
+  if (!saved) state.roundCount += 1; // a continued round is still the same round
+  const round = saved ? saved.questions : makeRound(stationId);
+  const results = saved ? saved.results : round.map(() => ({ status: 'todo' }));
+  let idx = saved ? saved.idx : 0;
   let cur = null;     // { q, wrong, hintLevel, followUp, phase: answer | solved | failed }
   let picked = [];    // chosen tile indexes, in order
+  let guardUntil = 0;
 
   root.innerHTML = `
     <main class="mission" style="--c:${station.color}">
@@ -36,7 +40,7 @@ export function missionScreen(root, ctx, { stationId }) {
         <div class="task-show" id="show"></div>
         <div class="task-input" id="input"></div>
         <div class="buddy">
-          ${characterPic(state.character, state.stage, 'buddy-pic')}
+          ${heroView(state, 'buddy-pic')}
           <div class="bubble" id="feedback" role="status" aria-live="polite"></div>
         </div>
         <div class="hint-box" id="hint" hidden></div>
@@ -56,7 +60,7 @@ export function missionScreen(root, ctx, { stationId }) {
   }
 
   function startQuestion(q, followUp = false) {
-    cur = { q, wrong: 0, hintLevel: 0, followUp, phase: 'answer' };
+    cur = { q, wrong: 0, hintLevel: 0, followUp, phase: 'answer', lastWrong: null };
     picked = [];
     window.__mq.question = q;
     renderDots();
@@ -69,6 +73,26 @@ export function missionScreen(root, ctx, { stationId }) {
     say(followUp ? 'עכשיו שאלה דומה — הפעם לבד. את יכולה!' : idx === 0 ? station.intro : 'קדימה, לשאלה הבאה!', '');
     renderInput();
     renderButtons();
+    saveProgress();
+  }
+
+  // Remember where she is. A question that is already finished is saved as "next question",
+  // so a continued round never counts an answer twice.
+  function saveProgress() {
+    let at = idx;
+    let follow = null;
+    if (cur.phase === 'answer') follow = cur.followUp ? cur.q : null;
+    else if (cur.phase === 'solved' || cur.followUp) at = idx + 1;
+    else follow = cur.nextFollow;
+    saveRound({ stationId, questions: round, results, idx: at, followUp: follow });
+  }
+
+  function finish() {
+    const solved = results.filter((r) => r.status !== 'missed').length;
+    const outcome = applyRound(state, stationId, solved, ROUND_SIZE);
+    clearRound();
+    ctx.store.save();
+    ctx.go('summary', { stationId, outcome, solved, run, alone: results.filter((r) => r.status === 'solved').length });
   }
 
   function say(html, mood) {
@@ -105,7 +129,7 @@ export function missionScreen(root, ctx, { stationId }) {
         const d = onlyDigits(inp.value);
         inp.value = d ? fmt(Number(d)) : '';
       });
-      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') onMain(); });
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); onMain(); } });
     });
     if (!locked) els.input.querySelector('input').focus({ preventScroll: true });
   }
@@ -118,7 +142,7 @@ export function missionScreen(root, ctx, { stationId }) {
     const ends = q.type === 'order' ? ['הקטן ביותר', 'הגדול ביותר'] : null;
     els.input.innerHTML = `
       <div class="tiles ${q.type}">
-        ${ends ? `<div class="ends" dir="ltr"><span>${ends[0]} ←</span><span>→ ${ends[1]}</span></div>` : ''}
+        ${ends ? `<div class="ends" dir="ltr"><span>${ends[0]}</span><span aria-hidden="true">→ → →</span><span>${ends[1]}</span></div>` : ''}
         <div class="slots" dir="${words ? 'rtl' : 'ltr'}" aria-label="התשובה שלך">
           ${picked.map((i) => `<button class="tile in" data-out="${i}" ${locked ? 'disabled' : ''}>${label(q.tiles[i])}</button>`).join('') || '<span class="slots-empty">לחצי למטה כדי לבנות את התשובה</span>'}
         </div>
@@ -172,13 +196,16 @@ export function missionScreen(root, ctx, { stationId }) {
   }
 
   function conclude(solved) {
-    const independent = solved && cur.wrong === 0 && cur.hintLevel === 0;
+    const independent = solved && !cur.followUp && cur.wrong === 0 && cur.hintLevel === 0;
     recordAnswer(state, cur.q.skill, { solved, independent, hints: cur.hintLevel });
     if (solved) results[idx].status = cur.followUp ? 'fixed' : independent ? 'solved' : 'helped';
     else results[idx].status = 'missed';
     cur.phase = solved ? 'solved' : 'failed';
+    if (!solved && !cur.followUp) cur.nextFollow = makeSimilar(cur.q);
+    saveProgress();
     ctx.store.save();
-    renderInput();
+    if (els.input.querySelector('.tiles')) renderTiles();
+    else els.input.querySelectorAll('input').forEach((inp) => { inp.disabled = true; });
     renderButtons();
     renderDots();
     els.main.focus({ preventScroll: true });
@@ -194,8 +221,13 @@ export function missionScreen(root, ctx, { stationId }) {
       conclude(true);
       return;
     }
+    // The same wrong answer sent again is not a new try.
+    const sent = JSON.stringify(input);
+    if (sent === cur.lastWrong) { say('זו אותה תשובה כמו קודם. שני אותה ואז לחצי שוב על "בדיקה".', 'note'); return; }
+    cur.lastWrong = sent;
     cur.wrong += 1;
-    session.tagCounts[res.tag] = (session.tagCounts[res.tag] || 0) + 1;
+    const tagKey = stationId + ':' + res.tag;
+    session.tagCounts[tagKey] = (session.tagCounts[tagKey] || 0) + 1;
     if (cur.wrong >= MAX_TRIES) {
       say(cur.followUp ? 'לא נורא! בואי נראה יחד איך פותרים, ונמשיך הלאה.' : 'לא נורא! בואי נראה יחד איך פותרים, ואז תקבלי שאלה דומה.', 'note');
       els.hint.hidden = false;
@@ -205,34 +237,33 @@ export function missionScreen(root, ctx, { stationId }) {
     }
     // A single slip gets only encouragement. Help is offered when the same kind of mistake repeats.
     const tip = TAG_TIPS[res.tag];
-    if (tip && session.tagCounts[res.tag] >= REPEAT_THRESHOLD) {
+    if (tip && session.tagCounts[tagKey] >= REPEAT_THRESHOLD) {
       say(`${any(RETRY)}<br><span class="tip">שמתי לב למשהו: ${tip}</span><br><button class="btn small" id="offer">כן, הראי לי עזרה</button>`, 'note');
       els.feedback.querySelector('#offer').addEventListener('click', () => showHint(2));
     } else {
       say(any(RETRY), 'note');
-      els.hintBtn.classList.add('pulse');
     }
     renderButtons();
   }
 
   function onMain() {
+    if (Date.now() < guardUntil) return;
+    guardUntil = Date.now() + TAP_GUARD_MS;
     if (cur.phase === 'answer') { onCheck(); return; }
-    els.hintBtn.classList.remove('pulse');
-    if (cur.phase === 'failed' && !cur.followUp) { startQuestion(makeSimilar(cur.q), true); return; }
+    if (cur.phase === 'failed' && !cur.followUp) { startQuestion(cur.nextFollow, true); return; }
     idx += 1;
     if (idx < ROUND_SIZE) { startQuestion(round[idx]); return; }
-    const solved = results.filter((r) => r.status !== 'missed').length;
-    const outcome = applyRound(state, stationId, solved, ROUND_SIZE);
-    ctx.store.save();
-    ctx.go('summary', { stationId, outcome, solved, alone: results.filter((r) => r.status === 'solved').length });
+    finish();
   }
 
   els.main.addEventListener('click', onMain);
   els.hintBtn.addEventListener('click', () => { if (cur.hintLevel < 3) showHint(cur.hintLevel + 1); });
   $('exit').addEventListener('click', async () => {
-    const stay = await modal({ title: 'לחזור למפה?', html: '<p>הסבב הזה לא יסתיים, אבל כל מה שכבר השגת נשאר שמור.</p>', yes: 'להישאר ולהמשיך', no: 'לחזור למפה' });
+    const stay = await modal({ title: 'לחזור למפה?', html: '<p>הסבב שמור, ואפשר להמשיך אותו מאותה שאלה.</p>', yes: 'להישאר ולהמשיך', no: 'לחזור למפה' });
     if (!stay) ctx.go('map');
   });
 
-  startQuestion(round[0]);
+  if (idx >= ROUND_SIZE) finish(); // the saved round had every question answered
+  else if (saved && saved.followUp) startQuestion(saved.followUp, true);
+  else startQuestion(round[idx]);
 }

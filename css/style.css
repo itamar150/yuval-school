@@ -310,6 +310,53 @@ main { width: min(100%, 860px); margin: 0 auto; padding: 14px 16px 28px; display
 .modal { width: min(100%, 440px); text-align: center; animation: rise 0.2s ease-out; }
 .modal .btn-row { justify-content: center; }
 
+/* ---------- the character with worn items ---------- */
+.cv { position: relative; aspect-ratio: 1; flex: none; }
+.cv.fill { width: 100%; height: 100%; }
+.cv-base { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; z-index: 2; filter: drop-shadow(0 6px 8px rgba(30, 50, 110, 0.28)); }
+.pic-fallback.cv-base { font-size: 3em; }
+.cv-item { position: absolute; z-index: 3; height: auto; aspect-ratio: 1; object-fit: contain; translate: -50% -50%; rotate: var(--rot); filter: drop-shadow(0 2px 3px rgba(30, 30, 60, 0.35)); pointer-events: none; }
+.pic-fallback.cv-item { display: grid; place-items: center; font-size: 1.2em; }
+.cv-item.behind { z-index: 1; }
+.cv-item.floats { animation: float-item 2.6s ease-in-out infinite; filter: drop-shadow(0 0 6px #ffe680); }
+.cv-item.fresh { animation: put-on 1.2s cubic-bezier(.2, .9, .3, 1.2) 0.4s both; }
+@keyframes float-item { 50% { translate: -50% -78%; } }
+@keyframes put-on { 0% { scale: 3.2; opacity: 0; filter: drop-shadow(0 0 18px #fff6b0); } 55% { opacity: 1; } 100% { scale: 1; opacity: 1; } }
+.cv-aura { position: absolute; inset: 4%; border-radius: 50%; z-index: 0; opacity: calc(0.15 + 0.85 * var(--aura)); background: radial-gradient(circle, rgba(255, 246, 200, 0.95) 0%, rgba(255, 220, 120, 0.45) 38%, transparent 68%); animation: aura 3.2s ease-in-out infinite; }
+@keyframes aura { 50% { scale: 1.08; } }
+.cv-sparkles i { position: absolute; inset: 2%; z-index: 4; pointer-events: none; animation: orbit 7s linear infinite; animation-delay: calc(var(--i) * -7s / var(--n)); }
+.cv-sparkles i::after { content: ''; position: absolute; left: 50%; top: 0; width: 9%; aspect-ratio: 1; translate: -50% 0; border-radius: 50%; background: radial-gradient(circle, #fff 20%, var(--c) 70%); box-shadow: 0 0 10px 4px var(--c); }
+@keyframes orbit { to { rotate: 360deg; } }
+.stage .cv { width: min(100%, 130px); }
+.char-card .cv.char-big { width: min(100%, 190px); height: auto; }
+
+/* ---------- journey code ---------- */
+.join { text-align: center; }
+.join form { margin-top: 12px; }
+.join-row { display: flex; justify-content: center; gap: 10px; margin-top: 8px; }
+.code-input { width: 150px; letter-spacing: 0.3em; }
+.join-msg { min-height: 1.5em; margin-top: 8px; color: var(--note); }
+.code-big { font-family: var(--font-head); font-weight: 700; font-size: 3rem; letter-spacing: 0.25em; color: var(--char-deep); margin: 4px 0 8px; text-align: center; }
+.code-inline { font-family: var(--font-head); letter-spacing: 0.15em; font-size: 1.15em; }
+.sync-line span { display: none; font-size: 0.9rem; }
+.sync-line[data-sync-status="saved"] .s-saved { display: inline; color: var(--good); }
+.sync-line[data-sync-status="saving"] .s-saving { display: inline; color: var(--ink-soft); }
+.sync-line[data-sync-status="offline"] .s-offline { display: inline; color: var(--note); }
+
+/* ---------- character on the 3D map ---------- */
+.hero3d { display: none; position: absolute; left: 0; top: 0; z-index: 1; pointer-events: none; will-change: transform; }
+.map-view.three .hero3d { display: block; }
+.map-view.three .markers { z-index: 2; }
+.marker-char .cv { width: 100%; height: 100%; }
+
+/* ---------- code pill and "everything finished" ---------- */
+.code-pill { border: 0; font-size: 0.95rem; color: var(--char-deep); box-shadow: 0 3px 0 #c5d2ea; }
+.all-done { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; background: linear-gradient(180deg, #fff8e0, #ffeab0); }
+.all-done-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.join-inline { margin-top: 14px; padding-top: 12px; border-top: 2px dashed var(--line); }
+.pick-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; margin-top: 8px; }
+.pick-list .btn { text-align: start; }
+
 @media (max-width: 520px) {
   body { font-size: 17px; }
   main { padding: 10px 12px 22px; }

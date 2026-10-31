@@ -1,4 +1,5 @@
 import { createStore } from './state.js';
+import { createSync } from './sync.js';
 import { CHARACTERS } from './assets.js';
 import { modal } from './ui/common.js';
 import { startScreen } from './ui/start.js';
@@ -13,8 +14,16 @@ const store = createStore();
 const app = document.getElementById('app');
 let cleanup = null;
 
+const sync = createSync(store, {
+  // Progress arrived from another device: redraw screens that show progress.
+  onRemoteChange() { if (['map', 'profile', 'start'].includes(app.dataset.screen)) ctx.go(app.dataset.screen); },
+  onStatus(s) { document.querySelectorAll('[data-sync-status]').forEach((el) => { el.dataset.syncStatus = s; }); },
+});
+store.onSave = () => sync.schedule();
+
 const ctx = {
   store,
+  sync,
   state: store.state,
   session: { tagCounts: {}, breakDue: false },
   go(name, params = {}) {
@@ -44,6 +53,7 @@ document.addEventListener('error', (e) => {
   const span = document.createElement('span');
   span.className = img.className + ' pic-fallback';
   span.textContent = img.dataset.fallback;
+  span.style.cssText = img.style.cssText;
   img.replaceWith(span);
 }, true);
 
@@ -62,3 +72,6 @@ async function offerBreak() {
 
 window.__mq = { ctx };
 ctx.go(store.state.character ? 'map' : 'start');
+sync.run();
+window.addEventListener('online', () => sync.run());
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync.run(); });
