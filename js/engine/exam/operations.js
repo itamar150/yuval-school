@@ -180,7 +180,7 @@ function divisionParts(rng, tier) {
     r = ri(rng, 1, d - 1);
   } else if (kind === 'zero') {
     d = ri(rng, 2, 9);
-    q = rng() < 0.6 ? ri(rng, 1, 9) * 100 + ri(rng, 1, 9) : ri(rng, 1, 9) * 1000 + ri(rng, 1, 9) * 10 + ri(rng, 0, 9);
+    q = rng() < 0.6 ? ri(rng, 1, 9) * 100 + ri(rng, 1, 9) : ri(rng, 1, 2) * 1000 + ri(rng, 1, 9) * 10 + ri(rng, 0, 9);
     if (q > 9999 || !hasZeroInside(q)) return null;
     r = rng() < 0.6 ? ri(rng, 1, d - 1) : 0;
   } else if (kind === 'tens') {
@@ -242,7 +242,7 @@ function mixed(rng, tier) {
     let sign = '+';
     let op = '×';
     if (kind === 'mulplus' || kind === 'mulminus') {
-      [a, b, c] = tier === 1 ? [ri(rng, 12, 49), ri(rng, 2, 9), ri(rng, 20, 900)] : tier === 2 ? [ri(rng, 12, 99), ri(rng, 12, 49), ri(rng, 500, 9000)] : [ri(rng, 101, 499), ri(rng, 12, 99), ri(rng, 5000, 90_000)];
+      [a, b, c] = tier === 1 ? [ri(rng, 12, 49), ri(rng, 2, 9), ri(rng, 20, 900)] : tier === 2 ? [ri(rng, 12, 99), ri(rng, 12, 49), ri(rng, 500, 9000)] : [ri(rng, 101, 499), ri(rng, 12, 99), ri(rng, 1000, 9999)];
       first = a * b;
       if (kind === 'mulminus') { sign = '−'; if (c >= first) continue; }
     } else if (kind === 'subplus') {

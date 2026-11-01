@@ -214,7 +214,8 @@ const noOnes = (counts) => counts.every((c) => c !== 1);
 
 function forms(rng, tier) {
   for (;;) {
-    const n = ri(rng, 12_000, tier === 2 ? 99_999 : 999_999);
+    const n = ri(rng, 12_000, 99_999);
+    const total = tier === 2 ? 4 : 5; // every option here means regrouping a whole number in her head
     const digits = String(n).split('').reverse().map(Number);
     const rights = new Map();
     for (let tries = 0; tries < 40 && rights.size < (tier === 3 ? 3 : 2); tries++) {
@@ -228,7 +229,7 @@ function forms(rng, tier) {
     if (rights.size < (tier === 3 ? 3 : 2)) continue;
     const wrongs = new Map();
     const baseList = [...rights.values()];
-    for (let tries = 0; tries < 60 && wrongs.size < 5 - rights.size; tries++) {
+    for (let tries = 0; tries < 60 && wrongs.size < total - rights.size; tries++) {
       const counts = pick(rng, baseList).slice();
       const p = ri(rng, 0, counts.length - 1);
       const how = ri(rng, 0, 2);
@@ -238,7 +239,7 @@ function forms(rng, tier) {
       if (counts.some((c) => c < 0) || !noOnes(counts) || valueOfCounts(counts) === n || valueOfCounts(counts) >= 1_000_000) continue;
       if (!rights.has(formText(counts))) wrongs.set(formText(counts), counts);
     }
-    if (rights.size + wrongs.size < 5) continue;
+    if (rights.size + wrongs.size < total) continue;
     const all = shuffle(rng, [...[...rights].map(([text, counts]) => ({ text, counts, ok: true })), ...[...wrongs].map(([text, counts]) => ({ text, counts, ok: false }))]);
     return {
       key: `pv-forms|${n}`, type: 'multi',

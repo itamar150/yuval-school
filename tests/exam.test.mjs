@@ -183,7 +183,7 @@ test('101: place value answers, recomputed independently', () => {
         const n = num(rest[0]);
         const right = q.options.map((o, i) => (sumOfForm(o.label) === n ? i : -1)).filter((i) => i >= 0);
         assert.deepEqual(q.answer, right);
-        assert.ok(right.length >= 2 && right.length <= 3 && q.options.length === 5);
+        assert.ok(right.length >= 2 && right.length <= 3 && q.options.length >= 4 && q.options.length <= 5);
         break;
       }
       case 'pv-pack': {

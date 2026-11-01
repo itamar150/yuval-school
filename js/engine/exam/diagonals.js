@@ -240,7 +240,7 @@ function count(rng, tier) {
 
 // ---------- diagonals from one corner: n - 3 ----------
 function fromVertex(rng, tier) {
-  const n = pick(rng, tier === 1 ? [4, 5, 6] : tier === 2 ? [6, 7, 8] : [9, 10, 12]);
+  const n = pick(rng, tier === 1 ? [4, 5, 6] : tier === 2 ? [6, 7, 8] : [8, 9, 10]);
   const withFigure = n <= 10;
   const shape = withFigure ? randomShape(rng, n) : null;
   const answer = n - 3;
@@ -263,7 +263,7 @@ function fromVertex(rng, tier) {
 
 // ---------- the other way round: from one corner k diagonals leave; how many sides? ----------
 function sidesFromDiagonals(rng) {
-  const k = ri(rng, 3, 9);
+  const k = ri(rng, 3, 7);
   const n = k + 3;
   return {
     key: `dg-sides|${k}`, type: 'number', answer: n,

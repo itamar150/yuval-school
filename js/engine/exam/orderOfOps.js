@@ -143,10 +143,10 @@ const SHAPES = [
   { tiers: [3], ex: '3 × 20 + 5 × 100 − 1', mk: (g) => { const a = rnd(g, 10_000, 150_000, 10_000); return [a, '×', R(g, 2, 5), '+', R(g, 2, 9), '×', rnd(g, 1000, 10_000, 1000), '−', R(g, 1, 50)]; } },
   { tiers: [3], ex: '600 : 3 × (50 − 48)', mk: (g) => { const b = pick(g, [2, 4, 5, 8]); const c = R(g, 1000, 99_999); return [rnd(g, 2000, 90_000, 1000), ':', b, '×', '(', c, '−', c - R(g, 1, 9), ')']; } },
   { tiers: [3], ex: '900 − (381 + 14)', mk: (g) => { const b = R(g, 1000, 4999); const c = R(g, 10, 99); return [b + c + R(g, 10, 90_000), '−', '(', b, '+', c, ')']; } },
-  { tiers: [3], ex: '(7 + 3) × 5 − 24 : 6', mk: (g) => { const e = R(g, 2, 9); return ['(', R(g, 100, 900), '+', R(g, 100, 900), ')', '×', R(g, 2, 9), '−', e * R(g, 5, 200), ':', e]; } },
+  { tiers: [3], ex: '(7 + 3) × 5 − 24 : 6', mk: (g) => { const e = R(g, 2, 9); return ['(', R(g, 10, 99), '+', R(g, 10, 99), ')', '×', R(g, 2, 9), '−', e * R(g, 5, 50), ':', e]; } },
   { tiers: [3], ex: '2 × 9 + 6 : 2 × 3', mk: (g) => { const c = R(g, 2, 9); return [R(g, 1000, 50_000), '+', c * R(g, 10, 300), ':', c, '×', R(g, 2, 9)]; } },
   { tiers: [3], ex: '9 × 8 − 5 × 7', mk: (g) => [R(g, 100, 900), '×', R(g, 2, 9), '−', R(g, 10, 50), '×', R(g, 2, 9)] },
-  { tiers: [3], ex: '(30 − 6) × 4 + 20 : 5', mk: (g) => { const e = R(g, 2, 9); const b = R(g, 10, 500); return ['(', R(g, 100, 900) + b, '−', b, ')', '×', R(g, 2, 9), '+', e * R(g, 5, 300), ':', e]; } },
+  { tiers: [3], ex: '(30 − 6) × 4 + 20 : 5', mk: (g) => { const e = R(g, 2, 9); const b = R(g, 10, 99); return ['(', R(g, 10, 99) + b, '−', b, ')', '×', R(g, 2, 9), '+', e * R(g, 5, 50), ':', e]; } },
 ];
 
 function drawExpression(rng, tier, wantUnique) {
@@ -247,14 +247,16 @@ function placeBrackets(rng, tier) {
   const count = tier === 1 ? 3 : 4;
   for (let tries = 0; tries < 5000; tries++) {
     const ops = Array.from({ length: count - 1 }, () => pick(rng, rng() < 0.15 ? [':'] : ['+', '−', '×', '+', '−', '×']));
-    const hi = tier === 3 ? 99 : tier === 2 ? 30 : 12;
-    const nums = ops.length ? Array.from({ length: count }, () => R(rng, 2, tier === 3 ? 90 : hi)) : [];
+    // She works out each option by hand, so the question is where the brackets go, not how big the numbers are.
+    const hi = tier === 2 ? 9 : 12;
+    const nums = ops.length ? Array.from({ length: count }, () => R(rng, 2, hi)) : [];
     const ranges = [];
     for (let f = 0; f < count; f++) for (let t = f + 1; t < count; t++) if (!(f === 0 && t === count - 1)) ranges.push([f, t]);
     const natural = evalTokens(bracketed(nums, ops, -1, -1));
     const withB = ranges.map(([f, t]) => ({ tokens: bracketed(nums, ops, f, t), f, t }));
     withB.forEach((o) => { o.value = evalTokens(o.tokens); });
     if (natural === null || withB.some((o) => o.value === null)) continue;
+    if (natural > 2000 || withB.some((o) => o.value > 2000)) continue;
     const target = pick(rng, withB);
     if (target.value === natural || withB.some((o) => o !== target && o.value === target.value)) continue;
     const natOption = { tokens: bracketed(nums, ops, -1, -1), value: natural };
@@ -282,7 +284,7 @@ function compare(rng, tier) {
   const count = tier === 2 ? 3 : 4;
   for (let tries = 0; tries < 5000; tries++) {
     const ops = Array.from({ length: count - 1 }, () => pick(rng, ['+', '−', '×', '+', '−', '×', ':']));
-    const nums = Array.from({ length: count }, () => R(rng, 2, tier === 2 ? 40 : 90));
+    const nums = Array.from({ length: count }, () => R(rng, 2, 40));
     const plain = bracketed(nums, ops, -1, -1);
     const f = R(rng, 0, count - 2);
     const t = R(rng, f + 1, count - 1);

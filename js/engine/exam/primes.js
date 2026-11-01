@@ -43,8 +43,8 @@ const RULES = '<p>כללי התחלקות שיעזרו: ב-2 מתחלק מספר
 const DEFINITION = 'מספר ראשוני מתחלק רק ב-1 ובעצמו, כלומר יש לו בדיוק שני מחלקים. למספר פריק יש יותר משני מחלקים.';
 
 // ---------- prime, composite, or neither: one number ----------
-const ONE_RANGE = { 1: [1, 40], 2: [2, 100], 3: [50, 150] };
-const TRAPS = [2, 49, 51, 57, 63, 69, 77, 87, 91, 93, 119, 133, 143];
+const ONE_RANGE = { 1: [1, 40], 2: [2, 100], 3: [50, 100] };
+const TRAPS = [2, 49, 51, 57, 63, 69, 77, 87, 91, 93];
 const KINDS = [{ label: 'ראשוני' }, { label: 'פריק' }, { label: 'לא ראשוני ולא פריק' }];
 const EXAMPLE_PAIRS = [{ c: 21, p: 3, q: 7, prime: 13 }, { c: 33, p: 3, q: 11, prime: 17 }, { c: 35, p: 5, q: 7, prime: 23 }];
 
@@ -88,7 +88,7 @@ function primeOrComposite(rng, tier) {
 const MULTI_SPEC = {
   1: { count: 6, primes: [2, 3], low: 2, high: 30, looks: 0 },
   2: { count: 7, primes: [2, 4], low: 2, high: 100, looks: 1 },
-  3: { count: 8, primes: [3, 4], low: 20, high: 150, looks: 2 },
+  3: { count: 8, primes: [3, 4], low: 20, high: 100, looks: 2 },
 };
 
 function markPrimes(rng, tier) {
@@ -127,7 +127,7 @@ function markPrimes(rng, tier) {
 }
 
 // ---------- why is it composite? "91 is composite because it divides by ..." ----------
-const WHY_RANGE = { 1: [8, 40], 2: [20, 100], 3: [50, 150] };
+const WHY_RANGE = { 1: [8, 40], 2: [20, 100], 3: [50, 100] };
 const WHY_EXAMPLES = [{ n: 28, d: 4, q: 7 }, { n: 45, d: 5, q: 9 }, { n: 33, d: 3, q: 11 }];
 
 function whyComposite(rng, tier) {
@@ -173,7 +173,7 @@ function leastDivisor(rng, tier) {
 }
 
 // ---------- the next prime ----------
-const NEXT_RANGE = { 1: [2, 30], 2: [10, 100], 3: [90, 140] };
+const NEXT_RANGE = { 1: [2, 30], 2: [10, 100], 3: [60, 97] };
 const nextPrimeAfter = (n) => { let k = n + 1; while (!isPrime(k)) k++; return k; };
 const NEXT_EXAMPLES = [20, 32, 44];
 
@@ -220,7 +220,7 @@ const FALSE_SENTENCES = [
   (rng, tier) => { const l = pick(rng, LOOKS(tier === 1 ? 21 : 49, hiOf(tier))); const f = smallestFactor(l); return { id: 'f4', param: l, tag: 'pr-looks', text: `המספר ${fmt(l)} הוא מספר ראשוני.`, why: `${fmt(l)} מתחלק ב-${f}: ${f} × ${fmt(l / f)} = ${fmt(l)}.` }; },
   (rng, tier) => { const c = pick(rng, COMPOSITES(10, hiOf(tier)).filter((x) => x % 2 === 0)); return { id: 'f9', param: c, text: `המספר ${fmt(c)} הוא מספר ראשוני.`, why: `${fmt(c)} זוגי, ולכן הוא מתחלק גם ב-2.` }; },
 ];
-const hiOf = (tier) => (tier === 1 ? 40 : tier === 3 ? 150 : 100);
+const hiOf = (tier) => (tier === 1 ? 40 : 100);
 const sentenceId = (s) => (s.param ? `${s.id}:${s.param}` : s.id);
 
 function whichSentence(rng, tier) {

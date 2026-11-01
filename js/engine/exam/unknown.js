@@ -32,9 +32,16 @@ function operands(rng, form, tier) {
     if (form === 'sub1') return [q, total];
     return [total, p];
   }
+  // N : □ = y is solved by dividing N by the printed y, so y stays inside the times table, and at most two digits as a challenge.
+  if (form === 'div2') {
+    const k = ri(rng, 2, tier === 1 ? 9 : 12);
+    const y = tier === 3 ? ri(rng, 12, 99) : ri(rng, 2, tier === 1 ? 9 : 12);
+    return [k * y, y === k ? null : k];
+  }
   const [kLo, kHi, yLo, yHi] = tier === 1 ? [2, 9, 11, 99] : tier === 2 ? [2, 12, 12, 999] : [12, 99, 12, 999];
   const k = ri(rng, kLo, kHi);
-  const y = ri(rng, yLo, yHi);
+  // □ × k = N is solved by dividing N by k, and a long division stops at 9,999.
+  const y = ri(rng, yLo, form.startsWith('mul') ? Math.min(yHi, Math.floor(9999 / k)) : yHi);
   if (k * y >= 1_000_000) return null;
   if (form.startsWith('mul')) return [k, y];
   if (form === 'div1') return [k, k * y];
@@ -136,6 +143,8 @@ function twoStep(rng, tier) {
     const c = f.build(a, xx, b);
     if (!isWhole(c) || c >= 1_000_000 || xx >= 1_000_000) continue;
     if (name === 'mulMinus' && a * xx <= b) continue;
+    // The way back ends in a long division wherever the forward way multiplied, and a long division stops at 9,999.
+    if ((name === 'bracketMul' ? c : ['mulPlus', 'mulMinus', 'addTimes'].includes(name) ? a * xx : 0) > 9999) continue;
     const sym = symbolFor(rng, tier);
     const [ea, eb, ec] = f.ex;
     if (ea === a && eb === b && ec === x) continue;
@@ -175,9 +184,9 @@ function bothSides(rng, tier) {
     const f = BOTH[name];
     const big = tier === 3;
     const times = name === 'mulBoth' || name === 'divLeft';
-    const a = times ? ri(rng, 2, big ? 25 : 12) : big ? ri(rng, 100, 9999) : ri(rng, 5, 99);
-    const c = name === 'mulBoth' ? ri(rng, 2, big ? 60 : 12) : big ? ri(rng, 1000, 99_999) : ri(rng, 20, 200);
-    const d = name === 'mulBoth' ? ri(rng, 2, big ? 99 : 30) : big ? ri(rng, 10, 999) : ri(rng, 2, 60);
+    const a = times ? ri(rng, 2, name === 'divLeft' ? 12 : big ? 25 : 12) : big ? ri(rng, 100, 9999) : ri(rng, 5, 99);
+    const c = name === 'mulBoth' ? ri(rng, 2, big ? 60 : 12) : name === 'divLeft' ? ri(rng, 100, 999) : big ? ri(rng, 1000, 99_999) : ri(rng, 20, 200);
+    const d = name === 'mulBoth' ? ri(rng, 2, big ? 99 : 30) : name === 'divLeft' ? ri(rng, 10, 99) : big ? ri(rng, 10, 999) : ri(rng, 2, 60);
     if (name !== 'mulBoth' && c < d) continue;
     const r = f.right(c, d);
     const x = f.x(a, r);

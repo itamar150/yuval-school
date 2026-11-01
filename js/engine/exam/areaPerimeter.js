@@ -93,8 +93,9 @@ function missingQuestion(rng, tier) {
   const unit = tier === 2 ? CM : rng() < 0.5 ? CM : M;
   const [lo, hi] = tier === 2 ? [3, 12] : [6, 25];
   const known = ri(rng, lo, hi);
-  let other = ri(rng, lo, hi);
-  while (other === known) other = ri(rng, lo, hi);
+  const otherHi = fromArea ? Math.min(hi, 12) : hi; // found by dividing the area, so the answer stays inside the times table
+  let other = ri(rng, lo, otherHi);
+  while (other === known) other = ri(rng, lo, otherHi);
   const A = known * other;
   const P = 2 * (known + other);
   const fig = labelledPolygon({ points: rect(known, other), labels: [{ side: 0, text: known }, { side: 1, text: '?' }], alt: 'מלבן עם צלע חסרה' });
@@ -465,8 +466,8 @@ function fenceQuestion(rng, tier) {
 
 function fenceStepsQuestion(rng) {
   const known = ri(rng, 6, 16);
-  let other = ri(rng, 4, 14);
-  while (other >= known) other = ri(rng, 4, 14); // the known side is the length, so it is the longer one
+  let other = ri(rng, 4, 12);
+  while (other >= known) other = ri(rng, 4, 12); // the known side is the length, so it is the longer one
   const A = known * other;
   const P = 2 * (known + other);
   const enough = rng() < 0.5;
