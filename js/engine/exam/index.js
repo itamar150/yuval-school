@@ -13,6 +13,7 @@
 //       skill  unique id, e.g. 'pv-compose' (a prefix per topic); name  its Hebrew name for the profile
 //       tiers  which difficulty levels it can make: 1 easy, 2 regular, 3 challenge
 //       make(rng, tier) returns one question
+//   tips (optional): { tag: text }, added to TAG_TIPS, explaining this topic's mistake tags
 //
 // THE QUESTION CONTRACT. make() returns an object with
 //   key       what the question IS, independent of how it is drawn: 'pv-compose|40307', 'dg-count|6'.
@@ -35,20 +36,46 @@
 import { SKILL_NAMES, MOCK_STATION } from '../../data/stations.js';
 import { pick } from './kit.js';
 import { registerExam } from '../generators.js';
+import { TAG_TIPS } from '../diagnose.js';
 import * as placeValue from './placeValue.js';
 import * as diagonals from './diagonals.js';
+import * as parallelPerp from './parallelPerp.js';
+import * as angles from './angles.js';
+import * as areaPerimeter from './areaPerimeter.js';
+import * as operations from './operations.js';
+import * as orderOfOps from './orderOfOps.js';
+import * as unknown from './unknown.js';
+import * as numberLine from './numberLine.js';
+import * as primes from './primes.js';
+import * as estimation from './estimation.js';
+import * as fractions from './fractions.js';
+import * as wordProblems from './wordProblems.js';
 
 // station id -> topic module. THE REGISTRY: one line per topic.
 export const TOPICS = {
   101: placeValue,
+  102: numberLine,
+  103: parallelPerp,
+  104: primes,
+  105: operations,
+  106: orderOfOps,
+  107: angles,
+  108: unknown,
+  109: estimation,
   110: diagonals,
+  112: areaPerimeter,
+  111: fractions,
+  113: wordProblems,
 };
 
 export const TIER_PLAN = [1, 1, 1, 2, 2, 2, 2, 3];
 const ATTEMPTS = 200;
 const MAX_KEY = 60;
 
-for (const t of Object.values(TOPICS)) for (const g of t.generators) SKILL_NAMES[g.skill] = g.name;
+for (const t of Object.values(TOPICS)) {
+  for (const g of t.generators) SKILL_NAMES[g.skill] = g.name;
+  Object.assign(TAG_TIPS, t.tips);
+}
 
 export const isBuilt = (id) => (id === MOCK_STATION ? Object.keys(TOPICS).length > 0 : Boolean(TOPICS[id]));
 export const learnOf = (id) => TOPICS[id]?.learn || null;

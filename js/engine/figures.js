@@ -226,3 +226,207 @@ export function fractionSet(n, d, { perRow = Math.min(d, 6) } = {}) {
 // A fraction written one above the other. dir="ltr" keeps the numerator on top in right-to-left text.
 export const stackedFraction = (n, d, whole = null) =>
   `<span class="frac-wrap" dir="ltr">${whole !== null ? `<span class="frac-whole">${whole}</span>` : ''}<span class="frac"><span class="frac-n">${n}</span><span class="frac-d">${d}</span></span></span>`;
+
+// ---------- geometry lessons (exam stations 103, 107, 112): relations, angles, compass rose, labelled shapes, grid shapes ----------
+const geoText = (x, y, text, { size = 14, fill = FIG_COLORS.line, weight = 700 } = {}) =>
+  `<text x="${r2(x)}" y="${r2(y)}" text-anchor="middle" font-size="${size}" font-weight="${weight}" fill="${fill}" font-family="Arial, sans-serif">${text}</text>`;
+const geoLine = (a, b, color, width = 4, extra = '') =>
+  `<line x1="${r2(a[0])}" y1="${r2(a[1])}" x2="${r2(b[0])}" y2="${r2(b[1])}" stroke="${color}" stroke-width="${width}" stroke-linecap="round"${extra}/>`;
+// A unit step in a picture at `deg` (counter-clockwise, as on paper).
+const geoDir = (deg) => [Math.cos((deg * Math.PI) / 180), -Math.sin((deg * Math.PI) / 180)];
+const geoAdd = (p, d, len) => [p[0] + d[0] * len, p[1] + d[1] * len];
+
+// Three small pictures: parallel lines, perpendicular lines, and two lines that are neither. Fixed, so it can be a hint for any question.
+export function relationsFigure() {
+  const parts = [];
+  const line = geoLine;
+  const c1 = [62, 50];
+  const u1 = geoDir(32);
+  const n1 = geoDir(122);
+  [-17, 17].forEach((off, i) => {
+    const m = geoAdd(c1, n1, off);
+    parts.push(line(geoAdd(m, u1, -44), geoAdd(m, u1, 44), i ? FIG_COLORS.blue : FIG_COLORS.red, 4.5));
+    parts.push(`<path d="M ${r2(m[0] - u1[0] * 7 + n1[0] * 6)} ${r2(m[1] - u1[1] * 7 + n1[1] * 6)} L ${r2(m[0] + u1[0] * 3)} ${r2(m[1] + u1[1] * 3)} L ${r2(m[0] - u1[0] * 7 - n1[0] * 6)} ${r2(m[1] - u1[1] * 7 - n1[1] * 6)}" fill="none" stroke="${FIG_COLORS.green}" stroke-width="2.5"/>`);
+  });
+  parts.push(geoText(62, 112, 'מקבילים', { size: 14 }));
+  const c2 = [180, 50];
+  const a2 = geoDir(28);
+  const b2 = geoDir(118);
+  parts.push(line(geoAdd(c2, a2, -46), geoAdd(c2, a2, 46), FIG_COLORS.red, 4.5), line(geoAdd(c2, b2, -40), geoAdd(c2, b2, 40), FIG_COLORS.blue, 4.5));
+  const s1 = geoAdd(c2, a2, 12);
+  const s2 = geoAdd(s1, b2, 12);
+  const s3 = geoAdd(c2, b2, 12);
+  parts.push(`<path d="M ${r2(s1[0])} ${r2(s1[1])} L ${r2(s2[0])} ${r2(s2[1])} L ${r2(s3[0])} ${r2(s3[1])}" fill="none" stroke="${FIG_COLORS.green}" stroke-width="2.5"/>`);
+  parts.push(geoText(180, 112, 'מאונכים', { size: 14 }));
+  const c3 = [298, 50];
+  parts.push(line(geoAdd(c3, geoDir(14), -46), geoAdd(c3, geoDir(14), 46), FIG_COLORS.red, 4.5), line(geoAdd(c3, geoDir(68), -42), geoAdd(c3, geoDir(68), 42), FIG_COLORS.blue, 4.5));
+  parts.push(geoText(298, 106, 'לא מקבילים', { size: 13 }), geoText(298, 122, 'ולא מאונכים', { size: 13 }));
+  return { svg: `<svg class="fig" viewBox="0 0 360 128" role="img" aria-label="ישרים מקבילים, ישרים מאונכים, וישרים שאינם מקבילים ואינם מאונכים" direction="ltr">${parts.join('')}</svg>` };
+}
+
+// One angle: two arms from a corner. `degrees` is the opening between them (1 to 180), `arm1`/`arm2` their lengths,
+// `rotate` the turn of the first arm, `flip` mirrors the angle. mark: 'arc' | 'right' | 'none'.
+// Returns { svg, vertex, a, b, degrees } with the final coordinates in picture units.
+export function angleFigure({ degrees, arm1 = 60, arm2 = 60, rotate = 0, flip = false, size = 170, pad = 18, mark = 'arc', alt = 'זווית' }) {
+  const s = flip ? -1 : 1;
+  const d1 = geoDir(rotate);
+  const d2 = geoDir(rotate + s * degrees);
+  const a = geoAdd([0, 0], d1, arm1);
+  const b = geoAdd([0, 0], d2, arm2);
+  const xs = [0, a[0], b[0]];
+  const ys = [0, a[1], b[1]];
+  const w = Math.max(...xs) - Math.min(...xs);
+  const h = Math.max(...ys) - Math.min(...ys);
+  const k = Math.min(1, (size - 2 * pad) / Math.max(w, h, 1e-9));
+  const cx = (Math.max(...xs) + Math.min(...xs)) / 2;
+  const cy = (Math.max(...ys) + Math.min(...ys)) / 2;
+  const place = ([x, y]) => [size / 2 + (x - cx) * k, size / 2 + (y - cy) * k];
+  const V = place([0, 0]);
+  const A = place(a);
+  const B = place(b);
+  const parts = [geoLine(V, A, FIG_COLORS.line, 4.5), geoLine(V, B, FIG_COLORS.line, 4.5)];
+  const r = Math.min(26, Math.max(14, Math.min(arm1, arm2) * k * 0.4));
+  if (mark === 'arc') {
+    const p = geoAdd(V, d1, r);
+    const q = geoAdd(V, d2, r);
+    parts.push(`<path d="M ${r2(p[0])} ${r2(p[1])} A ${r2(r)} ${r2(r)} 0 0 ${s > 0 ? 0 : 1} ${r2(q[0])} ${r2(q[1])}" fill="none" stroke="${FIG_COLORS.red}" stroke-width="3"/>`);
+  } else if (mark === 'right') {
+    const p1 = geoAdd(V, d1, 14);
+    const p2 = geoAdd(p1, d2, 14);
+    const p3 = geoAdd(V, d2, 14);
+    parts.push(`<path d="M ${r2(p1[0])} ${r2(p1[1])} L ${r2(p2[0])} ${r2(p2[1])} L ${r2(p3[0])} ${r2(p3[1])}" fill="none" stroke="${FIG_COLORS.green}" stroke-width="2.5"/>`);
+  }
+  parts.push(`<circle cx="${r2(V[0])}" cy="${r2(V[1])}" r="4.5" fill="${FIG_COLORS.line}"/>`);
+  return {
+    svg: `<svg class="fig" viewBox="0 0 ${size} ${size}" role="img" aria-label="${alt}" direction="ltr">${parts.join('')}</svg>`,
+    vertex: pt(V), a: pt(A), b: pt(B), degrees,
+  };
+}
+
+// The four kinds of angle side by side: acute, right, obtuse, straight. A fixed picture for hints.
+export function anglesLegend() {
+  const parts = [];
+  const kinds = [
+    { deg: 50, text: 'חדה', note: 'פחות מ-90°', rot: 20 },
+    { deg: 90, text: 'ישרה', note: '90°', rot: 15 },
+    { deg: 130, text: 'קהה', note: 'בין 90° ל-180°', rot: 10 },
+    { deg: 180, text: 'שטוחה', note: '180°', rot: 0 },
+  ];
+  kinds.forEach((kd, i) => {
+    const ox = 62 + i * 124;
+    const d1 = geoDir(kd.rot);
+    const d2 = geoDir(kd.rot + kd.deg);
+    const v = [ox, 62];
+    const len = kd.deg === 180 ? 44 : 46;
+    parts.push(geoLine(v, geoAdd(v, d1, len), FIG_COLORS.line, 4), geoLine(v, geoAdd(v, d2, len), FIG_COLORS.line, 4));
+    if (kd.deg === 90) {
+      const p1 = geoAdd(v, d1, 12);
+      const p2 = geoAdd(p1, d2, 12);
+      const p3 = geoAdd(v, d2, 12);
+      parts.push(`<path d="M ${r2(p1[0])} ${r2(p1[1])} L ${r2(p2[0])} ${r2(p2[1])} L ${r2(p3[0])} ${r2(p3[1])}" fill="none" stroke="${FIG_COLORS.green}" stroke-width="2.5"/>`);
+    } else {
+      const p = geoAdd(v, d1, 17);
+      const q = geoAdd(v, d2, 17);
+      parts.push(`<path d="M ${r2(p[0])} ${r2(p[1])} A 17 17 0 0 0 ${r2(q[0])} ${r2(q[1])}" fill="none" stroke="${FIG_COLORS.red}" stroke-width="3"/>`);
+    }
+    parts.push(`<circle cx="${v[0]}" cy="${v[1]}" r="4" fill="${FIG_COLORS.line}"/>`, geoText(ox, 112, kd.text, { size: 15 }), geoText(ox, 130, kd.note, { size: 11, weight: 600 }));
+  });
+  return { svg: `<svg class="fig" viewBox="0 0 500 138" role="img" aria-label="זווית חדה, ישרה, קהה ושטוחה" direction="ltr">${parts.join('')}</svg>` };
+}
+
+// A compass rose with 8 spokes, clockwise from north (north is spoke 0, 45 degrees apart).
+// `highlight`: two spoke numbers to draw in red with an arc between them (the shorter way).
+export const COMPASS = ['צפון', 'צפון-מזרח', 'מזרח', 'דרום-מזרח', 'דרום', 'דרום-מערב', 'מערב', 'צפון-מערב'];
+export function compassRose({ highlight = [], size = 290 } = {}) {
+  const c = size / 2;
+  const R = 82;
+  const tipOf = (i, rad = R) => [c + rad * Math.sin((i * Math.PI) / 4), c - rad * Math.cos((i * Math.PI) / 4)];
+  const parts = [`<circle cx="${c}" cy="${c}" r="${R}" fill="${FIG_COLORS.fill}" stroke="${FIG_COLORS.soft}" stroke-width="2.5"/>`];
+  const spokes = COMPASS.map((name, i) => {
+    const hot = highlight.includes(i);
+    const tip = tipOf(i);
+    parts.push(geoLine([c, c], tip, hot ? FIG_COLORS.red : i % 2 === 0 ? FIG_COLORS.line : FIG_COLORS.soft, hot ? 5 : i % 2 === 0 ? 3 : 2.5));
+    const lab = tipOf(i, R + (i % 2 === 0 ? 17 : 24));
+    parts.push(geoText(lab[0], lab[1] + 5, name, { size: i % 2 === 0 ? 15 : 11, fill: hot ? FIG_COLORS.red : FIG_COLORS.line }));
+    return { name, number: i, deg: i * 45, tip: pt(tip) };
+  });
+  if (highlight.length === 2) {
+    const [i, j] = highlight;
+    const gap = (((j - i) % 8) + 8) % 8;
+    const p = tipOf(i, 36);
+    const q = tipOf(j, 36);
+    parts.push(`<path d="M ${r2(p[0])} ${r2(p[1])} A 36 36 0 0 ${gap <= 4 ? 1 : 0} ${r2(q[0])} ${r2(q[1])}" fill="none" stroke="${FIG_COLORS.red}" stroke-width="3"/>`);
+  }
+  parts.push(`<circle cx="${c}" cy="${c}" r="5" fill="${FIG_COLORS.line}"/>`);
+  return { svg: `<svg class="fig" viewBox="0 0 ${size} ${size}" role="img" aria-label="שושנת רוחות" direction="ltr">${parts.join('')}</svg>`, spokes, center: pt([c, c]) };
+}
+
+// A shape drawn from coordinates in real units (y up, no turning) with the lengths written on its sides.
+// labels: [{ side, text, tick, color }]  side i joins corner i to corner i+1.
+// segments: [{ from: [x, y], to: [x, y], dash, color }] extra lines (a dashed cut, a height). rights: [{ at: [x, y], u: [dx, dy], v: [dx, dy] }] small squares.
+// Returns { svg, points, scale, sides, segments }: scale = picture units per unit, so a test can turn lengths back into units.
+export function labelledPolygon({ points, labels = [], segments = [], rights = [], fill = FIG_COLORS.fill, size = 230, pad = 36, alt = 'צורה' }) {
+  const xs = points.map((p) => p[0]);
+  const ys = points.map((p) => p[1]);
+  const w = Math.max(...xs) - Math.min(...xs);
+  const h = Math.max(...ys) - Math.min(...ys);
+  const k = (size - 2 * pad) / Math.max(w, h, 1e-9);
+  const left = (size - w * k) / 2;
+  const top = (size - h * k) / 2;
+  const P = ([x, y]) => [left + (x - Math.min(...xs)) * k, top + (Math.max(...ys) - y) * k];
+  const px = points.map(P);
+  const n = px.length;
+  const area2 = px.reduce((s, p, i) => s + p[0] * px[(i + 1) % n][1] - px[(i + 1) % n][0] * p[1], 0);
+  const sgn = area2 > 0 ? 1 : -1;
+  const parts = [`<polygon points="${px.map((p) => p.map(r2).join(',')).join(' ')}" fill="${fill}" stroke="${FIG_COLORS.line}" stroke-width="2.5" stroke-linejoin="round"/>`];
+  const segOut = segments.map((sg) => {
+    const a = P(sg.from);
+    const b = P(sg.to);
+    parts.push(geoLine(a, b, sg.color || FIG_COLORS.blue, 3, sg.dash ? ' stroke-dasharray="6 5"' : ''));
+    if (sg.text !== undefined) parts.push(geoText((a[0] + b[0]) / 2 + 15, (a[1] + b[1]) / 2 + 5, sg.text, { size: 15, fill: sg.color || FIG_COLORS.blue }));
+    return { a: pt(a), b: pt(b), text: sg.text };
+  });
+  for (const rm of rights) {
+    const o = P(rm.at);
+    const u = [rm.u[0], -rm.u[1]];
+    const v = [rm.v[0], -rm.v[1]];
+    const p1 = geoAdd(o, u, 11);
+    const p2 = geoAdd(p1, v, 11);
+    const p3 = geoAdd(o, v, 11);
+    parts.push(`<path d="M ${r2(p1[0])} ${r2(p1[1])} L ${r2(p2[0])} ${r2(p2[1])} L ${r2(p3[0])} ${r2(p3[1])}" fill="none" stroke="${FIG_COLORS.green}" stroke-width="2.2"/>`);
+  }
+  px.forEach((p) => parts.push(`<circle cx="${r2(p[0])}" cy="${r2(p[1])}" r="3" fill="${FIG_COLORS.line}"/>`));
+  const sides = labels.map((lb) => {
+    const a = px[lb.side];
+    const b = px[(lb.side + 1) % n];
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const nx = (sgn * (b[1] - a[1])) / len;
+    const ny = (sgn * (a[0] - b[0])) / len;
+    const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const color = lb.color || (lb.text === '?' ? FIG_COLORS.red : FIG_COLORS.line);
+    if (lb.tick) parts.push(ticks(a, b, lb.tick, FIG_COLORS.blue));
+    if (lb.text !== undefined && lb.text !== '') parts.push(geoText(m[0] + nx * 17, m[1] + ny * 17 + 5, lb.text, { size: 15, fill: color }));
+    return { side: lb.side, text: lb.text, a: pt(a), b: pt(b) };
+  });
+  return { svg: `<svg class="fig" viewBox="0 0 ${size} ${size}" role="img" aria-label="${alt}" direction="ltr">${parts.join('')}</svg>`, points: px.map(pt), scale: k, sides, segments: segOut };
+}
+
+// Squares on a grid. cells: [[column, row]...] (row grows downward). Returns { svg, cells: [{ x, y }] top-left corners, unit }.
+export function gridFigure(cells, { cell = 28, pad = 10, alt = 'צורה על רשת' } = {}) {
+  const c0 = Math.min(...cells.map((c) => c[0]));
+  const r0 = Math.min(...cells.map((c) => c[1]));
+  const cols = Math.max(...cells.map((c) => c[0])) - c0 + 1;
+  const rows = Math.max(...cells.map((c) => c[1])) - r0 + 1;
+  const W = cols * cell + 2 * pad;
+  const H = rows * cell + 2 * pad;
+  const parts = [];
+  for (let i = 0; i <= cols; i++) parts.push(geoLine([pad + i * cell, pad], [pad + i * cell, pad + rows * cell], FIG_COLORS.soft, 1.2));
+  for (let j = 0; j <= rows; j++) parts.push(geoLine([pad, pad + j * cell], [pad + cols * cell, pad + j * cell], FIG_COLORS.soft, 1.2));
+  const out = cells.map(([c, r]) => {
+    const x = pad + (c - c0) * cell;
+    const y = pad + (r - r0) * cell;
+    parts.push(`<rect x="${x}" y="${y}" width="${cell}" height="${cell}" fill="${FIG_COLORS.shade}" fill-opacity="0.55" stroke="${FIG_COLORS.line}" stroke-width="2"/>`);
+    return { x, y };
+  });
+  return { svg: `<svg class="fig" viewBox="0 0 ${W} ${H}" role="img" aria-label="${alt}" direction="ltr" style="max-width:${W}px">${parts.join('')}</svg>`, cells: out, unit: cell };
+}
