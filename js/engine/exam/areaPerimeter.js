@@ -442,7 +442,7 @@ function unitQuestion(rng) {
 
 // ---------- is the fence long enough? ----------
 function fenceQuestion(rng, tier) {
-  const s = ri(rng, 6, tier === 2 ? 11 : 15);
+  const s = ri(rng, 6, tier === 2 ? 10 : 12); // the side comes from the area, so it stays inside the times table
   const A = s * s;
   const need = 4 * s;
   const enough = rng() < 0.5;
@@ -493,7 +493,8 @@ function fenceStepsQuestion(rng) {
 
 function squareStepsQuestion(rng, tier) {
   const fromPerimeter = rng() < 0.5;
-  const s = ri(rng, tier === 2 ? 3 : 7, tier === 2 ? 12 : 25);
+  // From the area she has to find the number that times itself gives it, so the side stays inside the times table. Dividing a perimeter by 4 can go higher.
+  const s = fromPerimeter ? ri(rng, tier === 2 ? 3 : 7, tier === 2 ? 12 : 25) : ri(rng, tier === 2 ? 3 : 7, tier === 2 ? 10 : 12);
   const fig = labelledPolygon({ points: rect(s, s), labels: [{ side: 0, text: '?', tick: 1 }, { side: 1, text: '', tick: 1 }, { side: 2, text: '', tick: 1 }, { side: 3, text: '', tick: 1 }], alt: 'ריבוע' });
   const ex = s === 3 ? 4 : 3;
   return {
