@@ -190,7 +190,7 @@ function divisionParts(rng, tier) {
   } else {
     d = ri(rng, 12, 99);
     if (d % 10 === 0) return null;
-    q = ri(rng, 12, 999);
+    q = ri(rng, 12, Math.floor(9999 / d) - 1); // a three or four digit dividend, as in the textbook
     if (String(q).includes('0') && rng() < 0.5) return null;
     r = rng() < 0.8 ? ri(rng, 1, d - 1) : 0;
   }
@@ -200,7 +200,7 @@ function divisionParts(rng, tier) {
 function divide(rng, tier) {
   for (;;) {
     const p = divisionParts(rng, tier);
-    if (!p || p.n >= 1_000_000) continue;
+    if (!p || p.n >= 1_000_000 || (tier === 3 && p.n > 9999)) continue;
     const { kind, d, q, r, n } = p;
     const qNoZero = Number(String(q).replace(/0/g, ''));
     const misses = [];
@@ -253,7 +253,7 @@ function mixed(rng, tier) {
     } else {
       op = ':';
       const d = tier === 3 ? ri(rng, 12, 49) : ri(rng, 2, 9);
-      const qv = tier === 1 ? ri(rng, 12, 99) : ri(rng, 100, 999);
+      const qv = tier === 1 ? ri(rng, 12, 99) : tier === 3 ? ri(rng, 12, Math.floor(9999 / d) - 1) : ri(rng, 100, 999); // a two-digit divisor divides at most 9,999
       [a, b, c] = [d * qv, d, tier === 1 ? ri(rng, 20, 900) : ri(rng, 500, 9000)];
       first = qv;
     }
@@ -268,7 +268,7 @@ function mixed(rng, tier) {
       ],
       answer: [first, answer],
       prompt: 'התרגיל הזה בשני שלבים. פתרי כל שלב בנפרד.',
-      show: ltr(`${fmt(a)} ${op} ${fmt(b)} ${sign} ${fmt(c)}`),
+      show: ltr(`${fmt(a)} ${op} ${fmt(b)} ${sign} ${fmt(c)}`).replace('class="num"', 'class="num form"'), // long: smaller, may wrap
       hints: [
         `בשלב הראשון מחשבים ${verb} (במאונך אם צריך), ובשלב השני רק ${sign === '+' ? 'מוסיפים' : 'מחסירים'} את ${fmt(c)} לתוצאה.`,
         'כך נראה השלב הראשון, וכל □ היא ספרה:' + layout,

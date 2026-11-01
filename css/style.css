@@ -437,3 +437,14 @@ main { width: min(100%, 860px); margin: 0 auto; padding: 14px 16px 28px; display
   .opts.pics { gap: 8px; }
 }
 .task-show .num.form { font-size: clamp(1.15rem, 5.4vw, 1.9rem); white-space: normal; }
+
+/* ---------- drawing on a dot grid ---------- */
+.draw { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.draw-area { width: 100%; max-width: 440px; background: #fff; border: 3px solid var(--line); border-radius: 18px; padding: 4px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.draw-area svg.draw-svg { display: block; width: 100%; max-width: none; height: auto; margin: 0; touch-action: none; cursor: crosshair; }
+.draw-how { margin: 0; color: var(--ink-soft); font-size: 0.9rem; text-align: center; }
+.draw-bar { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.draw-bar .btn { min-height: 48px; }
+.hint-box .grid-fig, .sheet .grid-fig { max-width: 320px; }
+.hint-box .grid-fig { max-width: min(100%, 320px); }
+.task-show .fig.line-fig, .hint-box .fig.line-fig, .learn-fig .fig.line-fig { max-width: 440px; width: 100%; }

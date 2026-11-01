@@ -430,3 +430,35 @@ export function gridFigure(cells, { cell = 28, pad = 10, alt = 'צורה על ר
   });
   return { svg: `<svg class="fig" viewBox="0 0 ${W} ${H}" role="img" aria-label="${alt}" direction="ltr" style="max-width:${W}px">${parts.join('')}</svg>`, cells: out, unit: cell };
 }
+
+// ---------- dot grid (squared paper) for drawing questions (gridFigure above is the filled-cells one) ----------
+// spec: { cols, rows, shape: [[x, y]...] (a polygon outline), fixed: [{ a, b, color, dash }] (given lines),
+//   lines: [{ a, b, color, dash }] (the child's lines, or a solution), marks: [{ at, label, color }] }.
+// Grid dots are at whole numbers 0..cols and 0..rows. Returns { svg, unit, pad, width, height } so the
+// game can lay its touch layer over the same picture.
+export const GRID_UNIT = 40;
+export const GRID_PAD = 24;
+export function dotGrid({ cols, rows, shape = null, fixed = [], lines = [], marks = [], layer = false, alt = 'רשת נקודות' }) {
+  const u = GRID_UNIT;
+  const pad = GRID_PAD;
+  const width = cols * u + 2 * pad;
+  const height = rows * u + 2 * pad;
+  const px = ([x, y]) => `${pad + x * u},${pad + y * u}`;
+  const seg = (l, w) => `<line x1="${pad + l.a[0] * u}" y1="${pad + l.a[1] * u}" x2="${pad + l.b[0] * u}" y2="${pad + l.b[1] * u}" stroke="${l.color || FIG_COLORS.blue}" stroke-width="${w}" stroke-linecap="round"${l.dash ? ' stroke-dasharray="7 6"' : ''}/>`;
+  const parts = [];
+  for (let y = 0; y <= rows; y++) for (let x = 0; x <= cols; x++) parts.push(`<circle cx="${pad + x * u}" cy="${pad + y * u}" r="3" fill="#9aa8c8"/>`);
+  if (shape) parts.push(`<polygon points="${shape.map(px).join(' ')}" fill="${FIG_COLORS.fill}" fill-opacity="0.6" stroke="${FIG_COLORS.line}" stroke-width="3.5" stroke-linejoin="round"/>`);
+  for (const l of fixed) parts.push(seg({ color: FIG_COLORS.red, ...l }, 5));
+  for (const l of lines) parts.push(seg(l, 4));
+  if (shape) for (const p of shape) parts.push(`<circle cx="${pad + p[0] * u}" cy="${pad + p[1] * u}" r="4.5" fill="${FIG_COLORS.line}"/>`);
+  for (const m of marks) {
+    const c = m.color || FIG_COLORS.blue;
+    parts.push(`<circle cx="${pad + m.at[0] * u}" cy="${pad + m.at[1] * u}" r="7" fill="${c}" stroke="#fff" stroke-width="2"/>`);
+    if (m.label) parts.push(`<text x="${pad + m.at[0] * u + 12}" y="${pad + m.at[1] * u - 10}" font-size="18" font-weight="700" fill="${c}" font-family="Arial, sans-serif">${m.label}</text>`);
+  }
+  if (layer) parts.push('<g class="draw-layer"></g>');
+  return {
+    svg: `<svg class="fig grid-fig${layer ? ' draw-svg' : ''}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${alt}" direction="ltr">${parts.join('')}</svg>`,
+    unit: u, pad, width, height,
+  };
+}

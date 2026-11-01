@@ -1,6 +1,7 @@
 // Answer checking and error classification. A tag names the *kind* of mistake, so the game
 // can spot a repeating difficulty instead of reacting to a single slip.
 import { smallest, largest } from './generators.js';
+import { checkDraw } from './drawCheck.js';
 
 const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 const noZeros = (n) => String(n).replace(/0/g, '');
@@ -74,6 +75,7 @@ const SHAPES = {
   multi: (x) => Array.isArray(x) && x.length > 0 && x.every(Number.isInteger),
   pair: (x) => Array.isArray(x) && x.length === 2 && x.every(Number.isFinite),
   steps: (x) => Array.isArray(x) && x.length > 0 && x.every(Number.isFinite),
+  draw: (x) => Array.isArray(x),
   digits: (x) => typeof x === 'string',
   order: Array.isArray, sequence: (x) => Array.isArray(x) && x.length === 3, words: Array.isArray,
 };
@@ -100,6 +102,12 @@ export function check(q, input) {
       correct = same(input, q.answer);
       if (!correct) tag = missTag(q, input) || 'other';
       break;
+    case 'draw': {
+      const r = checkDraw(q.data.goal, input);
+      correct = r.correct;
+      tag = r.tag || 'other';
+      break;
+    }
     case 'steps':
       correct = input.length === q.answer.length && same(input, q.answer);
       if (!correct) tag = missTag(q, input) || tagSteps(q, input);
@@ -174,6 +182,22 @@ export const TAG_TIPS = {
   'half-forgot': 'האלכסונים חוצים זה את זה. הקטע שמהקודקוד עד נקודת המפגש הוא חצי מהאלכסון.',
   'half-wrong': 'במלבן וריבוע האלכסון השני שווה לראשון, בלי לחלק בשניים.',
 };
+
+// drawing questions (js/engine/drawCheck.js)
+Object.assign(TAG_TIPS, {
+  'draw-missing': 'עוד לא סרטטת הכול. בדקי מה מבקשים, וסרטטי את כל הקווים שחסרים.',
+  'draw-extra': 'יש בסרטוט קו או חלק של קו שלא התבקשת לסרטט. אפשר למחוק את הקו האחרון או לנקות ולהתחיל מחדש.',
+  'draw-side': 'סרטטת צלע של המצולע. צלע מחברת שני קודקודים שכנים, ואלכסון מחבר שני קודקודים שאינם שכנים.',
+  'draw-not-par': 'הקו שסרטטת לא הולך באותו כיוון כמו הקטע האדום. מקביל מתקדם באותם צעדים בדיוק: אותו מספר משבצות לרוחב ואותו מספר לגובה.',
+  'draw-not-perp': 'הקו שסרטטת לא ניצב לקטע האדום. במאונך מחליפים בין הצעד לרוחב לצעד לגובה, ואחד מהם הופך כיוון.',
+  'draw-same-line': 'הקו שסרטטת נמצא על אותו קו כמו הקטע האדום, ולכן הוא לא מקביל לו. מקבילים הם שני קווים שונים שלא נפגשים.',
+  'draw-point': 'הקו צריך לעבור דרך הנקודה המסומנת. התחילי מהנקודה או עברי דרכה.',
+  'draw-short': 'הקו שסרטטת קצר מדי. הארכי אותו לפי מה שמבקשים בשאלה.',
+  'draw-vertex': 'הזרועות של זווית יוצאות מהקודקוד. התחילי את הקו מהנקודה V ולא ממקום אחר.',
+  'draw-arm-line': 'הקו שסרטטת הולך לאורך הזרוע שכבר מסורטטת, ולכן אין כאן זווית. בחרי כיוון אחר.',
+  'draw-angle-swap': 'יצאה זווית מהסוג הלא נכון. זווית חדה קטנה מ-90° וקהה גדולה מ-90°: בדקי מול פינה של דף.',
+  'draw-angle-wrong': 'הזווית שיצאה לא מהסוג שמבקשים. השוואי לפינה של דף: ישרה בדיוק כמוה, חדה צרה ממנה וקהה רחבה ממנה.',
+});
 
 // How many mistakes of one kind before the game offers help on its own.
 export const REPEAT_THRESHOLD = 2;

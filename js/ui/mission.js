@@ -5,6 +5,7 @@ import { fmt } from '../engine/hebrewNumbers.js';
 import { stationById, worldOfStation } from '../data/stations.js';
 import { recordAnswer, applyRound, recordSeen, progressOf } from '../state.js';
 import { stationBackground } from '../assets.js';
+import { dotGrid, FIG_COLORS } from '../engine/figures.js';
 import { modal, heroView } from './common.js';
 import { loadRound, saveRound, clearRound } from '../roundStore.js';
 
@@ -32,6 +33,9 @@ export function missionScreen(root, ctx, { stationId, resume = false, run = fals
   let picked = [];    // chosen tile indexes, in order
   let sel = null;     // choice: the option index; multi: a Set of them; steps: one entry per step
   let guardUntil = 0;
+  let lines = [];     // draw questions: the lines she drew, [x1, y1, x2, y2] between grid dots (not saved)
+  let pending = null; // draw questions: a dot she tapped, waiting for the second tap
+  let drag = null;    // draw questions: a stroke in progress { from, to }
 
   root.innerHTML = `
     <main class="mission" style="--c:${station.color}">
@@ -75,6 +79,9 @@ export function missionScreen(root, ctx, { stationId, resume = false, run = fals
   function startQuestion(q, followUp = false) {
     cur = { q, wrong: 0, hintLevel: 0, followUp, phase: 'answer', lastWrong: null };
     picked = [];
+    lines = [];
+    pending = null;
+    drag = null;
     sel = q.type === 'multi' ? new Set() : q.type === 'steps' ? q.steps.map(() => null) : null;
     window.__mq.question = q;
     renderDots();
@@ -154,6 +161,9 @@ export function missionScreen(root, ctx, { stationId, resume = false, run = fals
       return;
     } else if (q.type === 'pair') {
       els.input.innerHTML = `<div class="pair">${q.labels.map((label, i) => `<label class="pair-field"><span>${label}</span>${numberInput('pair-in', label, `data-pair="${i}"`)}</label>`).join('')}</div>`;
+    } else if (q.type === 'draw') {
+      renderDraw();
+      return;
     } else if (q.type === 'steps') {
       els.input.innerHTML = `<ol class="steps">${q.steps.map((s, i) => `
         <li class="step"><p class="step-prompt">${s.prompt}</p>${s.type === 'choice' ? optionsHtml(s.options, i) : numberInput('step-in', `שלב ${i + 1}`, `data-step="${i}"`)}</li>`).join('')}</ol>`;
@@ -188,6 +198,88 @@ export function missionScreen(root, ctx, { stationId, resume = false, run = fals
       b.classList.toggle('wrong', done && on && !right);
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
+  }
+
+
+  // ---------- drawing on a dot grid ----------
+  // A finger drag from dot to dot (or two taps) makes a clean straight line between the nearest dots.
+  // Only the drawing area has touch-action: none, so the rest of the page still scrolls.
+  let grid = null;
+  const sameLine = (a, b) => (a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3]) || (a[0] === b[2] && a[1] === b[3] && a[2] === b[0] && a[3] === b[1]);
+
+  function renderDraw() {
+    const d = cur.q.data;
+    grid = dotGrid({ cols: d.grid.cols, rows: d.grid.rows, shape: d.shape, fixed: d.fixed, marks: d.marks, layer: true });
+    const locked = cur.phase !== 'answer';
+    els.input.innerHTML = `
+      <div class="draw">
+        <div class="draw-area" id="draw-area">${grid.svg}</div>
+        ${locked ? '' : '<p class="draw-how">גררי אצבע מנקודה לנקודה, או לחצי על נקודה ואז על נקודה אחרת.</p>'}
+        <div class="draw-bar">
+          <button type="button" class="btn small" id="draw-undo" ${locked ? 'disabled' : ''}>↶ מחיקת הקו האחרון</button>
+          <button type="button" class="btn small ghost" id="draw-reset" ${locked ? 'disabled' : ''}>ניקוי הכול</button>
+        </div>
+      </div>`;
+    const svg = els.input.querySelector('svg');
+    const toDot = (e) => {
+      const r = svg.getBoundingClientRect();
+      const vx = ((e.clientX - r.left) * grid.width) / r.width;
+      const vy = ((e.clientY - r.top) * grid.height) / r.height;
+      const x = Math.min(d.grid.cols, Math.max(0, Math.round((vx - grid.pad) / grid.unit)));
+      const y = Math.min(d.grid.rows, Math.max(0, Math.round((vy - grid.pad) / grid.unit)));
+      return [x, y];
+    };
+    svg.addEventListener('pointerdown', (e) => {
+      if (cur.phase !== 'answer') return;
+      e.preventDefault();
+      svg.setPointerCapture(e.pointerId);
+      const p = toDot(e);
+      drag = { from: p, to: p };
+      paintDraw();
+    });
+    svg.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const p = toDot(e);
+      if (p[0] !== drag.to[0] || p[1] !== drag.to[1]) { drag.to = p; paintDraw(); }
+    });
+    const end = (e) => {
+      if (!drag) return;
+      const { from, to } = drag;
+      drag = null;
+      if (e.type === 'pointerup') {
+        if (from[0] !== to[0] || from[1] !== to[1]) { addLine([...from, ...to]); pending = null; }
+        else if (pending && (pending[0] !== from[0] || pending[1] !== from[1])) { addLine([...pending, ...from]); pending = null; }
+        else pending = pending ? null : from;
+      }
+      paintDraw();
+    };
+    svg.addEventListener('pointerup', end);
+    svg.addEventListener('pointercancel', end);
+    els.input.querySelector('#draw-undo').addEventListener('click', () => { if (cur.phase === 'answer') { lines.pop(); pending = null; paintDraw(); } });
+    els.input.querySelector('#draw-reset').addEventListener('click', () => { if (cur.phase === 'answer') { lines = []; pending = null; paintDraw(); } });
+    paintDraw();
+  }
+
+  function addLine(l) {
+    if (!lines.some((x) => sameLine(x, l))) lines.push(l);
+  }
+
+  function paintDraw() {
+    const layer = els.input.querySelector('.draw-layer');
+    if (!layer) return;
+    const at = (v) => `${grid.pad + v * grid.unit}`;
+    const seg = (l, color, w, dash) => `<line x1="${at(l[0])}" y1="${at(l[1])}" x2="${at(l[2])}" y2="${at(l[3])}" stroke="${color}" stroke-width="${w}" stroke-linecap="round"${dash ? ' stroke-dasharray="7 6"' : ''}/>`;
+    const dot = (p, color) => `<circle cx="${grid.pad + p[0] * grid.unit}" cy="${grid.pad + p[1] * grid.unit}" r="9" fill="none" stroke="${color}" stroke-width="3.5"/>`;
+    const done = cur.phase !== 'answer';
+    const parts = [];
+    if (cur.phase === 'failed') parts.push(...cur.q.answer.map((l) => seg(l, FIG_COLORS.green, 4, true)));
+    parts.push(...lines.map((l) => seg(l, done && cur.phase === 'solved' ? FIG_COLORS.green : FIG_COLORS.blue, 5)));
+    if (pending) parts.push(dot(pending, FIG_COLORS.blue));
+    if (drag) {
+      parts.push(dot(drag.from, FIG_COLORS.blue));
+      if (drag.to[0] !== drag.from[0] || drag.to[1] !== drag.from[1]) parts.push(seg([...drag.from, ...drag.to], FIG_COLORS.blue, 4, true), dot(drag.to, FIG_COLORS.blue));
+    }
+    layer.innerHTML = parts.join('');
   }
 
   function renderTiles() {
@@ -239,6 +331,7 @@ export function missionScreen(root, ctx, { stationId, resume = false, run = fals
       const vals = [...els.input.querySelectorAll('input')].map((i) => onlyDigits(i.value));
       return vals.every(Boolean) ? vals.map(Number) : null;
     }
+    if (q.type === 'draw') return lines.length ? lines.map((l) => l.slice()) : null;
     if (q.type === 'choice') return sel;
     if (q.type === 'multi') return sel.size ? [...sel].sort((a, b) => a - b) : null;
     if (q.type === 'pair') {
@@ -261,6 +354,7 @@ export function missionScreen(root, ctx, { stationId, resume = false, run = fals
     order: 'צריך לסדר את כל המספרים.', words: 'בני את המספר מהמילים ואז לחצי על "בדיקה".',
     choice: 'בחרי תשובה ואז לחצי על "בדיקה".', multi: 'סמני את כל התשובות הנכונות ואז לחצי על "בדיקה".',
     pair: 'צריך למלא את שני המספרים.', steps: 'צריך להשלים את כל השלבים.',
+    draw: 'צריך לסרטט לפחות קו אחד. גררי אצבע מנקודה לנקודה.',
   };
 
   // ---------- flow ----------
@@ -282,8 +376,9 @@ export function missionScreen(root, ctx, { stationId, resume = false, run = fals
     ctx.store.save();
     if (els.input.querySelector('.tiles')) renderTiles();
     else {
-      els.input.querySelectorAll('input, .opt').forEach((el) => { el.disabled = true; });
+      els.input.querySelectorAll('input, .opt, .draw-bar button').forEach((el) => { el.disabled = true; });
       if (els.input.querySelector('.opt')) markSelected();
+      if (els.input.querySelector('.draw-layer')) { els.input.querySelector('.draw-how')?.remove(); paintDraw(); }
     }
     renderButtons();
     renderDots();

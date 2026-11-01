@@ -35,6 +35,7 @@
 // of a tier is used up, the question she saw longest ago comes back.
 import { SKILL_NAMES, MOCK_STATION } from '../../data/stations.js';
 import { pick } from './kit.js';
+import { rtlSafeQuestion } from './rtl.js';
 import { registerExam } from '../generators.js';
 import { TAG_TIPS } from '../diagnose.js';
 import * as placeValue from './placeValue.js';
@@ -93,24 +94,36 @@ function build(spec, station, rng, tier, topic) {
   return q;
 }
 
+const isDraw = (g) => g.draw === true;
+// Questions are plain data: a JSON round trip drops undefined fields, so what is saved equals what is played.
+// Arithmetic in the Hebrew text is also put in left-to-right boxes here (rtl.js), so every topic gets it.
+const plain = (q) => rtlSafeQuestion(JSON.parse(JSON.stringify(q)));
+
 // One question of the given tier that is not in `taken` (keys already in this round) and, if possible,
-// not in `seen` (oldest first). `usedSkills` makes a round prefer a variety of kinds.
-function pickQuestion(topicId, station, rng, tier, seen, taken, usedSkills) {
-  const specs = TOPICS[topicId].generators.filter((g) => g.tiers.includes(tier));
+// not in `seen` (oldest first). `usedSkills` makes a round prefer a variety of kinds; `wantDraw` asks for
+// a drawing question when the topic has one at this tier.
+function pickQuestion(topicId, station, rng, tier, seen, taken, usedSkills, wantDraw = false) {
+  let specs = TOPICS[topicId].generators.filter((g) => g.tiers.includes(tier));
+  if (wantDraw && specs.some(isDraw)) specs = specs.filter(isDraw);
+  const fresh = specs.filter((g) => !usedSkills.has(g.skill));
+  const seenSet = new Set(seen);
   const pool = new Map();
   for (let i = 0; i < ATTEMPTS; i++) {
-    const spec = pick(rng, specs);
+    const spec = pick(rng, i < ATTEMPTS / 2 && fresh.length ? fresh : specs);
     const q = build(spec, station, rng, tier, station === MOCK_STATION ? topicId : undefined);
     if (taken.has(q.key)) continue;
-    if (!seen.includes(q.key) && (i >= ATTEMPTS / 2 || !usedSkills.has(q.skill))) return q;
+    if (!seenSet.has(q.key)) return plain(q);
     if (!pool.has(q.key)) pool.set(q.key, q);
   }
   // Everything this tier can make was seen: bring back the one seen longest ago.
   const rank = (q) => seen.indexOf(q.key);
   const left = [...pool.values()];
   if (!left.length) throw new Error(`no question for tier ${tier} of station ${station}`);
-  return left.reduce((best, q) => (rank(q) < rank(best) ? q : best));
+  return plain(left.reduce((best, q) => (rank(q) < rank(best) ? q : best)));
 }
+
+// Rounds with drawing questions have at least two of them, in the first tier-1 slot and the second tier-2 slot.
+const DRAW_SLOTS = [2, 5];
 
 export function makeExamRound(station, rng = Math.random, seen = []) {
   const taken = new Set();
@@ -118,10 +131,10 @@ export function makeExamRound(station, rng = Math.random, seen = []) {
   const add = (q) => { taken.add(q.key); used.add(q.skill); return q; };
   if (station === MOCK_STATION) {
     // The mock exam: one regular question from every topic that is registered.
-    return Object.keys(TOPICS).map(Number).sort((a, b) => a - b).map((id) => add(pickQuestion(id, station, rng, 2, seen, taken, new Set())));
+    return Object.keys(TOPICS).map(Number).sort((a, b) => a - b).map((id) => add(pickQuestion(id, station, rng, 2, seen, taken, new Set(), rng() < 0.5)));
   }
   if (!TOPICS[station]) throw new Error(`station ${station} has no topic yet`);
-  return TIER_PLAN.map((tier) => add(pickQuestion(station, station, rng, tier, seen, taken, used)));
+  return TIER_PLAN.map((tier, slot) => add(pickQuestion(station, station, rng, tier, seen, taken, used, DRAW_SLOTS.includes(slot))));
 }
 
 // A fresh question of the same kind (same skill and tier when possible), used after a worked example.
@@ -132,9 +145,9 @@ export function makeExamSimilar(q, rng = Math.random) {
   const tier = spec.tiers.includes(q.tier) ? q.tier : spec.tiers[0];
   for (let i = 0; i < ATTEMPTS; i++) {
     const next = build(spec, q.station, rng, tier, q.topic);
-    if (next.key !== q.key) return next;
+    if (next.key !== q.key) return plain(next);
   }
-  return build(spec, q.station, rng, tier, q.topic);
+  return plain(build(spec, q.station, rng, tier, q.topic));
 }
 
 registerExam({ makeRound: makeExamRound, makeSimilar: makeExamSimilar });

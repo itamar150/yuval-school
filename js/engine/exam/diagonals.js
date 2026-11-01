@@ -3,6 +3,7 @@
 // (figures.js), turned to a slanted angle, and the coordinates stay in `data` so tests can check them.
 import { polygonFigure, regularPolygon, pointInPolygon, FIG_COLORS } from '../figures.js';
 import { ri, pick, sample, shuffle, ltr, withOptions } from './kit.js';
+import { drawQuestion, line, solved, guide, SYMMETRIES } from './draw.js';
 
 // ---------- facts about diagonals of quadrilaterals (from the textbook) ----------
 export const QUAD_NAMES = { parallelogram: 'מקבילית', rectangle: 'מלבן', rhombus: 'מעוין', square: 'ריבוע', kite: 'דלתון' };
@@ -394,6 +395,125 @@ function stepsDiagonals(rng) {
   };
 }
 
+// ---------- drawing on a dot grid ----------
+// Shapes on whole grid points, with no three corners on one line. Turned and flipped at random.
+const LATTICE = {
+  rect: [[0, 0], [5, 0], [5, 3], [0, 3]], para: [[0, 3], [3, 3], [5, 0], [2, 0]], trap: [[0, 3], [5, 3], [4, 0], [1, 0]], kite: [[2, 0], [4, 2], [2, 5], [0, 2]],
+  house: [[0, 3], [0, 1], [2, 0], [4, 1], [4, 3]], pent: [[1, 0], [4, 0], [5, 2], [2, 4], [0, 2]],
+  hex: [[1, 0], [3, 0], [4, 2], [3, 4], [1, 4], [0, 2]], hex2: [[0, 1], [2, 0], [4, 1], [4, 3], [2, 4], [0, 3]],
+};
+export const LATTICE_SHAPES = LATTICE;
+const LATTICE_TIER = { 1: ['rect', 'para', 'trap', 'kite'], 2: ['house', 'pent'], 3: ['hex', 'hex2'] };
+const GRID = { cols: 7, rows: 6 };
+const POLYGON_WORD = { 4: 'מרובע', 5: 'מחומש', 6: 'משושה' };
+
+function latticeShape(rng, code) {
+  const sym = ri(rng, 0, 7);
+  const turned = LATTICE[code].map(SYMMETRIES[sym]);
+  const minX = Math.min(...turned.map((p) => p[0]));
+  const minY = Math.min(...turned.map((p) => p[1]));
+  const w = Math.max(...turned.map((p) => p[0])) - minX;
+  const h = Math.max(...turned.map((p) => p[1])) - minY;
+  const ox = ri(rng, 0, GRID.cols - w);
+  const oy = ri(rng, 0, GRID.rows - h);
+  return { pts: turned.map(([x, y]) => [x - minX + ox, y - minY + oy]), sym, at: `${ox},${oy}` };
+}
+
+const DRAW_HOW = 'אלכסון מחבר שני קודקודים שאינם על אותה צלע. צלעות של המצולע אינן אלכסונים, ולכן לא מסרטטים אותן.';
+
+function drawAllDiagonals(rng, tier) {
+  const code = pick(rng, LATTICE_TIER[tier]);
+  const { pts, sym, at } = latticeShape(rng, code);
+  const n = pts.length;
+  const diags = diagonalPairs(n).map(([i, j]) => line(...pts[i], ...pts[j]));
+  const sides = pts.map((p, i) => line(...p, ...pts[(i + 1) % n]));
+  const first = diagonalPairs(n).filter(([i]) => i === 0).map(([i, j]) => line(...pts[i], ...pts[j]));
+  return drawQuestion({
+    key: `dg-dr-all|${code}|${sym}|${at}`, cols: GRID.cols, rows: GRID.rows, shape: pts,
+    prompt: `בציור יש ${POLYGON_WORD[n]} על רשת נקודות. סרטטי את כל האלכסונים שלו.`,
+    goal: { kind: 'set', segs: diags, sides }, example: diags,
+    hints: (pic) => [
+      DRAW_HOW,
+      `התחילי מקודקוד אחד וחברי אותו לכל קודקוד שאינו שכן שלו. הנה האלכסונים שיוצאים מקודקוד אחד:${pic(guide(first))}`,
+      `במרובע יש 2 אלכסונים, במחומש 5 ובמשושה 9. אצלך יש ${n} קודקודים, ולכן צריך ${diags.length} אלכסונים.`,
+    ],
+    solution: (pic) => `<p>האלכסונים מחברים קודקודים שאינם שכנים. יש ${diags.length} אלכסונים:</p>${pic(solved(diags))}`,
+  });
+}
+
+function drawVertexDiagonals(rng, tier) {
+  const code = pick(rng, tier === 1 ? ['rect', 'para', 'trap', 'kite'] : tier === 2 ? ['house', 'pent'] : ['hex', 'hex2']);
+  const { pts, sym, at } = latticeShape(rng, code);
+  const n = pts.length;
+  const v = ri(rng, 0, n - 1);
+  const mine = diagonalPairs(n).filter(([i, j]) => i === v || j === v).map(([i, j]) => line(...pts[i], ...pts[j]));
+  const sides = pts.map((p, i) => line(...p, ...pts[(i + 1) % n]));
+  return drawQuestion({
+    key: `dg-dr-vertex|${code}|${sym}|${at}|${v}`, cols: GRID.cols, rows: GRID.rows, shape: pts, marks: [{ at: pts[v], label: 'A', color: FIG_COLORS.red }],
+    prompt: 'במצולע על הרשת מסומן קודקוד A. סרטטי את כל האלכסונים שיוצאים מהקודקוד A, ורק אותם.',
+    goal: { kind: 'set', segs: mine, sides }, example: mine,
+    hints: (pic) => [
+      'מהקודקוד A מחברים לכל קודקוד אחר, חוץ מ-A עצמו ומשני השכנים שלו, כי אליהם מגיעות צלעות.',
+      `מספר האלכסונים שיוצאים מקודקוד אחד הוא מספר הקודקודים פחות 3. כאן ${n} − 3 = ${n - 3}.${pic([])}`,
+      'סמני בעיניים את שני השכנים של A. כל קודקוד אחר חוץ מהם הוא קצה של אלכסון.',
+    ],
+    solution: (pic) => `<p>${n} − 3 = ${n - 3} אלכסונים יוצאים מהקודקוד A:</p>${pic(solved(mine))}`,
+  });
+}
+
+// One diagonal of a square is given: the square has its centre at the middle of the diagonal.
+const SQUARE_HALF = { 2: [[2, 2], [3, 3], [2, -2], [3, -3], [-2, 2], [-3, 3], [-2, -2], [-3, -3]], 3: [[2, 0], [3, 0], [4, 0], [0, 2], [0, 3], [0, 4], [1, 2], [2, 1], [1, -2], [2, -1], [1, 3], [3, 1]] };
+function drawSquare(rng, tier) {
+  const [hx, hy] = pick(rng, SQUARE_HALF[tier]);
+  const M = [4, 4];
+  const A = [M[0] - hx, M[1] - hy];
+  const C = [M[0] + hx, M[1] + hy];
+  const B = [M[0] - hy, M[1] + hx];
+  const D = [M[0] + hy, M[1] - hx];
+  const sides = [line(...A, ...B), line(...B, ...C), line(...C, ...D), line(...D, ...A)];
+  const diag = line(...A, ...C);
+  return drawQuestion({
+    key: `dg-dr-square|${hx},${hy}`, cols: 8, rows: 8, fixed: [diag], marks: [{ at: M, label: 'M', color: FIG_COLORS.blue }],
+    prompt: 'הקטע האדום הוא אלכסון של ריבוע, והנקודה M היא האמצע שלו. השלימי את הריבוע: סרטטי את ארבע הצלעות שלו.',
+    goal: { kind: 'set', segs: sides, ignore: [diag] }, example: sides,
+    hints: (pic) => [
+      'בריבוע שני האלכסונים שווים באורכם, חוצים זה את זה וניצבים זה לזה. כלומר האלכסון השני עובר דרך M, ניצב לאדום, ואורכו כמו האדום.',
+      `הקודקודים החסרים הם בקצוות האלכסון השני. הוא ניצב לאדום ועובר דרך M, וכל חצי שלו באורך כמו חצי הקטע האדום.${pic([])}`,
+      `הנה האלכסון השני בקו מקווקו. הקודקודים החסרים הם בקצוותיו:${pic(guide([line(...B, ...D)]))}`,
+    ],
+    solution: (pic) => `<p>האלכסון השני ניצב לראשון ועובר דרך M. מחברים את ארבעת הקודקודים:</p>${pic(solved(sides))}`,
+  });
+}
+
+// One diagonal of a rectangle whose sides lie on the grid lines.
+function drawRectangle(rng, tier) {
+  for (;;) {
+    const w = ri(rng, 2, tier === 2 ? 4 : 6);
+    const h = ri(rng, 2, tier === 2 ? 4 : 5);
+    if (w === h) continue;
+    const x0 = ri(rng, 0, 8 - w);
+    const y0 = ri(rng, 0, 6 - h);
+    const flip = ri(rng, 0, 1);
+    const A = flip ? [x0 + w, y0] : [x0, y0];
+    const C = flip ? [x0, y0 + h] : [x0 + w, y0 + h];
+    const B = [C[0], A[1]];
+    const D = [A[0], C[1]];
+    const sides = [line(...A, ...B), line(...B, ...C), line(...C, ...D), line(...D, ...A)];
+    const diag = line(...A, ...C);
+    return drawQuestion({
+      key: `dg-dr-rect|${x0},${y0},${w},${h}|${flip}`, cols: 8, rows: 6, fixed: [diag],
+      prompt: 'הקטע האדום הוא אלכסון של מלבן. צלעות המלבן הולכות על קווי הרשת, לרוחב ולאורך. השלימי את המלבן: סרטטי את ארבע הצלעות שלו.',
+      goal: { kind: 'set', segs: sides, ignore: [diag] }, example: sides,
+      hints: (pic) => [
+        'במלבן כל הפינות ישרות. צלעות שהולכות על קווי הרשת הן אופקיות או אנכיות, ושתי הצלעות שיוצאות מקצה האלכסון נפגשות בפינה ישרה.',
+        `מקצה אחד של האלכסון הולכים ישר לרוחב, ומהקצה השני ישר למעלה או למטה, עד שנפגשים בפינה. הנה המדרגה שמראה את זה:${pic(guide([line(...A, ...B), line(...B, ...C)], '#9aa8c8'))}`,
+        'הקודקוד השלישי נמצא מעל או מתחת לקצה אחד, ומול הקצה השני. אחרי שמצאת אותו, מצאי את הרביעי באותה דרך מהצד השני.',
+      ],
+      solution: (pic) => `<p>הפינות החסרות יושבות מעל ומתחת לקצוות האלכסון בצורת "מדרגה". מחברים את ארבעת הקודקודים:</p>${pic(solved(sides))}`,
+    });
+  }
+}
+
 export const generators = [
   { skill: 'dg-which', name: 'באיזה ציור זה אלכסון', tiers: [1, 2, 3], make: which },
   { skill: 'dg-multi', name: 'זיהוי כל האלכסונים בציורים', tiers: [2, 3], make: whichMany },
@@ -405,4 +525,8 @@ export const generators = [
   { skill: 'dg-shape', name: 'איזה מרובע לפי התכונות', tiers: [2, 3], make: whichShape },
   { skill: 'dg-half', name: 'חצי אלכסון', tiers: [1, 2, 3], make: half },
   { skill: 'dg-steps', name: 'אלכסונים בשלבים', tiers: [3], make: stepsDiagonals },
+  { skill: 'dg-dr-all', name: 'סרטוט כל האלכסונים', tiers: [1, 2, 3], draw: true, make: drawAllDiagonals },
+  { skill: 'dg-dr-vertex', name: 'סרטוט אלכסונים מקודקוד', tiers: [1, 2, 3], draw: true, make: drawVertexDiagonals },
+  { skill: 'dg-dr-square', name: 'השלמת ריבוע מאלכסון', tiers: [2, 3], draw: true, make: drawSquare },
+  { skill: 'dg-dr-rect', name: 'השלמת מלבן מאלכסון', tiers: [2, 3], draw: true, make: drawRectangle },
 ];

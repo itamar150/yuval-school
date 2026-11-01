@@ -1,7 +1,7 @@
 import { CHARACTERS, characterPic } from '../assets.js';
 import { characterView, modal } from './common.js';
 import { isCode } from '../sync.js';
-import { sparkles } from '../state.js';
+import { sparkles, progressOf, currentWorld } from '../state.js';
 
 export function startScreen(root, ctx, { goodbye = false } = {}) {
   const { state } = ctx;
@@ -20,7 +20,7 @@ export function startScreen(root, ctx, { goodbye = false } = {}) {
         <div class="pick-row">
           ${Object.values(CHARACTERS).map((c) => `
             <button class="char-card" data-char="${c.id}" aria-pressed="false" style="--c:${c.theme.main};--c-soft:${c.theme.soft}">
-              ${returning ? characterView(c.id, state.stage, state.items, sparkles(state), 'char-big') : characterPic(c.id, 1, 'char-big')}
+              ${returning ? characterView(c.id, progressOf(state, currentWorld(state)).stage, progressOf(state, currentWorld(state)).items, sparkles(state, currentWorld(state)), 'char-big') : characterPic(c.id, 1, 'char-big')}
               <span class="char-name">${c.name}</span>
               <span class="char-traits">${c.traits}</span>
             </button>`).join('')}

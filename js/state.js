@@ -18,7 +18,8 @@ export function newState() {
 }
 
 export const progressOf = (state, world = 'main') => (world === 'exam' ? state.exam : state);
-export const currentWorld = (state) => (state.settings.world === 'exam' ? 'exam' : 'main');
+// The exam world is the default; the first world is an explicit choice (settings.world = 'main').
+export const currentWorld = (state) => (state.settings.world === 'main' ? 'main' : 'exam');
 
 export const localAdapter = {
   load() {
@@ -46,7 +47,7 @@ export function sanitize(saved) {
     }
   }
   if (isObj(saved.settings) && saved.settings.flatMap) state.settings.flatMap = true;
-  if (isObj(saved.settings) && saved.settings.world === 'exam') state.settings.world = 'exam';
+  if (isObj(saved.settings) && (saved.settings.world === 'exam' || saved.settings.world === 'main')) state.settings.world = saved.settings.world;
   state.updatedAt = count(saved.updatedAt);
   grantEarned(state);
   return state;
@@ -160,7 +161,7 @@ function grantEarned(state) {
     const prog = progressOf(state, world);
     for (const s of WORLDS[world].stations) {
       const best = prog.stations[s.id]?.best ?? 0;
-      for (const [need, id] of [[PASS, s.wear], [BONUS, s.bonus]]) if (best >= need && !prog.items.includes(id)) prog.items.push(id);
+      for (const [need, id] of [[PASS, s.wear], [BONUS, s.bonus]]) if (id && best >= need && !prog.items.includes(id)) prog.items.push(id);
     }
   }
 }
@@ -183,7 +184,7 @@ export function applyRound(state, stationId, solved, total) {
   const newItems = [];
   const give = (id) => { if (!prog.items.includes(id)) { prog.items.push(id); newItems.push(id); } };
   if (score >= PASS) give(station.wear);
-  if (score >= BONUS) give(station.bonus);
+  if (score >= BONUS && station.bonus) give(station.bonus);
 
   const stageBefore = prog.stage;
   prog.stage = Math.max(prog.stage, stageFor(passedIn(prog, world), world));

@@ -1,7 +1,8 @@
 ﻿// End-to-end check in a real browser: node tests/e2e.mjs
 // Plays the game through the UI: character choice, right and wrong answers, hints,
 // unlock thresholds, prizes, saving across reloads, narrow screens and the 3D map,
-// and the exam world (reminder card, every input type, the mock exam, 14 islands).
+// the exam world (reminder card, every input type, the mock exam, 14 islands), drawing with a finger
+// (touch emulation), and every skill of every topic looked at on a phone.
 import puppeteer from 'puppeteer-core';
 import { existsSync, mkdirSync } from 'node:fs';
 import { serve } from '../tools/serve.mjs';
@@ -134,6 +135,9 @@ const code = (await text('.modal .code-big')).trim();
 ok(/^\d{4}$/.test(code) && cloud.has(code), `a 4-digit journey code is created and shown (${code})`);
 await page.click('.modal .btn.primary');
 await page.waitForSelector('.map-screen');
+ok(await exists('.world-btn.on[data-world="exam"]'), 'a new player opens in the exam world');
+await page.click('.world-btn[data-world="main"]');
+await page.waitForSelector('.map-screen .world-btn.on[data-world="main"]');
 
 // ---------- 2. map: seven stations, only the first open ----------
 console.log('2. map');
@@ -189,7 +193,8 @@ await failTwice(); await check(); // follow-up appears
 await solve();                    // solving the follow-up recovers the question
 for (let i = 0; i < 3; i++) await failCompletely();
 await page.waitForSelector('.summary');
-ok((await text('.score')).includes('5'), 'recovered question counts: 5 solved');
+const scoreText = await text('.score');
+ok(scoreText.includes('5'), `recovered question counts: 5 solved (${scoreText})`);
 ok((await text('.summary')).includes('נפתחה תחנה חדשה'), '62.5% unlocks the next station');
 ok(JSON.stringify((await state()).items) === '["item-backpack"]', 'passing (62.5%) gives a wearable and no collection prize');
 ok(await exists('.summary .cv-item.fresh'), 'the new item is put on the character in the summary');
@@ -455,8 +460,24 @@ if (three) {
 // ---------- 11. the exam world ----------
 console.log('11. exam world');
 const fullQuestion = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__mq.question)));
+// A stroke with a real finger: touch start, move, end. Points are grid dots, nudged a few pixels off to test snapping.
+async function dotPixel([gx, gy], nudge = 0) {
+  const g = await page.$eval('.draw-svg', (svg) => { const r = svg.getBoundingClientRect(); const vb = svg.viewBox.baseVal; return { left: r.left, top: r.top, w: r.width, h: r.height, vw: vb.width, vh: vb.height }; });
+  return { x: g.left + ((24 + gx * 40) * g.w) / g.vw + nudge, y: g.top + ((24 + gy * 40) * g.h) / g.vh + nudge };
+}
+async function swipe(a, b, nudge = 0) {
+  const p = await dotPixel(a, nudge);
+  const t = await dotPixel(b, -nudge);
+  const touch = await page.touchscreen.touchStart(p.x, p.y);
+  await touch.move((p.x + t.x) / 2, (p.y + t.y) / 2);
+  await touch.move(t.x, t.y);
+  await touch.end();
+}
 async function enterAny(q) {
-  if (q.type === 'number') {
+  if (q.type === 'draw') {
+    if (await page.$eval('.draw-svg', () => window.innerWidth < 600).catch(() => false)) { for (const l of q.answer) await swipe([l[0], l[1]], [l[2], l[3]], 2); }
+    else for (const l of q.answer) { const a = await dotPixel([l[0], l[1]]); const b = await dotPixel([l[2], l[3]]); await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, { steps: 4 }); await page.mouse.up(); }
+  } else if (q.type === 'number') {
     await page.$eval('#ans', (el) => { el.value = ''; });
     await page.type('#ans', String(q.answer));
   } else if (q.type === 'choice') await page.click(`.opt[data-opt="${q.answer}"]`);
@@ -470,13 +491,15 @@ async function enterAny(q) {
   }
 }
 function wrongAny(q, shift = 1) { // a wrong answer of the right shape, entered with the same helper
+  if (q.type === 'draw') return { ...q, answer: [[0, 0, 0, shift], [shift, 0, shift, 1]] };
   if (q.type === 'number') return { ...q, answer: q.answer + 13 * shift };
-  if (q.type === 'choice') return { ...q, answer: (q.answer + shift) % q.options.length };
-  if (q.type === 'multi') { const others = q.options.map((_, i) => i).filter((i) => !q.answer.includes(i)); return { ...q, answer: [others[(shift - 1) % others.length]] }; }
+  if (q.type === 'choice') return { ...q, answer: (q.answer + (q.options.length > 2 ? shift : 1)) % q.options.length };
+  if (q.type === 'multi') { const others = q.options.map((_, i) => i).filter((i) => !q.answer.includes(i)); return { ...q, answer: [others[Math.min(shift - 1, others.length - 1)]] }; }
   if (q.type === 'pair') return { ...q, answer: [q.answer[0] + shift, q.answer[1] + shift] };
   return { ...q, answer: q.answer.map((v, i) => (q.steps[i].type === 'choice' ? (v + shift) % q.steps[i].options.length : v + 3 * shift)) };
 }
 async function clearInputs() {
+  if (await exists('#draw-reset')) { await page.click('#draw-reset'); return; }
   await page.$$eval('#input input', (els) => els.forEach((el) => { el.value = ''; }));
   await page.$$eval('#input .opt.on', (els) => els.forEach((el) => el.click()));
 }
@@ -499,17 +522,16 @@ const exitMission = async () => {
 await page.goto(BASE + '?flat');
 await page.waitForSelector('.map-screen');
 const mainBefore = await state();
-ok(await exists('.world-btn.on[data-world="main"]'), 'the map opens in the first world');
-await page.click('.world-btn[data-world="exam"]');
-await page.waitForSelector('.map-screen .world-btn.on[data-world="exam"]');
+ok(await exists('.world-btn.on[data-world="main"]'), 'her choice of the first world is kept after reloads');
+await page.evaluate(() => { const sv = JSON.parse(localStorage.getItem('mathquest.save')); delete sv.settings.world; localStorage.setItem('mathquest.save', JSON.stringify(sv)); });
+await page.reload();
+await page.waitForSelector('.map-screen');
+ok(await exists('.world-btn.on[data-world="exam"]'), 'a save with no stored choice opens in the exam world');
 ok((await page.$$('.marker')).length === 14, 'the exam world has 14 stations');
-ok((await page.$$('.marker.soon')).length === 11 && (await page.$$('.marker.open')).length === 3, 'three stations are open (101, 110, 114) and eleven say "soon"');
+ok((await page.$$('.marker.soon')).length === 0 && (await page.$$('.marker.open')).length === 14, 'all 14 stations are open');
 ok(!(await exists('.marker.locked')), 'nothing in the exam world is locked');
 ok(await exists('.marker.here[data-id="101"] .rec-tag'), 'the recommended station is marked');
 ok(!(await exists('.marker.here .cv-item')), 'the exam character starts with no worn items, although the first world gave her some');
-await openStation(102);
-ok((await text('.sheet')).includes('בקרוב') && !(await exists('[data-play]')), 'a station without questions says "soon" and cannot be played');
-await page.click('.sheet-close');
 await shot(page, '15-exam-map-flat');
 
 const types = new Set();
@@ -553,7 +575,7 @@ ok(keys2.every((k) => !keys1.includes(k)), 'a second round of the same station h
 ok((await state()).exam.stations[101].best === 1, 'a perfect exam round scores 8 of 8');
 await page.click('#to-map');
 await page.waitForSelector('.map-screen');
-ok((await exists('.marker[data-id="101"].done')) && (await exists('.marker.here[data-id="110"]')), 'the recommendation moves to the next open station');
+ok((await exists('.marker[data-id="101"].done')) && (await exists('.marker.here[data-id="102"]')), 'the recommendation moves to the next station');
 ok(await exists('.marker.here .cv-item') || (await exists('.marker.done')), 'the exam character wears its own prizes');
 
 // station 110: picture cards, multi, steps. Play rounds until every input type has been seen.
@@ -578,22 +600,22 @@ for (let round = 0; round < 8; round++) {
   await page.waitForSelector('.summary');
   await page.click('#to-map');
   await page.waitForSelector('.map-screen');
-  if (['choice', 'multi', 'pair', 'steps', 'number'].every((t) => types.has(t))) break;
+  if (sawCards && ['choice', 'multi', 'pair', 'steps', 'number', 'draw'].every((t) => types.has(t))) break;
 }
 ok(sawCards, 'station 110 uses picture cards');
-ok(['choice', 'multi', 'pair', 'steps', 'number'].every((t) => types.has(t)), `all input types were played (${[...types].join(', ')})`);
+ok(['choice', 'multi', 'pair', 'steps', 'number', 'draw'].every((t) => types.has(t)), `all input types were played (${[...types].join(', ')})`);
 
 // the mock exam: no reminder, no hints, one try, a readiness list
 await play(114);
-ok((await page.$eval('#learn', (l) => l.hidden)) && (await text('#count')).includes('1 מתוך 2'), 'the mock exam has one question per registered topic and no reminder card');
+ok((await page.$eval('#learn', (l) => l.hidden)) && (await text('#count')).includes('1 מתוך 13'), 'the mock exam has one question per registered topic (13) and no reminder card');
 ok(await page.$eval('#hint-btn', (b) => b.hidden), 'the mock exam has no hint button');
 q = await fullQuestion();
 await enterAny(wrongAny(q, 1)); await check();
 ok((await text('#hint')).includes('כך פותרים') && (await text('#main-btn')) === 'לשאלה הבאה', 'one wrong answer ends the question, with no follow-up');
 await check();
-await solveAny(types, []);
+for (let i = 0; i < 12; i++) await solveAny(types, []);
 await page.waitForSelector('.summary');
-ok((await page.$$('.readiness li')).length === 2 && (await page.$$('.readiness [data-practice]')).length === 2, 'the summary shows readiness per topic with a link to each station');
+ok((await page.$$('.readiness li')).length === 13 && (await page.$$('.readiness [data-practice]')).length === 13, 'the summary shows readiness per topic with a link to each station');
 ok((await page.$$('.readiness li.weak')).length === 1, 'the topic she missed is marked for strengthening');
 await shot(page, '20-mock-summary');
 await page.click('.readiness li.weak [data-practice]');
@@ -613,7 +635,7 @@ const grown = await state();
 ok(grown.exam.stage === 2 && grown.stage === 3, 'four passed exam stations grow the exam character to stage 2 and leave the first world at 3');
 await page.click('#profile');
 await page.waitForSelector('.profile');
-ok((await text('.profile')).includes('מסע המבחן') && (await page.$$('.skill-block')).length === 2, 'the profile shows the exam world and the skills of the open stations');
+ok((await text('.profile')).includes('מסע המבחן') && (await page.$$('.skill-block')).length === 13, 'the profile shows the exam world and the skills of all 13 topics');
 ok((await page.$$('.stage.got')).length === 2, 'the profile shows two growth stages reached in the exam world');
 await shot(page, '21-exam-profile');
 await page.click('#back');
@@ -657,6 +679,159 @@ if (three14) {
   await pause(2500);
   await shot(page, '25-exam-map-3d-start');
 }
+
+// ---------- 12. drawing with a finger (touch emulation at 360px, real pointer events) ----------
+console.log('12. drawing with a finger');
+await page.setViewport({ width: 360, height: 740, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+await page.goto(BASE + '?flat');
+await page.waitForSelector('.map-screen');
+// Opens a question of one skill through the real screen: a saved round is written and continued.
+async function showSkill(skill, which = 0, stationOverride = 0) {
+  const found = await page.evaluate(async (skill, which, stationOverride) => {
+    const G = await import('/js/engine/generators.js');
+    const X = await import('/js/engine/exam/index.js');
+    const RS = await import('/js/roundStore.js');
+    const stationId = stationOverride || Number(Object.entries(X.TOPICS).find(([, t]) => t.generators.some((g) => g.skill === skill))[0]);
+    for (let seed = 1; seed < 6000; seed++) {
+      const qs = G.makeRound(stationId, G.makeRng(seed * 13 + which * 7919), []);
+      const idx = qs.findIndex((q) => (skill === 'draw' ? q.type === 'draw' : q.skill === skill));
+      if (idx >= 0) {
+        RS.saveRound({ stationId, questions: qs, results: qs.map(() => ({ status: 'todo' })), idx, followUp: null });
+        window.__mq.ctx.go('mission', { stationId, resume: true });
+        return true;
+      }
+    }
+    return false;
+  }, skill, which, stationOverride);
+  if (!found) throw new Error('no question for ' + skill);
+  await page.waitForSelector('.mission #prompt');
+  await pause(80);
+}
+const problemText = () => page.evaluate(() => /undefined|NaN|\[object|\bnull\b/.test(document.querySelector('.mission').innerText));
+// A page that scrolls sideways, or content cut off inside a box that scrolls sideways, is a problem.
+const overflowing = () => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1 || [...document.querySelectorAll('.mission *')].some((el) => { const o = getComputedStyle(el).overflowX; return (o === 'auto' || o === 'scroll') && el.scrollWidth > el.clientWidth + 1; }));
+// An expression in a left-to-right box must read left to right: its first character is left of its last.
+const reversedBoxes = () => page.evaluate(() => [...document.querySelectorAll('.mission .num[dir="ltr"]')].filter((sp) => {
+  const n = sp.firstChild;
+  if (!n || n.nodeType !== 3 || n.length < 3) return false;
+  const a = document.createRange(); a.setStart(n, 0); a.setEnd(n, 1);
+  const b = document.createRange(); b.setStart(n, n.length - 1); b.setEnd(n, n.length);
+  return a.getBoundingClientRect().left > b.getBoundingClientRect().left;
+}).length);
+const lineCount = () => page.$$eval('.draw-layer line', (ls) => ls.length);
+
+const DRAW_SKILLS = ['dg-dr-all', 'dg-dr-vertex', 'dg-dr-square', 'dg-dr-rect', 'pp-dr-par', 'pp-dr-perp', 'an-dr-arm', 'an-dr-two'];
+let firstDraw = true;
+for (const skill of DRAW_SKILLS) {
+  await showSkill(skill);
+  const dq = await fullQuestion();
+  ok(dq.type === 'draw' && await exists('.draw-svg'), `${skill}: a drawing question with a dot grid`);
+  ok(!(await overflowing()) && !(await problemText()), `${skill}: no overflow and no broken text at 360px`);
+  ok((await page.$eval('.draw-area', (el) => getComputedStyle(el).touchAction)) === 'none' && (await page.$eval('.task-prompt', (el) => getComputedStyle(el).touchAction)) !== 'none', `${skill}: only the drawing area blocks touch scrolling`);
+  const cell = await page.$eval('.draw-svg', (svg) => svg.getBoundingClientRect().width / svg.viewBox.baseVal.width * 40);
+  ok(cell >= 26, `${skill}: grid dots are at least 26px apart on the phone (${cell.toFixed(1)}px)`);
+  await shot(page, `26-draw-${skill}`);
+  if (firstDraw) {
+    firstDraw = false;
+    // the page scrolls with a finger outside the grid, and does not move when the finger draws
+    await page.evaluate(() => { document.body.style.minHeight = '3000px'; window.scrollTo(0, 0); });
+    const before = await page.evaluate(() => window.scrollY);
+    await swipe([0, 0], [2, 2], 5);
+    ok((await page.evaluate(() => window.scrollY)) === before && (await lineCount()) === 1, 'a stroke on the grid draws a line and does not scroll the page');
+    const outside = await page.$eval('.task-prompt', (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+    const t = await page.touchscreen.touchStart(outside.x, outside.y);
+    for (let i = 1; i <= 6; i++) await t.move(outside.x, outside.y - i * 25);
+    await t.end();
+    await pause(300);
+    ok((await page.evaluate(() => window.scrollY)) > 40, 'a swipe outside the grid still scrolls the page');
+    ok((await lineCount()) === 1, 'a swipe outside the grid draws nothing');
+    await page.evaluate(() => { document.body.style.minHeight = ''; window.scrollTo(0, 0); });
+    // snapping: a finger a few pixels off both dots still gives a clean line between the dots
+    await page.click('#draw-reset');
+    ok((await lineCount()) === 0, 'clear removes every line');
+    await swipe([1, 1], [3, 2], 7);
+    const [x1, y1, x2, y2] = await page.$eval('.draw-layer line', (l) => ['x1', 'y1', 'x2', 'y2'].map((a) => Number(l.getAttribute(a))));
+    ok(x1 === 24 + 40 && y1 === 24 + 40 && x2 === 24 + 120 && y2 === 24 + 80, 'both ends snap exactly to the nearest grid dots');
+    await swipe([0, 1], [2, 1]);
+    ok((await lineCount()) === 2, 'a second line is added');
+    await page.click('#draw-undo');
+    ok((await lineCount()) === 1, '"undo last line" removes only the last line');
+    // two taps make a line too
+    const pa = await dotPixel([0, 2]);
+    const pb = await dotPixel([2, 0]);
+    await page.touchscreen.tap(pa.x, pa.y);
+    ok((await lineCount()) === 1 && (await page.$$eval('.draw-layer circle', (c) => c.length)) === 1, 'one tap only marks the dot');
+    await page.touchscreen.tap(pb.x, pb.y);
+    ok((await lineCount()) === 2, 'a tap on one dot and then another draws a line');
+    await page.touchscreen.tap(pb.x, pb.y);
+    await page.touchscreen.tap(pb.x, pb.y);
+    ok((await lineCount()) === 2, 'tapping the same dot twice draws nothing (a zero-length stroke is ignored)');
+    ok(!(await overflowing()), 'no sideways scrolling after drawing');
+    await page.click('#draw-reset');
+    // a wrong drawing first: gentle note, then the right one
+    await enterAny(wrongAny(dq, 1));
+    await check();
+    ok(!(await exists('.bubble.good')) && (await text('#main-btn')) === 'בדיקה', 'a wrong drawing is not accepted and allows another try');
+    await page.click('#draw-reset');
+  }
+  await enterAny(dq);
+  ok((await lineCount()) >= dq.answer.length, `${skill}: the lines are drawn`);
+  await shot(page, `27-drawn-${skill}`);
+  await check();
+  ok(await exists('.bubble.good'), `${skill}: a correct drawing made with a finger is accepted`);
+}
+
+// the mock exam with a drawing question: no hints, one try, and the example is shown after a miss
+await showSkill('draw', 0, 114);
+ok((await page.$eval('#hint-btn', (b) => b.hidden)) && (await page.$eval('.mission-title', (e) => e.textContent.includes('טירת'))), 'a drawing question in the mock exam: no hint button');
+await enterAny(wrongAny(await fullQuestion(), 1));
+await check();
+ok((await text('#hint')).includes('כך פותרים') && (await exists('.draw-layer line[stroke-dasharray]')) && (await text('#main-btn')) === 'לשאלה הבאה', 'one wrong drawing in the mock exam shows the solution on the grid, with no follow-up');
+await exitMission();
+
+// ---------- 13. every skill of every topic at 360px: question, hints, solution ----------
+console.log('13. every skill at 360px');
+const skillList = await page.evaluate(async () => {
+  const X = await import('/js/engine/exam/index.js');
+  return Object.entries(X.TOPICS).flatMap(([id, t]) => t.generators.map((g) => ({ id: Number(id), skill: g.skill })));
+});
+ok(skillList.length >= 95, `${skillList.length} skills to look at`);
+let withSolution = 0;
+for (const { id, skill } of skillList) {
+  await showSkill(skill, 0);
+  const vq = await fullQuestion();
+  const bad = [];
+  if (await overflowing()) bad.push('question');
+  if (await problemText()) bad.push('question text');
+  if (vq.type !== 'draw' && !(await exists('#hint-btn:not([hidden])'))) bad.push('no hint button');
+  for (let h = 1; h <= 3; h++) {
+    await page.click('#hint-btn');
+    if (await overflowing()) bad.push(`hint ${h}`);
+    if (await problemText()) bad.push(`hint ${h} text`);
+  }
+  if (await reversedBoxes()) bad.push('an expression reads right to left');
+  await page.evaluate(() => document.querySelector('#hint').scrollIntoView({ block: 'center' }));
+  await shot(page, `d-${String(id)}-${skill}-hints`);
+  // the worked solution appears after two different wrong answers
+  await enterAny(wrongAny(vq, 1)); await check();
+  await clearInputs();
+  await enterAny(wrongAny(vq, 2)); await check();
+  if ((await text('#hint')).includes('כך פותרים')) {
+    withSolution += 1;
+    if (await reversedBoxes()) bad.push('solution expression reversed');
+    if (await overflowing()) bad.push('solution');
+    if (await problemText()) bad.push('solution text');
+    await page.evaluate(() => document.querySelector('#hint').scrollIntoView({ block: 'start' }));
+    await shot(page, `d-${String(id)}-${skill}-solution`);
+  }
+  for (const which of [1, 2, 3]) {
+    await showSkill(skill, which);
+    if (await overflowing()) bad.push(`variant ${which}`);
+    if (await problemText()) bad.push(`variant ${which} text`);
+  }
+  ok(bad.length === 0, `${skill} at 360px: ${bad.join(', ') || 'fine'}`);
+}
+ok(withSolution >= skillList.length * 0.8, `the worked solution was reached for ${withSolution} of ${skillList.length} skills`);
 
 await browser.close();
 server.close();

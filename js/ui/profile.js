@@ -20,7 +20,7 @@ export function profileScreen(root, ctx) {
   const source = {};
   for (const s of STATIONS) {
     source[s.wear] = `מעבר ${s.name}`;
-    source[s.bonus] = `${pct(BONUS)} ב${s.name}`;
+    if (s.bonus) source[s.bonus] = `${pct(BONUS)} ב${s.name}`;
   }
 
   root.innerHTML = `

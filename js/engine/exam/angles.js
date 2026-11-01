@@ -2,7 +2,9 @@
 // opposite and adjacent angles in a quadrilateral, and the compass rose.
 // Every picture is drawn from coordinates (figures.js) and the coordinates stay in `data` so tests can check them.
 // Drawn angles are always clearly one kind: an acute one is at most 80 degrees, an obtuse one at least 100.
-import { polygonFigure, angleFigure, anglesLegend, compassRose, COMPASS, regularPolygon } from '../figures.js';
+import { polygonFigure, angleFigure, anglesLegend, compassRose, COMPASS, regularPolygon, FIG_COLORS } from '../figures.js';
+import { classOf as drawClass } from '../drawCheck.js';
+import { drawQuestion as makeDrawQuestion, line, solved, guide, SYMMETRIES } from './draw.js';
 import { ri, pick, sample, shuffle, ltr, withOptions } from './kit.js';
 
 export const learn = {
@@ -389,6 +391,94 @@ function tfQuestion(rng, tier) {
   };
 }
 
+// ---------- drawing on a dot grid: draw an acute, right or obtuse angle ----------
+// Drawn angles are never close to 90 degrees: acute is 10 to 80, obtuse is 100 to 170 (see drawCheck.js).
+const AD = { cols: 8, rows: 6 };
+const adInGrid = ([x, y]) => x >= 0 && x <= AD.cols && y >= 0 && y <= AD.rows;
+const AD_NAME = { acute: 'חדה', right: 'ישרה', obtuse: 'קהה' };
+const AD_ARMS = {
+  1: [[1, 0], [0, 1], [-1, 0], [0, -1]],
+  2: [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]],
+  3: [[2, 1], [1, 2], [2, -1], [1, -2], [-2, 1], [-1, 2], [-2, -1], [-1, -2], [1, 1], [-1, 1]],
+};
+const AD_WANT = { 1: ['right', 'acute', 'right'], 2: ['acute', 'obtuse', 'right'], 3: ['acute', 'obtuse', 'right'] };
+const degBetween = (u, v) => (Math.atan2(Math.abs(u[0] * v[1] - u[1] * v[0]), u[0] * v[0] + u[1] * v[1]) * 180) / Math.PI;
+
+// Every grid point that would make the wanted angle with the given arm.
+function armChoices(V, arm, want) {
+  const out = [];
+  for (let x = 0; x <= AD.cols; x++) for (let y = 0; y <= AD.rows; y++) {
+    const w = [x - V[0], y - V[1]];
+    if ((w[0] || w[1]) && drawClass(degBetween(arm, w)) === want) out.push([x, y]);
+  }
+  return out;
+}
+
+function drawArm(rng, tier) {
+  for (;;) {
+    const d = pick(rng, AD_ARMS[tier]);
+    const k = ri(rng, 2, tier === 3 ? 2 : 3);
+    const want = pick(rng, AD_WANT[tier]);
+    const V = [ri(rng, 1, AD.cols - 1), ri(rng, 1, AD.rows - 1)];
+    const arm = [d[0] * k, d[1] * k];
+    const A = [V[0] + arm[0], V[1] + arm[1]];
+    if (!adInGrid(A)) continue;
+    const goodLength = armChoices(V, arm, want).filter((q) => Math.hypot(q[0] - V[0], q[1] - V[1]) >= 2);
+    if (goodLength.length < 2) continue;
+    const Q = pick(rng, goodLength);
+    const perp = [-arm[1], arm[0]];
+    // the dashed line at 90 degrees to the given arm, as far as the grid goes
+    let reach = 0;
+    while (adInGrid([V[0] + perp[0] * (reach + 1), V[1] + perp[1] * (reach + 1)]) || adInGrid([V[0] - perp[0] * (reach + 1), V[1] - perp[1] * (reach + 1)])) reach += 1;
+    const ends = [];
+    for (const sgn of [1, -1]) {
+      let m = 0;
+      while (adInGrid([V[0] + sgn * perp[0] * (m + 1), V[1] + sgn * perp[1] * (m + 1)])) m += 1;
+      if (m) ends.push(line(...V, V[0] + sgn * perp[0] * m, V[1] + sgn * perp[1] * m));
+    }
+    return makeDrawQuestion({
+      key: `an-dr-arm|${V.join(',')}|${arm.join(',')}|${want[0]}`, cols: AD.cols, rows: AD.rows, fixed: [line(...V, ...A)], marks: [{ at: V, label: 'V', color: FIG_COLORS.blue }],
+      prompt: `הקטע האדום הוא זרוע אחת של זווית שהקודקוד שלה הוא הנקודה V. סרטטי זרוע שנייה שיוצאת מהנקודה V, כך שתתקבל זווית ${AD_NAME[want]}.`,
+      goal: { kind: 'angle', vertex: V, arm, want }, example: [line(...V, ...Q)],
+      hints: (pic) => [
+        'זווית חדה קטנה מ-90°. זווית ישרה היא בדיוק 90°, כמו פינה של דף. זווית קהה גדולה מ-90° וקטנה מ-180°. הזרוע השנייה יוצאת מהקודקוד V.',
+        `הקו המקווקו מאונך לזרוע האדומה, ולכן הוא יוצר איתה זווית ישרה. זרוע שבין האדום לבין המקווקו נותנת זווית חדה, וזרוע שמעבר למקווקו נותנת זווית קהה:${pic(guide(ends, FIG_COLORS.green))}`,
+        'זרוע שנמשכת לאורך הזרוע האדומה (לאותו כיוון או להפוך) אינה יוצרת זווית. צריך זרוע בכיוון אחר, שיוצאת מ-V.',
+      ],
+      solution: (pic) => `<p>הזרוע השנייה יוצאת מ-V ויוצרת זווית ${AD_NAME[want]} עם הזרוע האדומה:</p>${pic(solved([line(...V, ...Q)]))}`,
+    });
+  }
+}
+
+// From scratch: two arms from the marked point.
+const AD_PAIRS = {
+  acute: [[[3, 0], [2, 2]], [[0, 3], [2, 2]], [[3, 0], [3, 1]], [[2, 0], [2, 3]]],
+  right: [[[3, 0], [0, 2]], [[2, 0], [0, 3]], [[2, 1], [-1, 2]], [[1, 1], [-1, 1]]],
+  obtuse: [[[3, 0], [-2, 2]], [[2, 0], [-3, 1]], [[0, 3], [-2, -1]], [[2, 1], [-2, 1]]],
+};
+function drawTwoArms(rng) {
+  for (;;) {
+    const want = pick(rng, ['acute', 'right', 'obtuse']);
+    const sym = ri(rng, 0, 7);
+    const pair = pick(rng, AD_PAIRS[want]).map(SYMMETRIES[sym]);
+    const V = [ri(rng, 1, AD.cols - 1), ri(rng, 1, AD.rows - 1)];
+    const ends = pair.map((v) => [V[0] + v[0], V[1] + v[1]]);
+    if (!ends.every(adInGrid)) continue;
+    const example = ends.map((e) => line(...V, ...e));
+    return makeDrawQuestion({
+      key: `an-dr-two|${V.join(',')}|${want[0]}|${sym}|${pair.flat().join('')}`, cols: AD.cols, rows: AD.rows, marks: [{ at: V, label: 'V', color: FIG_COLORS.blue }],
+      prompt: `סרטטי זווית ${AD_NAME[want]} שהקודקוד שלה הוא הנקודה V: שני קווים שיוצאים מ-V.`,
+      goal: { kind: 'angle2', vertex: V, want }, example,
+      hints: (pic) => [
+        'זווית נוצרת משתי זרועות שיוצאות מאותה נקודה, הקודקוד. כאן הקודקוד הוא V, ושתי הזרועות יוצאות ממנו.',
+        `זווית ישרה היא כמו פינה של דף: זרוע אחת הולכת לאורך קו הרשת ושנייה בניצב לה. חדה פתוחה פחות מזה, וקהה פתוחה יותר.${pic([])}`,
+        'התחילי בזרוע אחת על קו הרשת, ואז בחרי נקודה לזרוע השנייה כך שהזווית תהיה בבירור חדה, ישרה או קהה, ולא קרובה ל-90°.',
+      ],
+      solution: (pic) => `<p>שתי הזרועות יוצאות מ-V ויוצרות זווית ${AD_NAME[want]}:</p>${pic(solved(example))}`,
+    });
+  }
+}
+
 export const generators = [
   { skill: 'an-deg', name: 'סוג הזווית לפי מעלות', tiers: [1, 2, 3], make: degreesQuestion },
   { skill: 'an-draw', name: 'סוג הזווית בציור', tiers: [1, 2, 3], make: drawQuestion },
@@ -403,4 +493,6 @@ export const generators = [
   { skill: 'an-pcount', name: 'ספירת זוגות של זוויות במרובע', tiers: [3], make: pairCountQuestion },
   { skill: 'an-compass', name: 'זווית בין כיוונים בשושנת הרוחות', tiers: [3], make: compassQuestion },
   { skill: 'an-turn', name: 'סיבוב בשושנת הרוחות', tiers: [3], make: turnQuestion },
+  { skill: 'an-dr-arm', name: 'סרטוט זרוע שנייה של זווית', tiers: [1, 2, 3], draw: true, make: drawArm },
+  { skill: 'an-dr-two', name: 'סרטוט זווית משתי זרועות', tiers: [3], draw: true, make: drawTwoArms },
 ];

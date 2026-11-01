@@ -20,7 +20,7 @@ export function summaryScreen(root, ctx, { stationId, outcome, solved, alone, to
   if (!outcome.passed) lines.push(world === 'exam'
     ? `<p class="news">כדי לעבור את התחנה צריך ${needPass} תשובות נכונות מתוך ${total}. בכל סבב יש שאלות חדשות — עוד ניסיון ואת שם!</p>`
     : `<p class="news">כדי לפתוח את התחנה הבאה צריך ${needPass} תשובות נכונות מתוך ${total}. בכל סבב יש שאלות חדשות — עוד ניסיון ואת שם!</p>`);
-  else if (solved < needBonus && !prog.items.includes(station.bonus)) lines.push(`<p class="news">עם ${needBonus} תשובות נכונות תקבלי כאן פרס לאוסף: ${ITEMS[station.bonus].name}.</p>`);
+  else if (station.bonus && solved < needBonus && !prog.items.includes(station.bonus)) lines.push(`<p class="news">עם ${needBonus} תשובות נכונות תקבלי כאן פרס לאוסף: ${ITEMS[station.bonus].name}.</p>`);
   else if (solved < total && (prog.stations[stationId]?.best ?? 0) < 1) lines.push('<p class="news">סבב מושלם יוסיף ניצוץ קסם שיסתובב סביב הדמות שלך.</p>');
 
   // The mock exam: how ready she is in each topic, with a link to practise it.

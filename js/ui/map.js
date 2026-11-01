@@ -119,8 +119,7 @@ export function mapScreen(root, ctx) {
   root.querySelector('.world-switch').addEventListener('click', (e) => {
     const b = e.target.closest('[data-world]');
     if (!b || b.dataset.world === world) return;
-    if (b.dataset.world === 'exam') state.settings.world = 'exam';
-    else delete state.settings.world;
+    state.settings.world = b.dataset.world; // both values are explicit, so the choice survives a sync
     ctx.store.save();
     ctx.go('map');
   });

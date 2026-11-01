@@ -3,6 +3,7 @@
 // (figures.js), turned to a slanted angle, and the coordinates stay in `data` so tests can check them.
 import { polygonFigure, regularPolygon, relationsFigure, FIG_COLORS } from '../figures.js';
 import { ri, pick, sample, shuffle, withOptions } from './kit.js';
+import { drawQuestion, line, solved, staircase } from './draw.js';
 
 export const learn = {
   text: `<p><b>ישרים מקבילים</b> הם ישרים שלא נפגשים אף פעם, גם אם מאריכים אותם בלי סוף. הם תמיד באותו מרחק זה מזה.</p>
@@ -205,7 +206,7 @@ function whichQuestion(rng, tier) {
 
 // ---------- how many pairs ----------
 const COUNT_SHAPES = {
-  par: { 1: ['sq', 'rc', 'pg', 'tz'], 2: ['sq', 'rc', 'pg', 'tz', 'rh', 'rt', 'hs', 'gq'], 3: ['tz', 'rt', 'hs', 'gq', 'kt', 'hx', 'p5', 'L', 'rh'] },
+  par: { 1: ['sq', 'rc', 'pg', 'tz'], 2: ['sq', 'rc', 'pg', 'tz', 'rh', 'rt', 'hs', 'gq'], 3: ['tz', 'rt', 'hs', 'gq', 'kt', 'hx', 'p5', 'rh'] }, // no L shape: counting its pairs is ambiguous
   perp: { 1: ['sq', 'rc', 'pg', 'tz'], 2: ['sq', 'rc', 'rt', 'hs', 'pg', 'rh', 'gq'], 3: ['rt', 'hs', 'rc', 'kt', 'hx', 'tz'] },
 };
 function countQuestion(rng, tier) {
@@ -325,6 +326,93 @@ function multiQuestion(rng, tier) {
   throw new Error('no multi question');
 }
 
+// ---------- drawing on a dot grid: a parallel or a perpendicular to the red line ----------
+const DG = { cols: 8, rows: 6 };
+const inGrid = ([x, y]) => x >= 0 && x <= DG.cols && y >= 0 && y <= DG.rows;
+const DRAW_DIRS = { 1: [[1, 0], [0, 1]], 2: [[1, 1], [1, -1]], 3: [[2, 1], [1, 2], [2, -1], [1, -2], [3, 1], [1, 3], [3, -1], [1, -3], [3, 2], [2, 3]] };
+const DRAW_LEN = { 1: [2, 5], 2: [2, 3], 3: [1, 2] };
+const crossOf = (u, v) => u[0] * v[1] - u[1] * v[0];
+
+// "3 across and 2 down", for a segment read from its left end to its right end.
+function stepsText([x1, y1, x2, y2]) {
+  const [dx, dy] = x2 > x1 || (x2 === x1 && y2 > y1) ? [x2 - x1, y2 - y1] : [x1 - x2, y1 - y2];
+  const across = dx ? `${dx} משבצות ימינה` : '';
+  const vertical = dy > 0 ? `${dy} משבצות למטה` : dy < 0 ? `${-dy} משבצות למעלה` : '';
+  return [across, vertical].filter(Boolean).join(' ו-');
+}
+
+function redOnGrid(rng, tier) {
+  for (;;) {
+    const d = pick(rng, DRAW_DIRS[tier]);
+    const k = ri(rng, ...DRAW_LEN[tier]);
+    const v = [d[0] * k, d[1] * k];
+    const A = [ri(rng, 0, DG.cols), ri(rng, 0, DG.rows)];
+    const B = [A[0] + v[0], A[1] + v[1]];
+    if (inGrid(B)) return { d, k, v, A, B };
+  }
+}
+
+function drawParallel(rng, tier) {
+  for (;;) {
+    const { d, v, A, B } = redOnGrid(rng, tier);
+    const len = Math.hypot(...v);
+    let P = null;
+    let example = null;
+    if (tier < 3) {
+      P = [ri(rng, 0, DG.cols), ri(rng, 0, DG.rows)];
+      if (crossOf([P[0] - A[0], P[1] - A[1]], d) === 0) continue;
+      const end = [P[0] + v[0], P[1] + v[1]];
+      const back = [P[0] - v[0], P[1] - v[1]];
+      example = inGrid(end) ? line(...P, ...end) : inGrid(back) ? line(...P, ...back) : null;
+    } else {
+      for (const s of [1, -1, 2, -2, 3, -3]) {
+        const Q = [A[0] - d[1] * s, A[1] + d[0] * s];
+        const R = [Q[0] + v[0], Q[1] + v[1]];
+        if (inGrid(Q) && inGrid(R)) { example = line(...Q, ...R); break; }
+      }
+    }
+    if (!example) continue;
+    const red = line(...A, ...B);
+    return drawQuestion({
+      key: `pp-dr-par|${A.join(',')},${B.join(',')}|${P ? P.join(',') : '-'}`, cols: DG.cols, rows: DG.rows, fixed: [red], marks: P ? [{ at: P, label: 'P', color: FIG_COLORS.blue }] : [],
+      prompt: P ? 'סרטטי קו אחד מקביל לקטע האדום, שעובר דרך הנקודה P. אורכו לפחות כאורך הקטע האדום.' : 'סרטטי קו אחד מקביל לקטע האדום. הוא צריך להיות במקום אחר, לא על אותו קו, ואורכו לפחות כאורך הקטע האדום.',
+      goal: { kind: 'line', rel: 'par', dir: d, through: P, given: red, minLen: len }, example: [example],
+      hints: (pic) => [
+        'קווים מקבילים הולכים באותו כיוון ולא נפגשים לעולם. על הרשת מסרטטים מקביל כשמתקדמים באותם צעדים בדיוק.',
+        `הקטע האדום מתקדם ${stepsText(red)}. הנה המדרגות שלו:${pic(staircase(red))}`,
+        P ? `מהנקודה P מתקדמים באותם צעדים: ${stepsText(red)}, ומחברים.` : `בוחרים נקודת התחלה כלשהי שאינה על הקו האדום, ומתקדמים משם באותם צעדים: ${stepsText(red)}.`,
+      ],
+      solution: (pic) => `<p>הקו המקביל מתקדם באותם צעדים כמו הקטע האדום: ${stepsText(red)}.</p>${pic(solved([example]))}`,
+    });
+  }
+}
+
+function drawPerpendicular(rng, tier) {
+  for (;;) {
+    const { d, k, A, B } = redOnGrid(rng, tier);
+    const t = ri(rng, 0, k);
+    const P = [A[0] + d[0] * t, A[1] + d[1] * t];
+    const w = [-d[1], d[0]];
+    const s = Math.ceil(2 / Math.hypot(...w) - 1e-9);
+    const up = [P[0] + w[0] * s, P[1] + w[1] * s];
+    const down = [P[0] - w[0] * s, P[1] - w[1] * s];
+    const example = inGrid(up) ? line(...P, ...up) : inGrid(down) ? line(...P, ...down) : null;
+    if (!example) continue;
+    const red = line(...A, ...B);
+    return drawQuestion({
+      key: `pp-dr-perp|${A.join(',')},${B.join(',')}|${P.join(',')}`, cols: DG.cols, rows: DG.rows, fixed: [red], marks: [{ at: P, label: 'P', color: FIG_COLORS.blue }],
+      prompt: 'הנקודה P נמצאת על הקטע האדום. סרטטי קו אחד מאונך לקטע האדום, שעובר דרך הנקודה P. אורכו לפחות כאורך שתי משבצות.',
+      goal: { kind: 'line', rel: 'perp', dir: d, through: P, minLen: 2 }, example: [example],
+      hints: (pic) => [
+        'קווים מאונכים נפגשים בזווית ישרה של 90°, כמו הפינה של דף.',
+        `הקטע האדום מתקדם ${stepsText(red)}. הנה המדרגות שלו. כדי לקבל מאונך מחליפים בין מספר הצעדים לרוחב לבין מספר הצעדים לגובה, ואחד מהם הופך כיוון:${pic(staircase(red))}`,
+        'דוגמה: אם קטע מתקדם 2 משבצות ימינה ו-1 למטה, קו מאונך אליו מתקדם 1 משבצת ימינה ו-2 משבצות למעלה (או 1 שמאלה ו-2 למטה).',
+      ],
+      solution: (pic) => `<p>הקו המאונך מתקדם ${stepsText(example)}, והוא נפגש עם הקטע האדום בזווית ישרה בנקודה P:</p>${pic(solved([example]))}`,
+    });
+  }
+}
+
 export const generators = [
   { skill: 'pp-pair', name: 'מקבילות או מאונכות בציור', tiers: [1, 2, 3], make: pairQuestion },
   { skill: 'pp-which', name: 'באיזה ציור הצלעות מקבילות או מאונכות', tiers: [2, 3], make: whichQuestion },
@@ -332,4 +420,6 @@ export const generators = [
   { skill: 'pp-tf', name: 'נכון או לא נכון על מקבילות ומאונכות', tiers: [1, 2, 3], make: tfQuestion },
   { skill: 'pp-life', name: 'מקבילות ומאונכות בחיים', tiers: [1, 2, 3], make: lifeQuestion },
   { skill: 'pp-multi', name: 'סימון צורות לפי צלעות מקבילות ומאונכות', tiers: [2, 3], make: multiQuestion },
+  { skill: 'pp-dr-par', name: 'סרטוט קו מקביל', tiers: [1, 2, 3], draw: true, make: drawParallel },
+  { skill: 'pp-dr-perp', name: 'סרטוט קו מאונך', tiers: [1, 2, 3], draw: true, make: drawPerpendicular },
 ];

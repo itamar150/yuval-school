@@ -208,11 +208,11 @@ test('103 pp-count: the number of pairs is recomputed from the drawn sides', () 
     assert.equal(q.answer, countRel(pts, d.kind));
     assert.equal(q.answer, SHAPE_FACTS[d.code][d.kind === 'par' ? 0 : 1]);
     assert.ok(q.prompt.includes(d.kind === 'par' ? 'מקבילות' : 'מאונכות'));
-    if (d.code === 'L') assert.equal(d.kind, 'par', 'perpendicular pairs are not asked in an L');
+    assert.notEqual(d.code, 'L', 'pairs are never counted in an L-shape (ambiguous, not in the textbook)');
     seenCodes.add(d.code);
     if (d.code === 'tz' && d.kind === 'par') assert.equal(q.answer, 1, 'a trapezoid has exactly one pair');
   });
-  assert.ok(['sq', 'rc', 'pg', 'tz', 'rt', 'hs', 'gq', 'kt', 'hx', 'p5', 'L', 'rh'].every((c) => seenCodes.has(c)), [...seenCodes].join());
+  assert.ok(['sq', 'rc', 'pg', 'tz', 'rt', 'hs', 'gq', 'kt', 'hx', 'p5', 'rh'].every((c) => seenCodes.has(c)), [...seenCodes].join());
 });
 
 test('103 pp-which: exactly the right card has coloured sides in the asked relation', () => {

@@ -18,26 +18,28 @@ export const STATIONS = [
 
 // ---------- the exam world ("מסע המבחן") ----------
 // Same shape as STATIONS, plus `art` (1-7): which existing picture set (background, island, 3D decor) the
-// station reuses. Prizes reuse the existing images too, but the exam world owns its own copy of them.
+// station reuses. Prizes reuse the existing images too, but the exam world owns its own copy of them:
+// every station gives its own prize when passed (`wear`, 7 of them wearable, spread along the path);
+// there is no 80% item here (`bonus` is null), and a perfect round gives the sparkle.
 // The questions and the reminder card of a topic live in js/engine/exam/<topic>.js; a station whose
 // topic is not registered in js/engine/exam/index.js shows as "בקרוב".
 const examStation = (id, name, topic, intro, color, art, wear, bonus, extra = {}) => ({ id, name, topic, intro, color, art, wear, bonus, ...extra });
 export const MOCK_STATION = 114;
 export const EXAM_STATIONS = [
-  examStation(101, 'מכרה הערכים', 'מבנה עשרוני', 'במכרה מפרקים מספרים לחלקים ומרכיבים אותם בחזרה. שימי לב לאפסים!', '#6a5ae0', 2, 'item-backpack', 'collect-crystal'),
-  examStation(102, 'מסילת הקפיצות', 'ישר המספרים', 'על המסילה כל קפיצה היא בגודל אחר. גלי את הגודל ומצאי את המקום.', '#2aa7d8', 4, 'item-power-crystal', 'collect-star'),
-  examStation(103, 'עיר הפסים', 'מקבילות ומאונכות', 'בעיר יש רחובות שלא נפגשים לעולם, ורחובות שנפגשים בפינה ישרה. מי מי?', '#4caf6a', 1, 'item-scarf', 'collect-compass'),
-  examStation(104, 'גן הראשוניים', 'מספרים ראשוניים ופריקים', 'בגן גדלים רק מספרים ראשוניים. תבדקי מי באמת שייך לכאן.', '#3f9d4f', 5, 'item-wand', 'collect-potion'),
-  examStation(105, 'מפעל הפעולות', 'ארבע פעולות וחילוק ארוך', 'במפעל מחברים, מחסרים, מכפילים ומחלקים. כל תרגיל נבדק בקפידה.', '#e09a2b', 3, 'item-glow-star', 'collect-chest'),
-  examStation(106, 'מגדל הסוגריים', 'סדר פעולות', 'במגדל יש סדר קבוע: קודם הסוגריים. מי פותרת ראשון?', '#9a4fd6', 7, 'item-ribbon', 'collect-wings'),
-  examStation(107, 'מצפן הזוויות', 'זוויות', 'המצפן מראה לכל כיוון זווית אחרת: חדה, ישרה, קהה או שטוחה.', '#17a2c9', 6, 'collect-crown', 'collect-trophy'),
-  examStation(108, 'ארמון הנעלם', 'מציאת הנעלם', 'בארמון מסתתר מספר חסר בכל תרגיל. מצאי אותו!', '#d6557f', 7, 'item-backpack', 'collect-crystal'),
-  examStation(109, 'שוק האומדן', 'עיגול ואומדן', 'בשוק לא תמיד צריך תשובה מדויקת. מספיק לדעת בערך כמה.', '#e98b2a', 1, 'item-power-crystal', 'collect-star'),
-  examStation(110, 'מגרש הדגלים', 'אלכסונים', 'במגרש הדגלים מותחים חבלים בין הקודקודים. איזה חבל הוא אלכסון?', '#c94f4f', 5, 'item-scarf', 'collect-compass'),
-  examStation(111, 'מאפיית השברים', 'שברים', 'במאפייה כל עוגה נחתכת לחלקים שווים. כמה חלקים לקחנו?', '#e0709a', 3, 'item-wand', 'collect-potion'),
-  examStation(112, 'חוות הגדרות', 'שטח והיקף', 'בחווה מודדים גדרות ושדות. מה מודדים כאן: שטח או היקף?', '#5a9d2f', 6, 'item-glow-star', 'collect-chest'),
-  examStation(113, 'נמל המשימות', 'בעיות דו־שלביות', 'בנמל כל משימה היא סיפור קטן בשני שלבים. הגיעי עד לתשובה המלאה.', '#2a86b8', 4, 'item-ribbon', 'collect-wings'),
-  examStation(MOCK_STATION, 'טירת המבחן', 'מבחן דמה', 'מבחן דמה: שאלה מכל נושא, בלי רמזים ובניסיון אחד. בהצלחה!', '#7a4fd6', 7, 'collect-crown', 'collect-trophy', { exam: true }),
+  examStation(101, 'מכרה הערכים', 'מבנה עשרוני', 'במכרה מפרקים מספרים לחלקים ומרכיבים אותם בחזרה. שימי לב לאפסים!', '#6a5ae0', 2, 'item-backpack', null),
+  examStation(102, 'מסילת הקפיצות', 'ישר המספרים', 'על המסילה כל קפיצה היא בגודל אחר. גלי את הגודל ומצאי את המקום.', '#2aa7d8', 4, 'collect-crystal', null),
+  examStation(103, 'עיר הפסים', 'מקבילות ומאונכות', 'בעיר יש רחובות שלא נפגשים לעולם, ורחובות שנפגשים בפינה ישרה. מי מי?', '#4caf6a', 1, 'item-power-crystal', null),
+  examStation(104, 'גן הראשוניים', 'מספרים ראשוניים ופריקים', 'בגן גדלים רק מספרים ראשוניים. תבדקי מי באמת שייך לכאן.', '#3f9d4f', 5, 'collect-star', null),
+  examStation(105, 'מפעל הפעולות', 'ארבע פעולות וחילוק ארוך', 'במפעל מחברים, מחסרים, מכפילים ומחלקים. כל תרגיל נבדק בקפידה.', '#e09a2b', 3, 'item-scarf', null),
+  examStation(106, 'מגדל הסוגריים', 'סדר פעולות', 'במגדל יש סדר קבוע: קודם הסוגריים. מי פותרת ראשון?', '#9a4fd6', 7, 'collect-compass', null),
+  examStation(107, 'מצפן הזוויות', 'זוויות', 'המצפן מראה לכל כיוון זווית אחרת: חדה, ישרה, קהה או שטוחה.', '#17a2c9', 6, 'item-wand', null),
+  examStation(108, 'ארמון הנעלם', 'מציאת הנעלם', 'בארמון מסתתר מספר חסר בכל תרגיל. מצאי אותו!', '#d6557f', 7, 'collect-potion', null),
+  examStation(109, 'שוק האומדן', 'עיגול ואומדן', 'בשוק לא תמיד צריך תשובה מדויקת. מספיק לדעת בערך כמה.', '#e98b2a', 1, 'item-glow-star', null),
+  examStation(110, 'מגרש הדגלים', 'אלכסונים', 'במגרש הדגלים מותחים חבלים בין הקודקודים. איזה חבל הוא אלכסון?', '#c94f4f', 5, 'collect-chest', null),
+  examStation(111, 'מאפיית השברים', 'שברים', 'במאפייה כל עוגה נחתכת לחלקים שווים. כמה חלקים לקחנו?', '#e0709a', 3, 'item-ribbon', null),
+  examStation(112, 'חוות הגדרות', 'שטח והיקף', 'בחווה מודדים גדרות ושדות. מה מודדים כאן: שטח או היקף?', '#5a9d2f', 6, 'collect-wings', null),
+  examStation(113, 'נמל המשימות', 'בעיות דו־שלביות', 'בנמל כל משימה היא סיפור קטן בשני שלבים. הגיעי עד לתשובה המלאה.', '#2a86b8', 4, 'collect-crown', null),
+  examStation(MOCK_STATION, 'טירת המבחן', 'מבחן דמה', 'מבחן דמה: שאלה מכל נושא, בלי רמזים ובניסיון אחד. בהצלחה!', '#7a4fd6', 7, 'collect-trophy', null, { exam: true }),
 ];
 export const EXAM_STAGES = [
   { stage: 1, name: 'ניצן קסום', need: 0 },

@@ -1,4 +1,5 @@
-// Tests for the exam world ("מסע המבחן"): the infrastructure and the two finished stations, 101 and 110.
+// Tests for the exam world ("מסע המבחן"): the infrastructure, every registered topic, and stations 101 and 110 in depth.
+// Drawing questions are tested in tests/draw.test.mjs.
 // Every answer is recomputed here in a different way from the generator (from the key, the text or the
 // drawing's coordinates), over thousands of seeds.
 import { test } from 'node:test';
@@ -14,13 +15,15 @@ const { check, TAG_TIPS } = await import('../js/engine/diagnose.js');
 const F = await import('../js/engine/figures.js');
 const S = await import('../js/state.js');
 const { EXAM_STATIONS, STATIONS, SKILL_NAMES, WORLDS, MOCK_STATION } = await import('../js/data/stations.js');
-const { ITEMS } = await import('../js/assets.js');
+const { ITEMS, WEAR } = await import('../js/assets.js');
 const RS = await import('../js/roundStore.js');
 const { makeRound, makeSimilar, makeRng } = G;
 
-const SEEDS = 1500;
-const BUILT = [101, 110];
-const NEW_TYPES = ['number', 'choice', 'multi', 'pair', 'steps'];
+const SEEDS = 1500;          // rounds per station for stations 101 and 110, which are checked in depth
+const GENERIC_SEEDS = 250;   // rounds per station for the checks that apply to every topic
+const BUILT = Object.keys(TOPICS).map(Number).sort((a, b) => a - b);
+const NEW_TYPES = ['number', 'choice', 'multi', 'pair', 'steps', 'draw'];
+const ALL_TYPES = ['choice', 'draw', 'multi', 'number', 'pair', 'steps'];
 const num = (s) => Number(String(s).replace(/,/g, ''));
 const text = (html) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 
@@ -37,19 +40,23 @@ test('14 exam stations in the planned order; only the registered topics are play
   assert.deepEqual(EXAM_STATIONS.map((s) => s.name).filter((_, i) => [0, 9, 13].includes(i)), ['מכרה הערכים', 'מגרש הדגלים', 'טירת המבחן']);
   for (const s of EXAM_STATIONS) {
     assert.ok(s.art >= 1 && s.art <= 7, `art of ${s.id}`);
-    assert.ok(ITEMS[s.wear] && ITEMS[s.bonus], `prizes of ${s.id}`);
-    assert.equal(isBuilt(s.id), s.id === 101 || s.id === 110 || s.id === 114);
+    assert.ok(ITEMS[s.wear], `prize of ${s.id}`);
+    assert.equal(s.bonus, null, 'no 80% item in the exam world');
+    assert.equal(isBuilt(s.id), Boolean(TOPICS[s.id]) || s.id === MOCK_STATION);
   }
+  assert.equal(new Set(EXAM_STATIONS.map((s) => s.wear)).size, 14, 'every exam station has its own prize');
+  assert.equal(EXAM_STATIONS.filter((s) => WEAR[s.wear]).length, 7, 'seven of them can be worn');
+  assert.ok(EXAM_STATIONS.map((s) => Boolean(WEAR[s.wear])).every((w, i, a) => !(w && a[i + 1] && i > 0 && a[i - 1])), 'worn prizes are spread along the path');
   assert.equal(EXAM_STATIONS.filter((s) => s.exam).length, 1);
   assert.equal(roundLength(101), 8);
   assert.equal(roundLength(MOCK_STATION), Object.keys(TOPICS).length);
-  assert.throws(() => makeRound(105, makeRng(1)), /no topic/);
+  assert.throws(() => makeRound(199, makeRng(1)), /no topic/);
 });
 
 test('every question follows the contract, over thousands of seeds', () => {
   for (const st of BUILT) {
     const skills = TOPICS[st].generators.map((g) => g.skill);
-    for (let seed = 1; seed <= SEEDS; seed++) {
+    for (let seed = 1; seed <= GENERIC_SEEDS; seed++) {
       const round = makeRound(st, makeRng(seed), []);
       assert.deepEqual(round.map((q) => q.tier), TIER_PLAN);
       assert.equal(new Set(round.map((q) => q.key)).size, 8, 'no repeated key inside a round');
@@ -67,6 +74,7 @@ test('every question follows the contract, over thousands of seeds', () => {
         if (q.type === 'multi') assert.ok(q.answer.length >= 1 && q.answer.length < q.options.length && q.answer.every((i, k, a) => k === 0 || a[k - 1] < i));
         if (q.type === 'choice' || q.type === 'multi') assert.equal(new Set(q.options.map((o) => o.label + (o.pic || ''))).size, q.options.length, 'options differ');
         if (q.type === 'pair') assert.equal(q.labels.length, 2);
+        if (q.type === 'draw') assert.ok(q.data.goal && q.data.grid && Array.isArray(q.answer) && q.answer.every((l) => l.length === 4));
         if (q.type === 'steps') assert.equal(q.steps.length, q.answer.length);
       }
     }
@@ -75,7 +83,7 @@ test('every question follows the contract, over thousands of seeds', () => {
 
 test('a similar question has the same skill and tier but another key', () => {
   for (const st of BUILT) {
-    for (let seed = 1; seed <= 300; seed++) {
+    for (let seed = 1; seed <= 60; seed++) {
       for (const q of makeRound(st, makeRng(seed), [])) {
         const s = makeSimilar(q, makeRng(seed + 5));
         assert.equal(s.skill, q.skill);
@@ -90,7 +98,7 @@ test('a similar question has the same skill and tier but another key', () => {
 test('exam skills, types and questions never come from the first world', () => {
   const oldSkills = new Set(Object.values(G.SKILLS_BY_STATION).flat());
   for (const st of BUILT) for (const g of TOPICS[st].generators) assert.ok(!oldSkills.has(g.skill), g.skill);
-  const OLD_PROMPTS = ['בכתבי את המספר בספרות', 'מה הערך שהספרה', 'איזו ספרה כתובה במקום', 'בני מכל הספרות', 'מהו המספר <b>הקודם', 'מהו המספר <b>העוקב', 'סדרי את המספרים', 'השלימי את שלושת המספרים', 'פתרי את תרגיל החיבור', 'בני את המספר במילים'];
+  const OLD_PROMPTS = ['בכתבי את המספר בספרות', 'מה הערך שהספרה', 'איזו ספרה כתובה במקום <b>', 'בני מכל הספרות', 'מהו המספר <b>הקודם', 'מהו המספר <b>העוקב', 'סדרי את המספרים', 'השלימי את שלושת המספרים', 'פתרי את תרגיל החיבור', 'בני את המספר במילים'];
   const oldQuestions = new Set();
   for (let seed = 1; seed <= 200; seed++) for (let st = 1; st <= 7; st++) for (const q of makeRound(st, makeRng(seed), [])) oldQuestions.add(q.prompt + '|' + q.show);
   for (const st of BUILT) {
@@ -98,7 +106,7 @@ test('exam skills, types and questions never come from the first world', () => {
       assert.ok(NEW_TYPES.includes(q.type));
       assert.ok(!OLD_PROMPTS.some((p) => q.prompt.includes(p)), q.prompt);
       assert.ok(!oldQuestions.has(q.prompt + '|' + q.show), q.prompt);
-    }, 300);
+    }, 40);
   }
   // the first world still makes exactly 8 questions and ignores `seen`
   for (let st = 1; st <= 7; st++) assert.equal(makeRound(st, makeRng(3), ['x']).length, G.ROUND_SIZE);
@@ -338,6 +346,8 @@ test('110: the red segment is what the question says, judged from the drawing', 
         checkSteps(q);
         break;
       }
+      case 'dg-dr-all': case 'dg-dr-vertex': case 'dg-dr-square': case 'dg-dr-rect':
+        break; // drawing questions: tests/draw.test.mjs
       default: assert.fail('unknown skill ' + q.skill);
     }
     for (const c of cards || []) {
@@ -381,6 +391,7 @@ test('110: at least 40 different questions, and the shapes are drawn slanted', (
   for (let seed = 1; seed <= 600; seed++) for (const q of makeRound(110, makeRng(seed), [])) { keys.add(q.key); skills.add(q.skill); }
   assert.ok(keys.size >= 40, `${keys.size} distinct keys`);
   assert.equal(skills.size, TOPICS[110].generators.length);
+  for (const q of []) void q;
   // no quadrilateral of the property questions stands straight
   everyRound(110, (q) => { if (q.skill === 'dg-count') assert.ok(q.data.points.some((p, i, a) => Math.abs(p.x - a[(i + 1) % a.length].x) > 1 && Math.abs(p.y - a[(i + 1) % a.length].y) > 1)); }, 200);
   console.log(`      110 has ${keys.size} distinct keys; 101 has ${(() => { const k = new Set(); for (let seed = 1; seed <= 600; seed++) for (const q of makeRound(101, makeRng(seed), [])) k.add(q.key); return k.size; })()}`);
@@ -441,8 +452,9 @@ test('check(): choice, multi, pair and steps accept the answer and name the mist
     else if (q.type === 'multi') wrong = [q.answer.slice(1).length ? q.answer.slice(1) : [q.options.findIndex((_, i) => !q.answer.includes(i))], [...q.answer, q.options.findIndex((_, i) => !q.answer.includes(i))].sort((a, b) => a - b)];
     else if (q.type === 'pair') wrong = [[q.answer[1], q.answer[0]], [q.answer[0] + 1, q.answer[1]]];
     else if (q.type === 'steps') wrong = [q.answer.map((v, i) => (i === 0 ? v + 1 : v)), q.answer.map((v, i) => (i === q.answer.length - 1 ? (q.steps[i].type === 'choice' ? (v + 1) % q.steps[i].options.length : v + 1) : v))];
+    else if (q.type === 'draw') wrong = [[[0, 0, 0, 1]], [[0, 0, 0, 1], [1, 0, 1, 1]]];
     else wrong = [q.answer + 1, q.answer + 7, ...(q.misses || []).map((m) => m.value)];
-    for (const w of [wrong].flat(wrong.length && Array.isArray(wrong[0]) ? 0 : 1)) {
+    for (const w of wrong) {
       const r = check(q, w);
       assert.equal(r.correct, false, `${q.key} rejects ${JSON.stringify(w)}`);
       tags.add(r.tag);
@@ -450,7 +462,7 @@ test('check(): choice, multi, pair and steps accept the answer and name the mist
     assert.equal(check(q, q.type === 'multi' ? q.answer.slice().reverse().sort((a, b) => a - b) : q.answer).correct, true);
     for (const m of q.misses || []) { const r = check(q, m.value); assert.equal(r.correct, false); assert.equal(r.tag, m.tag); }
   }
-  assert.deepEqual([...types].sort(), ['choice', 'multi', 'number', 'pair', 'steps']);
+  assert.deepEqual([...types].sort(), ALL_TYPES);
   for (const t of tags) assert.ok(t === 'other' || TAG_TIPS[t], `tag ${t} has a tip`);
   assert.equal(check({ type: 'pair', answer: [3, 4] }, 'x').correct, false);
   assert.equal(check({ type: 'choice', answer: 1, options: [{}, {}] }, 'x').tag, 'other');
@@ -459,7 +471,8 @@ test('check(): choice, multi, pair and steps accept the answer and name the mist
 // ---------- the question pool: seen keys and exhaustion ----------
 test('the round builder skips seen keys and brings back the least recently seen when the pool is used up', () => {
   const FAKE_TIER_KEYS = { 1: 5, 2: 4, 3: 2 };
-  TOPICS[102] = {
+  const realTopics = Object.keys(TOPICS).map(Number).sort((a, b) => a - b);
+  TOPICS[150] = {
     learn: { text: 'x' },
     generators: [{ skill: 'fk', name: 'fake', tiers: [1, 2, 3], make: (rng, tier) => ({ key: `fk|${tier}|${Math.floor(rng() * FAKE_TIER_KEYS[tier])}`, type: 'number', answer: 1, prompt: 'p', show: '', hints: ['a', 'b', 'c'], solution: 's' }) }],
   };
@@ -469,7 +482,7 @@ test('the round builder skips seen keys and brings back the least recently seen 
     const keysOf = (round) => round.map((q) => q.key);
     const rounds = [];
     for (let r = 0; r < 12; r++) {
-      const round = makeExamRound(102, makeRng(r + 1), seen);
+      const round = makeExamRound(150, makeRng(r + 1), seen);
       assert.equal(round.length, 8);
       assert.equal(new Set(keysOf(round)).size, 8, 'no key twice in a round');
       const fresh = (tier) => round.filter((q) => q.tier === tier && !seen.includes(q.key)).length;
@@ -490,20 +503,20 @@ test('the round builder skips seen keys and brings back the least recently seen 
     assert.notEqual(tier3[0], tier3[1]);
     // the mock exam draws one question from every registered topic
     const mock = makeRound(MOCK_STATION, makeRng(4), []);
-    assert.deepEqual(mock.map((q) => q.topic), [101, 102, 110]);
+    assert.deepEqual(mock.map((q) => q.topic), [...realTopics, 150]);
     assert.ok(mock.every((q) => q.station === MOCK_STATION && q.tier === 2));
   } finally {
-    delete TOPICS[102];
+    delete TOPICS[150];
     delete SKILL_NAMES.fk;
   }
   const mock = makeRound(MOCK_STATION, makeRng(4), []);
-  assert.deepEqual(mock.map((q) => q.topic), [101, 110]);
-  assert.equal(new Set(mock.map((q) => q.key)).size, 2);
+  assert.deepEqual(mock.map((q) => q.topic), realTopics);
+  assert.equal(new Set(mock.map((q) => q.key)).size, realTopics.length);
   for (const q of mock) assert.equal(check(q, q.answer).correct, true);
 });
 
 test('on the real stations, fresh rounds avoid what she already saw', () => {
-  for (const st of BUILT) {
+  for (const st of [101, 110]) {
     let seen = [];
     for (let r = 0; r < 20; r++) {
       const round = makeRound(st, makeRng(r + 11), seen);
@@ -512,6 +525,20 @@ test('on the real stations, fresh rounds avoid what she already saw', () => {
       S.recordSeen(holder, round.map((q) => q.key));
       seen = holder.exam.seen;
     }
+  }
+});
+
+test('every topic still makes a full round when she has seen everything it can make', () => {
+  for (const st of BUILT) {
+    const all = new Set();
+    for (let seed = 1; seed <= 200; seed++) for (const q of makeRound(st, makeRng(seed + 5000), [])) all.add(q.key);
+    const seen = [...all];
+    const round = makeRound(st, makeRng(77), seen);
+    assert.equal(round.length, 8, `station ${st}`);
+    assert.equal(new Set(round.map((q) => q.key)).size, 8);
+    assert.deepEqual(round.map((q) => q.tier), TIER_PLAN);
+    const fresh = makeRound(st, makeRng(78), []);
+    assert.ok(fresh.length === 8);
   }
 });
 
@@ -558,12 +585,50 @@ test('the exam world grows on its own: stage 2 after 4 passed, stage 3 after 8; 
 
 test('the recommended station is the first registered one not passed yet', () => {
   const st = fresh();
-  assert.equal(S.currentStation(st, 'exam', isBuilt), 101);
-  S.applyRound(st, 101, 8, 8);
-  assert.equal(S.currentStation(st, 'exam', isBuilt), 110);
-  S.applyRound(st, 110, 8, 8);
-  assert.equal(S.currentStation(st, 'exam', isBuilt), 114);
+  const order = EXAM_STATIONS.map((x) => x.id).filter(isBuilt);
+  assert.equal(order.length, 14, 'all fourteen are registered now');
+  for (const id of order) {
+    assert.equal(S.currentStation(st, 'exam', isBuilt), id);
+    S.applyRound(st, id, 8, 8);
+  }
+  assert.equal(S.currentStation(st, 'exam', isBuilt), 114, 'after everything the last one stays');
+  assert.equal(S.currentStation(fresh(), 'exam', (id) => id === 105 || id === 110), 105, 'only playable stations are recommended');
   assert.equal(S.currentStation(fresh()), 1, 'the first world is unchanged');
+});
+
+test('the exam world is the default, the first world an explicit choice; every exam station gives its own prize', () => {
+  assert.equal(S.currentWorld(fresh()), 'exam');
+  assert.equal(S.currentWorld(S.sanitize({ v: 1, character: 'wizard', stations: { 1: { best: 1, plays: 1 } } })), 'exam', 'an old save opens in the exam world');
+  const main = S.sanitize({ v: 1, character: 'wizard', settings: { world: 'main', flatMap: true } });
+  assert.equal(S.currentWorld(main), 'main');
+  assert.equal(S.sanitize({ v: 1, character: 'wizard', settings: { world: 'exam' } }).settings.world, 'exam');
+  assert.equal(S.sanitize({ v: 1, character: 'wizard', settings: { world: 'x' } }).settings.world, undefined);
+  const a = fresh(); a.character = 'wizard'; a.settings.world = 'main'; a.updatedAt = 9;
+  const b = fresh(); b.character = 'wizard'; b.updatedAt = 3;
+  assert.equal(S.merge(a, b).settings.world, 'main', 'the choice survives a sync');
+  // one prize per passed station, nothing at 80%, the sparkle at 100%
+  const st = fresh();
+  const seen = new Set();
+  for (const s of EXAM_STATIONS) {
+    const r = S.applyRound(st, s.id, 7, 8);
+    assert.deepEqual(r.newItems, [s.wear]);
+    assert.equal(r.newSparkle, null);
+    seen.add(s.wear);
+  }
+  assert.equal(seen.size, 14);
+  assert.equal(st.exam.items.length, 14);
+  const perfect = S.applyRound(st, 101, 8, 8);
+  assert.deepEqual(perfect.newItems, []);
+  assert.equal(perfect.newSparkle, EXAM_STATIONS[0].color);
+  assert.deepEqual(st.items, [], 'the first world prizes are separate');
+  // an old exam save that already holds 80% items keeps them, and nothing breaks
+  const old = S.sanitize({ v: 1, character: 'wizard', exam: { stations: { 101: { best: 0.9, plays: 2 } }, items: ['collect-crystal', 'item-backpack'], stage: 1 } });
+  assert.ok(old.exam.items.includes('collect-crystal') && old.exam.items.includes('item-backpack'));
+  assert.equal(S.applyRound(old, 101, 8, 8).passed, true);
+  // first world: unchanged prizes
+  const m = fresh();
+  assert.deepEqual(S.applyRound(m, 1, 5, 8).newItems, ['item-backpack']);
+  assert.deepEqual(S.applyRound(m, 1, 8, 8).newItems, ['collect-crystal']);
 });
 
 test('sanitize and merge handle state.exam; old saves still load', () => {
@@ -619,8 +684,8 @@ test('sanitize and merge handle state.exam; old saves still load', () => {
 // ---------- the saved round ----------
 test('a saved exam round comes back exactly, for every type; old rounds still load; damaged ones do not', () => {
   const seenTypes = new Set();
-  for (const st of [101, 110, MOCK_STATION]) {
-    for (let seed = 1; seed <= 40; seed++) {
+  for (const st of [...BUILT, MOCK_STATION]) {
+    for (let seed = 1; seed <= 8; seed++) {
       const questions = makeRound(st, makeRng(seed), []);
       questions.forEach((q) => seenTypes.add(q.type));
       const r = { stationId: st, questions, results: questions.map(() => ({ status: 'todo' })), idx: 2, followUp: makeSimilar(questions[1], makeRng(seed)) };
@@ -633,7 +698,7 @@ test('a saved exam round comes back exactly, for every type; old rounds still lo
       assert.equal(RS.loadRound(st === 101 ? 110 : 101), null);
     }
   }
-  assert.deepEqual([...seenTypes].sort(), ['choice', 'multi', 'number', 'pair', 'steps']);
+  assert.deepEqual([...seenTypes].sort(), ALL_TYPES);
 
   // an old round of the first world
   const oldQs = makeRound(4, makeRng(2));
@@ -661,4 +726,56 @@ test('a saved exam round comes back exactly, for every type; old rounds still lo
   assert.equal(RS.isValidRound({ ...oldRound(), questions: oldRound().questions.slice(1), results: oldRound().results.slice(1) }), false, 'a first-world round is still exactly 8');
   function oldRound() { RS.saveRound({ stationId: 4, questions: oldQs, results: oldQs.map(() => ({ status: 'todo' })), idx: 0, followUp: null }); return JSON.parse(localStorage.getItem('mathquest.round')); }
   RS.clearRound();
+});
+
+// ---------- fixes asked for after the topics were integrated ----------
+test('105: a two-digit divisor divides a 3-4 digit number (at most 9,999), also inside mixed exercises', () => {
+  let two = 0;
+  let mixed = 0;
+  for (let seed = 1; seed <= 400; seed++) {
+    for (const q of makeRound(105, makeRng(seed), [])) {
+      const [skill, ...rest] = q.key.split('|');
+      if (skill === 'op-div') {
+        const [n, d] = rest.map(Number);
+        if (d >= 11 && d % 10) { two += 1; assert.ok(n >= 100 && n <= 9999, q.key); }
+      } else if (skill === 'op-mixed' && rest[0] === 'divplus') {
+        const [a, b] = rest.slice(1, 3).map(Number);
+        if (b >= 11) { mixed += 1; assert.ok(a >= 100 && a <= 9999, q.key); }
+      }
+    }
+  }
+  assert.ok(two > 20 && mixed > 5, `two-digit divisors appear (${two} and ${mixed})`);
+});
+
+test('113: the extra number in a story is a realistic fact (days a week at most 6, no strange lines)', () => {
+  let extras = 0;
+  for (let seed = 1; seed <= 600; seed++) {
+    for (const q of makeRound(113, makeRng(seed), [])) {
+      if (q.data.extra === null || q.data.extra === undefined) continue;
+      extras += 1;
+      const t = text(q.prompt + ' ' + q.show);
+      const v = q.data.extra;
+      if (t.includes('ימים בשבוע')) assert.ok(v >= 2 && v <= 6, t);
+      if (t.includes('שעות ביום')) assert.ok(v >= 6 && v <= 12, t);
+      if (t.includes('פעמים בשבוע')) assert.ok(v >= 2 && v <= 6, t);
+      assert.doesNotMatch(t, /אחים\./);
+      assert.doesNotMatch(t, /הגיעו לשוק/);
+    }
+  }
+  assert.ok(extras > 50);
+});
+
+test('arithmetic in Hebrew text always sits in a left-to-right box (no "= 14" on the wrong side)', () => {
+  const strip = (h) => h.replace(/<svg[\s\S]*?<\/svg>/g, ' ').replace(/<(\w+)[^>]*(?:dir="ltr"|class="(?:frac-wrap|va|pre)[^"]*")[^>]*>[\s\S]*?<\/\1>/g, ' ').replace(/<[^>]*>/g, ' ');
+  const BARE = /[\d)]\s*[+−×÷=]\s*[\d(]|\d\s:\s\d/;
+  const allowed = new Set(['op-mul', 'fr-cmp', 'ap-fence2']); // vertical layouts, stacked fractions and a formula in words, laid out on purpose
+  for (const st of BUILT) {
+    for (let seed = 1; seed <= 60; seed++) {
+      for (const q of makeRound(st, makeRng(seed), [])) {
+        if (allowed.has(q.skill)) continue;
+        const fields = [q.prompt, q.show, ...q.hints, q.solution, ...(q.options || []).map((o) => o.label || ''), ...(q.steps || []).map((x) => x.prompt)];
+        for (const f of fields) assert.doesNotMatch(strip(f || ''), BARE, `${q.key}: ${strip(f).replace(/\s+/g, ' ').slice(0, 120)}`);
+      }
+    }
+  }
 });

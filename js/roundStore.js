@@ -6,11 +6,14 @@ import { SKILL_NAMES } from './data/stations.js';
 
 const KEY = 'mathquest.round';
 const MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000;
-const TYPES = ['number', 'vadd', 'sequence', 'digits', 'order', 'words', 'choice', 'multi', 'pair', 'steps'];
+const TYPES = ['number', 'vadd', 'sequence', 'digits', 'order', 'words', 'choice', 'multi', 'pair', 'steps', 'draw'];
 const STATUSES = ['todo', 'solved', 'helped', 'fixed', 'missed'];
 const MAX_EXAM_ROUND = 20;
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 const isStation = (id) => Number.isInteger(id) && ((id >= 1 && id <= 7) || (id >= 101 && id <= 114));
+const isLine = (l) => Array.isArray(l) && l.length === 4 && l.every(Number.isInteger);
+const isPoint = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isInteger);
+const GOALS = ['set', 'line', 'angle', 'angle2'];
 const validOptions = (list) => Array.isArray(list) && list.length >= 2 && list.every((o) => isObj(o) && (typeof o.label === 'string' || typeof o.pic === 'string'));
 const inRange = (i, list) => Number.isInteger(i) && i >= 0 && i < list.length;
 
@@ -26,6 +29,14 @@ function validQuestion(q, station) {
   if (q.type === 'choice' && !(validOptions(q.options) && inRange(q.answer, q.options))) return false;
   if (q.type === 'multi' && !(validOptions(q.options) && Array.isArray(q.answer) && q.answer.length > 0 && q.answer.every((i) => inRange(i, q.options)))) return false;
   if (q.type === 'pair' && !(Array.isArray(q.answer) && q.answer.length === 2 && q.answer.every(Number.isFinite) && Array.isArray(q.labels) && q.labels.length === 2)) return false;
+  if (q.type === 'draw') {
+    const d = q.data;
+    if (!isObj(d) || !isObj(d.grid) || !(d.grid.cols >= 1 && d.grid.cols <= 12 && d.grid.rows >= 1 && d.grid.rows <= 12)) return false;
+    if (!isObj(d.goal) || !GOALS.includes(d.goal.kind) || !Array.isArray(d.fixed) || !Array.isArray(d.marks)) return false;
+    if (d.shape !== null && !(Array.isArray(d.shape) && d.shape.every(isPoint))) return false;
+    if (d.goal.kind === 'set' ? !(Array.isArray(d.goal.segs) && d.goal.segs.every(isLine)) : d.goal.kind === 'line' ? !(Array.isArray(d.goal.dir) && d.goal.dir.length === 2) : !isPoint(d.goal.vertex)) return false;
+    if (!Array.isArray(q.answer) || !q.answer.every(isLine)) return false;
+  }
   if (q.type === 'steps') {
     if (!Array.isArray(q.steps) || q.steps.length < 2 || !Array.isArray(q.answer) || q.answer.length !== q.steps.length) return false;
     if (!q.steps.every((s, i) => isObj(s) && typeof s.prompt === 'string' && (s.type === 'number' ? Number.isFinite(q.answer[i]) : s.type === 'choice' && validOptions(s.options) && inRange(q.answer[i], s.options)))) return false;
