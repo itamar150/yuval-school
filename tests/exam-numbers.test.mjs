@@ -8,6 +8,7 @@ const mem = new Map();
 globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
 
 const G = await import('../js/engine/generators.js');
+const { seenHash } = await import('../js/seenHash.js');
 const { TOPICS, TIER_PLAN } = await import('../js/engine/exam/index.js');
 const { check, TAG_TIPS } = await import('../js/engine/diagnose.js');
 const { SKILL_NAMES } = await import('../js/data/stations.js');
@@ -354,7 +355,7 @@ test('rounds avoid keys she has seen while the pool lasts', () => {
     const seen = [];
     for (let r = 0; r < 12; r++) {
       const round = makeRound(st, makeRng(r + 1), seen);
-      for (const q of round) { assert.ok(!seen.includes(q.key), `${q.key} repeated`); seen.push(q.key); }
+      for (const q of round) { assert.ok(!seen.includes(seenHash(q.key)), `${q.key} repeated`); seen.push(seenHash(q.key)); }
     }
   }
 });

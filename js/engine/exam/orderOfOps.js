@@ -10,9 +10,20 @@ const PREC_MUL_FIRST = { '×': 3, ':': 2, '+': 1, '−': 1 };
 const isNum = (t) => typeof t === 'number';
 const isOp = (t) => t === '+' || t === '−' || t === '×' || t === ':';
 
+let watch = null; // when set, every step of apply() is recorded here
 function apply(x, op, y) {
   const r = op === '+' ? x + y : op === '−' ? x - y : op === '×' ? x * y : y !== 0 && x % y === 0 ? x / y : null;
+  if (watch && r !== null) watch.push({ x, op, y, r });
   return r === null || r < 0 ? null : r;
+}
+
+// Light enough for a child to do by hand: no step above 10,000 and at most one multi-digit × multi-digit step.
+function isLight(tokens) {
+  watch = [];
+  const value = evalTokens(tokens);
+  const steps = watch;
+  watch = null;
+  return value !== null && steps.every((s) => s.r <= 10_000) && steps.filter((s) => s.op === '×' && s.x >= 10 && s.y >= 10).length <= 1;
 }
 
 // A flat list [n, op, n, op, n...] with a given priority table. null when any step is not whole or is negative.
@@ -279,7 +290,7 @@ function compare(rng, tier) {
     const grouped = bracketed(nums, ops, f, t);
     const vp = evalTokens(plain);
     const vg = evalTokens(grouped);
-    if (vp === null || vg === null) continue;
+    if (vp === null || vg === null || !isLight(plain) || !isLight(grouped)) continue;
     if ((vp === vg) !== (rng() < 0.2)) continue;
     const swap = rng() < 0.5;
     const [A, B] = swap ? [grouped, plain] : [plain, grouped];

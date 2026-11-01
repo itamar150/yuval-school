@@ -185,7 +185,7 @@ function divisionParts(rng, tier) {
     r = rng() < 0.6 ? ri(rng, 1, d - 1) : 0;
   } else if (kind === 'tens') {
     d = ri(rng, 2, 9) * 10;
-    q = ri(rng, 12, 999);
+    q = ri(rng, 12, Math.floor(9999 / d) - 1); // a whole-ten divisor divides at most 9,999
     r = rng() < 0.75 ? ri(rng, 1, d - 1) : 0;
   } else {
     d = ri(rng, 12, 99);

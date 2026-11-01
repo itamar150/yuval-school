@@ -9,6 +9,7 @@ const mem = new Map();
 globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
 
 const G = await import('../js/engine/generators.js');
+const { seenHash } = await import('../js/seenHash.js');
 const { TOPICS, TIER_PLAN, makeExamRound, isBuilt, roundLength } = await import('../js/engine/exam/index.js');
 const { QUAD_FACTS, QUAD_NAMES } = await import('../js/engine/exam/diagonals.js');
 const { check, TAG_TIPS } = await import('../js/engine/diagnose.js');
@@ -381,7 +382,7 @@ function checkSteps(q) {
   } else {
     assert.ok(props.perp && !props.equal);
     assert.deepEqual(q.answer.slice(0, 2), [q.data.len / 2, q.data.other / 2]);
-    assert.equal(q.steps[2].options[q.answer[2]].label, 'ניצבים זה לזה');
+    assert.equal(q.steps[2].options[q.answer[2]].label, 'מאונכים זה לזה');
   }
 }
 
@@ -485,9 +486,9 @@ test('the round builder skips seen keys and brings back the least recently seen 
       const round = makeExamRound(150, makeRng(r + 1), seen);
       assert.equal(round.length, 8);
       assert.equal(new Set(keysOf(round)).size, 8, 'no key twice in a round');
-      const fresh = (tier) => round.filter((q) => q.tier === tier && !seen.includes(q.key)).length;
+      const fresh = (tier) => round.filter((q) => q.tier === tier && !seen.includes(seenHash(q.key))).length;
       // while unseen keys remain, only unseen keys are used
-      const unseen = (tier) => [...Array(FAKE_TIER_KEYS[tier]).keys()].filter((i) => !seen.includes(`fk|${tier}|${i}`)).length;
+      const unseen = (tier) => [...Array(FAKE_TIER_KEYS[tier]).keys()].filter((i) => !seen.includes(seenHash(`fk|${tier}|${i}`))).length;
       for (const tier of [1, 2, 3]) {
         const want = TIER_PLAN.filter((t) => t === tier).length;
         assert.equal(fresh(tier), Math.min(want, unseen(tier)), `round ${r} tier ${tier}`);
@@ -520,7 +521,7 @@ test('on the real stations, fresh rounds avoid what she already saw', () => {
     let seen = [];
     for (let r = 0; r < 20; r++) {
       const round = makeRound(st, makeRng(r + 11), seen);
-      assert.ok(round.every((q) => !seen.includes(q.key)), `station ${st} round ${r}`);
+      assert.ok(round.every((q) => !seen.includes(seenHash(q.key))), `station ${st} round ${r}`);
       const holder = { exam: { seen } };
       S.recordSeen(holder, round.map((q) => q.key));
       seen = holder.exam.seen;
@@ -532,7 +533,7 @@ test('every topic still makes a full round when she has seen everything it can m
   for (const st of BUILT) {
     const all = new Set();
     for (let seed = 1; seed <= 200; seed++) for (const q of makeRound(st, makeRng(seed + 5000), [])) all.add(q.key);
-    const seen = [...all];
+    const seen = [...all].map(seenHash);
     const round = makeRound(st, makeRng(77), seen);
     assert.equal(round.length, 8, `station ${st}`);
     assert.equal(new Set(round.map((q) => q.key)).size, 8);
@@ -631,6 +632,19 @@ test('the exam world is the default, the first world an explicit choice; every e
   assert.deepEqual(S.applyRound(m, 1, 8, 8).newItems, ['collect-crystal']);
 });
 
+test('worst-case exam save (every skill touched, full seen, all stations) stays far below the cloud limit', () => {
+  const st = fresh();
+  st.character = 'wizard';
+  for (const s of EXAM_STATIONS) S.applyRound(st, s.id, 8, 8);
+  for (const t of Object.values(TOPICS)) for (const g of t.generators) for (let i = 0; i < 12; i++) S.recordAnswer(st, g.skill, { solved: i % 2 === 0, independent: false, hints: 1 }, 'exam');
+  S.recordSeen(st, Array.from({ length: 700 }, (_, i) => `pv-compose|${i}x${i * 7919}`));
+  const size = JSON.stringify(S.sanitize(JSON.parse(JSON.stringify(st)))).length;
+  console.log('worst-case save characters:', size, 'seen:', st.exam.seen.length);
+  assert.equal(st.exam.seen.length, 600);
+  assert.ok(st.exam.seen.every((h) => h.length === 7));
+  assert.ok(size < 30000, `save is ${size} characters`);
+});
+
 test('sanitize and merge handle state.exam; old saves still load', () => {
   const old = { v: 1, code: '1234', character: 'wizard', stations: { 1: { best: 0.75, plays: 2 }, 2: { best: 1, plays: 1 } }, items: ['item-backpack', 'collect-crystal', 'nope'], stage: 1, skills: {}, roundCount: 3, settings: { flatMap: true }, updatedAt: 5 };
   const a = S.sanitize(JSON.parse(JSON.stringify(old)));
@@ -657,8 +671,8 @@ test('sanitize and merge handle state.exam; old saves still load', () => {
 
   const x = fresh(); x.character = 'wizard'; x.updatedAt = 10;
   const y = fresh(); y.character = 'wizard'; y.updatedAt = 20;
-  x.exam.seen = Array.from({ length: 500 }, (_, i) => `k|${i}`);
-  y.exam.seen = Array.from({ length: 500 }, (_, i) => `k|${i + 300}`);
+  x.exam.seen = Array.from({ length: 500 }, (_, i) => seenHash(`k|${i}`));
+  y.exam.seen = Array.from({ length: 500 }, (_, i) => seenHash(`k|${i + 300}`));
   x.exam.stations[101] = { best: 0.5, plays: 3 };
   y.exam.stations[101] = { best: 0.875, plays: 1 };
   y.exam.stations[110] = { best: 1, plays: 1 };
@@ -667,7 +681,7 @@ test('sanitize and merge handle state.exam; old saves still load', () => {
   const m = S.merge(x, y);
   assert.equal(m.exam.seen.length, 600, 'capped at 600');
   assert.equal(new Set(m.exam.seen).size, 600);
-  assert.ok(m.exam.seen.includes('k|799') && m.exam.seen.includes('k|499'));
+  assert.ok(m.exam.seen.includes(seenHash('k|799')) && m.exam.seen.includes(seenHash('k|499')));
   assert.equal(m.exam.stations[101].best, 0.875);
   assert.equal(m.exam.stations[101].plays, 3);
   assert.ok(m.exam.stations[110].best === 1 && m.exam.items.includes('item-wand'));
@@ -677,8 +691,8 @@ test('sanitize and merge handle state.exam; old saves still load', () => {
   assert.ok(JSON.stringify(m).length < 60000, 'the save stays under the cloud limit');
   S.recordSeen(m, ['k|0', 'new']);
   assert.equal(m.exam.seen.length, 600);
-  assert.deepEqual(m.exam.seen.slice(-2), ['k|0', 'new']);
-  assert.equal(m.exam.seen.filter((k) => k === 'k|0').length, 1);
+  assert.deepEqual(m.exam.seen.slice(-2), [seenHash('k|0'), seenHash('new')]);
+  assert.equal(m.exam.seen.filter((k) => k === seenHash('k|0')).length, 1);
 });
 
 // ---------- the saved round ----------

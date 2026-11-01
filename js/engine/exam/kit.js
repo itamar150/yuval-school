@@ -7,6 +7,11 @@ export { fmt };
 
 // A number or an expression that must keep its left-to-right order inside Hebrew text.
 export function ltr(text) { return `<span class="num" dir="ltr">${text}</span>`; }
+// A worked example for hint 3 that is not the question itself: examples are [{ of: [numbers that define it], text }];
+// the first one sharing none of the numbers in `avoid` (the question's own numbers and answer) is used.
+export function exampleFor(examples, avoid) {
+  return (examples.find((e) => !e.of.some((n) => avoid.includes(n))) || examples[examples.length - 1]).text;
+}
 export function num(n) { return ltr(fmt(n)); }
 
 // The right option among the wrong ones, in random order. Each option: { label?, pic?, tag? }.

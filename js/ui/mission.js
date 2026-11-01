@@ -372,6 +372,7 @@ export function missionScreen(root, ctx, { stationId, resume = false, run = fals
     else results[idx].status = 'missed';
     cur.phase = solved ? 'solved' : 'failed';
     if (!solved && !cur.followUp && !examMode) cur.nextFollow = makeSimilar(cur.q);
+    if (world === 'exam' && !cur.followUp) recordSeen(state, [cur.q.key]);
     saveProgress();
     ctx.store.save();
     if (els.input.querySelector('.tiles')) renderTiles();

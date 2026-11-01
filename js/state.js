@@ -2,16 +2,17 @@
 // Saving goes through an adapter ({ load, save }); js/sync.js adds the cloud copy on top.
 import { STATIONS, WORLDS, PASS, BONUS, PERFECT, stationById, worldOfStation } from './data/stations.js';
 import { CHARACTERS, ITEMS } from './assets.js';
+import { seenHash } from './seenHash.js';
 
 export const SAVE_VERSION = 1;
 const SAVE_KEY = 'mathquest.save';
 const RECENT_WINDOW = 8;
 export const SEEN_CAP = 600;
-const MAX_KEY_LENGTH = 60;
+const MAX_SEEN_LENGTH = 12;
 
 // The journey has two worlds. The first world's progress sits at the top level (as it always did);
-// the exam world keeps the same fields inside `exam`, plus `seen`: the keys of the exam questions
-// she already got, so that they do not come back until the pool runs out.
+// the exam world keeps the same fields inside `exam`, plus `seen`: short hashes (seenHash) of the keys of the
+// exam questions she already got, so that they do not come back until the pool runs out.
 const newProgress = () => ({ stations: {}, items: [], stage: 1, skills: {}, roundCount: 0 });
 export function newState() {
   return { v: SAVE_VERSION, code: null, character: null, ...newProgress(), exam: { ...newProgress(), seen: [] }, settings: {}, updatedAt: 0 };
@@ -43,7 +44,7 @@ export function sanitize(saved) {
   if (isObj(saved.exam)) {
     readProgress(saved.exam, state.exam, 'exam');
     if (Array.isArray(saved.exam.seen)) {
-      state.exam.seen = [...new Set(saved.exam.seen.filter((k) => typeof k === 'string' && k.length <= MAX_KEY_LENGTH))].slice(-SEEN_CAP);
+      state.exam.seen = [...new Set(saved.exam.seen.filter((k) => typeof k === 'string' && k.length <= MAX_SEEN_LENGTH))].slice(-SEEN_CAP);
     }
   }
   if (isObj(saved.settings) && saved.settings.flatMap) state.settings.flatMap = true;
@@ -199,7 +200,7 @@ export function applyRound(state, stationId, solved, total) {
 
 // The newest keys go last; a key that comes back moves to the end, so the front is the least recently seen.
 export function recordSeen(state, keys) {
-  const fresh = keys.filter((k) => typeof k === 'string' && k.length <= MAX_KEY_LENGTH);
+  const fresh = [...new Set(keys.filter((k) => typeof k === 'string').map(seenHash))];
   state.exam.seen = state.exam.seen.filter((k) => !fresh.includes(k)).concat(fresh).slice(-SEEN_CAP);
 }
 

@@ -206,7 +206,8 @@ function estimateOptions(rng, op, a, b) {
   const picks = shuffle(rng, usable).filter((w, i, arr) => arr.findIndex((v) => apply(op, v[0], v[1]) === apply(op, w[0], w[1])) === i).slice(0, 3);
   if (picks.length < 3) return null;
   if (!picks.some((w) => w[2] === 'es-direction')) return null;
-  if (!picks.every((w) => Math.abs(apply(op, w[0], w[1]) - exact) > 1.2 * Math.abs(right - exact))) return null;
+  // Every wrong option must be clearly worse: at least 3 times farther than the right one, and more than 10% off.
+  if (!picks.every((w) => { const d = Math.abs(apply(op, w[0], w[1]) - exact); return d >= 3 * Math.abs(right - exact) && d > 0.1 * exact; })) return null;
   return { right: [right, la, lb], wrongs: picks };
 }
 

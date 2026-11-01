@@ -2,7 +2,7 @@
 // Every picture is drawn to scale from coordinates (figures.js), and the coordinates, the scale and the labels stay in
 // `data` so tests can check the geometry. Parallelogram and triangle area wait behind EXTRA_SHAPES until the teacher answers.
 import { labelledPolygon, gridFigure, regularPolygon } from '../figures.js';
-import { ri, pick, ltr, fmt, withOptions } from './kit.js';
+import { ri, pick, ltr, fmt, withOptions, exampleFor } from './kit.js';
 
 export const EXTRA_SHAPES = false;
 
@@ -24,7 +24,7 @@ export const tips = {
   'ap-unit': 'שטח נמדד ביחידות רבועות (סמ"ר, מ"ר), כי סופרים ריבועים. אורך והיקף נמדדים ביחידות אורך (ס"מ, מטר).',
   'ap-notch': 'צריך להחסיר מהשטח את החלק שחסר בצורה, או לחבר את השטחים של שני המלבנים שמרכיבים אותה.',
   'ap-same-peri': 'שתי צורות עם אותו שטח לא חייבות להיות עם אותו היקף. סופרים את ההיקף של כל צורה בנפרד.',
-  'ap-slant': 'הגובה הוא הקטע שניצב לצלע, עם הסימון של הזווית הישרה. הצלע הנטויה ארוכה מהגובה ולא משמשת לחישוב השטח.',
+  'ap-slant': 'הגובה הוא הקטע שמאונך לצלע, עם הסימון של הזווית הישרה. הצלע הנטויה ארוכה מהגובה ולא משמשת לחישוב השטח.',
   'ap-forgot-half': 'שטח משולש הוא חצי משטח מלבן שאורכו הצלע ורוחבו הגובה, ולכן צריך לחלק ב-2.',
 };
 
@@ -39,9 +39,10 @@ const tidy = (misses, answer) => { const seen = new Set([answer]); return misses
 const times = (a, b, r) => ltr(`${a} × ${b} = ${fmt(r)}`);
 
 // A small grid picture of a w by h rectangle, for hints. Avoids the numbers of the question.
-function exampleGrid(avoidW, avoidH) {
-  const options = [[4, 3], [5, 2], [3, 6], [6, 2]].filter(([w, h]) => !(w === avoidW && h === avoidH) && !(w === avoidH && h === avoidW));
-  const [w, h] = options[0];
+// `avoid` is every number of the question (sides, area, perimeter): the example shares none of them.
+function exampleGrid(...avoid) {
+  const pool = [[4, 3], [5, 2], [3, 6], [6, 2], [7, 2], [8, 3], [9, 4], [7, 5], [6, 4], [8, 5], [9, 2], [10, 3]];
+  const [w, h] = pool.find(([a, b]) => ![a, b, a * b, 2 * (a + b)].some((n) => avoid.includes(n))) || [11, 6];
   const cells = [];
   for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) cells.push([c, r]);
   return { w, h, svg: gridFigure(cells, { cell: 26 }).svg };
@@ -71,7 +72,7 @@ function rectQuestion(rng, tier) {
   const misses = tidy(ask === 'area'
     ? (square ? [{ value: 4 * w, tag: 'ap-swap' }, { value: 2 * w, tag: 'ap-swap' }] : [{ value: P, tag: 'ap-swap' }, { value: w + h, tag: 'ap-swap' }])
     : (square ? [{ value: A, tag: 'ap-swap' }, { value: 2 * w, tag: 'ap-two-sides' }, { value: 3 * w, tag: 'ap-forgot-sides' }] : [{ value: A, tag: 'ap-swap' }, { value: w + h, tag: 'ap-two-sides' }, { value: 2 * w + h, tag: 'ap-forgot-sides' }]), answer);
-  const ex = exampleGrid(w, h);
+  const ex = exampleGrid(w, h, A, P);
   const what = ask === 'area' ? 'השטח' : 'ההיקף';
   const intro = square ? `ריבוע שצלעו ${w} ${unit.len}.` : `מלבן שאורכו ${w} ${unit.len} ורוחבו ${h} ${unit.len}.`;
   const solution = ask === 'area'
@@ -97,19 +98,29 @@ function missingQuestion(rng, tier) {
   const A = known * other;
   const P = 2 * (known + other);
   const fig = labelledPolygon({ points: rect(known, other), labels: [{ side: 0, text: known }, { side: 1, text: '?' }], alt: 'מלבן עם צלע חסרה' });
-  const ex = exampleGrid(known, other);
+  const ex = exampleGrid(known, other, A, P);
   return {
     key: `ap-missing|${fromArea ? 'a' : 'p'}|${fromArea ? A : P}|${known}`, type: 'number', answer: other,
     misses: tidy(fromArea ? [{ value: A - known, tag: 'ap-wrong-op' }] : [{ value: P - known, tag: 'ap-no-half' }, { value: P / 2, tag: 'ap-half-only' }], other),
     prompt: fromArea
-      ? `שטח המלבן ${A} ${unit.area}. אורך אחת הצלעות ${known} ${unit.len}. מה אורך הצלע שמסומנת ב-?, ב${unit.len}?`
-      : `היקף המלבן ${P} ${unit.len}. אורך אחת הצלעות ${known} ${unit.len}. מה אורך הצלע שמסומנת ב-?, ב${unit.len}?`,
+      ? `שטח המלבן ${A} ${unit.area}. אורך אחת הצלעות ${known} ${unit.len}. מה אורך הצלע שמסומנת בסימן שאלה? כתבי ב${unit.len}.`
+      : `היקף המלבן ${P} ${unit.len}. אורך אחת הצלעות ${known} ${unit.len}. מה אורך הצלע שמסומנת בסימן שאלה? כתבי ב${unit.len}.`,
     show: fig.svg,
     data: { measure: 'missing', fromArea, unit: unit === CM ? 'cm' : 'm', figure: figData(fig), given: fromArea ? A : P, unknownSide: 1 },
     hints: [
       fromArea ? 'שטח הוא אורך × רוחב. אם ידועים השטח ואחת הצלעות, אפשר לחלק כדי למצוא את הצלע השנייה.' : 'היקף של מלבן הוא פעמיים (אורך + רוחב). אם מחלקים את ההיקף ב-2 מקבלים אורך ועוד רוחב ביחד.',
       `במלבן ${ex.w} על ${ex.h} השטח הוא ${ex.w * ex.h} והיקפו ${2 * (ex.w + ex.h)}. ${fromArea ? `אם ידוע ששטח ${ex.w * ex.h} ואחת הצלעות ${ex.w}, מחלקים: ${ltr(`${ex.w * ex.h} : ${ex.w} = ${ex.h}`)}.` : `אם ההיקף ${2 * (ex.w + ex.h)}, חצי ממנו הוא ${ex.w + ex.h}. מחסירים את ${ex.w} ומקבלים ${ex.h}.`}${ex.svg}`,
-      fromArea ? (A === 30 ? 'דוגמה על מספרים אחרים: שטח 24 וצלע 4. הצלע השנייה היא 24 : 4 = 6.' : 'דוגמה על מספרים אחרים: שטח 30 וצלע 5. הצלע השנייה היא 30 : 5 = 6.') : (P === 22 ? 'דוגמה על מספרים אחרים: היקף 18 וצלע 2. חצי מההיקף הוא 9, והצלע השנייה היא 9 − 2 = 7.' : 'דוגמה על מספרים אחרים: היקף 22 וצלע 4. חצי מההיקף הוא 11, והצלע השנייה היא 11 − 4 = 7.'),
+      exampleFor(fromArea ? [
+        { of: [24, 4, 6], text: 'דוגמה על מספרים אחרים: שטח 24 וצלע 4. הצלע השנייה היא 24 : 4 = 6.' },
+        { of: [30, 5, 6], text: 'דוגמה על מספרים אחרים: שטח 30 וצלע 5. הצלע השנייה היא 30 : 5 = 6.' },
+        { of: [36, 9, 4], text: 'דוגמה על מספרים אחרים: שטח 36 וצלע 9. הצלע השנייה היא 36 : 9 = 4.' },
+        { of: [42, 14, 3], text: 'דוגמה על מספרים אחרים: שטח 42 וצלע 14. הצלע השנייה היא 42 : 14 = 3.' },
+      ] : [
+        { of: [18, 2, 9, 7], text: 'דוגמה על מספרים אחרים: היקף 18 וצלע 2. חצי מההיקף הוא 9, והצלע השנייה היא 9 − 2 = 7.' },
+        { of: [22, 4, 11, 7], text: 'דוגמה על מספרים אחרים: היקף 22 וצלע 4. חצי מההיקף הוא 11, והצלע השנייה היא 11 − 4 = 7.' },
+        { of: [34, 6, 17, 11], text: 'דוגמה על מספרים אחרים: היקף 34 וצלע 6. חצי מההיקף הוא 17, והצלע השנייה היא 17 − 6 = 11.' },
+        { of: [26, 3, 13, 10], text: 'דוגמה על מספרים אחרים: היקף 26 וצלע 3. חצי מההיקף הוא 13, והצלע השנייה היא 13 − 3 = 10.' },
+      ], [fromArea ? A : P, known, other]),
     ],
     solution: fromArea ? `<p>${ltr(`${A} : ${known} = ${other}`)} ${unit.len}</p>` : `<p>${ltr(`${P} : 2 = ${P / 2}`)}, ואז ${ltr(`${P / 2} − ${known} = ${other}`)} ${unit.len}</p>`,
   };
@@ -184,8 +195,8 @@ function lShapeQuestion(rng, tier) {
   const per = 2 * (W + H);
   const full = tier === 2;
   const labels = full ? [W, a, w, h, u, H].map((l, i) => ({ side: i, text: l })) : [{ side: 0, text: W }, { side: 1, text: a }, { side: 4, text: u }, { side: 5, text: H }];
-  const fig = labelledPolygon({ points: lShape(W, H, a, u), labels, alt: 'צורת L' });
-  const cut = labelledPolygon({ points: lShape(W, H, a, u), labels, segments: [{ from: [0, a], to: [u, a], dash: true }], alt: 'צורת L מחולקת לשני מלבנים' });
+  const fig = labelledPolygon({ points: lShape(W, H, a, u), labels, alt: 'צורה מורכבת' });
+  const cut = labelledPolygon({ points: lShape(W, H, a, u), labels, segments: [{ from: [0, a], to: [u, a], dash: true }], alt: 'צורה מורכבת מחולקת לשני מלבנים' });
   const answer = ask === 'area' ? area : per;
   const misses = tidy(ask === 'area' ? [{ value: W * H, tag: 'ap-notch' }, { value: per, tag: 'ap-swap' }] : [{ value: W + H + a + u, tag: 'ap-forgot-sides' }, { value: area, tag: 'ap-swap' }], answer);
   return {
@@ -212,19 +223,20 @@ function uShapeQuestion(rng) {
   const ask = pick(rng, ['area', 'perimeter']);
   const area = W * H - (W - 2 * s) * h;
   const per = 2 * (W + H) + 2 * h;
-  const labels = [{ side: 0, text: W }, { side: 7, text: H }, { side: 2, text: s }, { side: 3, text: h }];
-  const fig = labelledPolygon({ points: uShape(W, H, s, h), labels, alt: 'צורת U' });
-  const cut = labelledPolygon({ points: uShape(W, H, s, h), labels, segments: [{ from: [s, H - h], to: [W - s, H - h], dash: true }], alt: 'צורת U מחולקת' });
+  // Every length is given or follows from the rectangle: at most one unlabelled horizontal and one unlabelled vertical side.
+  const labels = [{ side: 0, text: W }, { side: 7, text: H }, { side: 2, text: s }, { side: 3, text: h }, { side: 5, text: h }, { side: 6, text: s }];
+  const fig = labelledPolygon({ points: uShape(W, H, s, h), labels, alt: 'צורה מורכבת' });
+  const cut = labelledPolygon({ points: uShape(W, H, s, h), labels, segments: [{ from: [s, H - h], to: [W - s, H - h], dash: true }], alt: 'צורה מורכבת מחולקת' });
   const answer = ask === 'area' ? area : per;
   const misses = tidy(ask === 'area' ? [{ value: W * H, tag: 'ap-notch' }, { value: per, tag: 'ap-swap' }] : [{ value: 2 * (W + H), tag: 'ap-forgot-sides' }, { value: area, tag: 'ap-swap' }], answer);
   return {
     key: `ap-ush|${ask[0]}|${W},${H},${s},${h}`, type: 'number', answer, misses,
-    prompt: `בציור צורה בצורת האות U. כל האורכים נתונים ב${unit.len}. מה ${ask === 'area' ? 'השטח' : 'ההיקף'} של הצורה, ב${ask === 'area' ? unit.area : unit.len}?`, show: fig.svg,
+    prompt: `בציור צורה מורכבת עם חריץ. כל האורכים נתונים ב${unit.len}. מה ${ask === 'area' ? 'השטח' : 'ההיקף'} של הצורה, ב${ask === 'area' ? unit.area : unit.len}?`, show: fig.svg,
     data: { measure: ask, unit: unit === CM ? 'cm' : 'm', figure: figData(fig), dims: { W, H, s, h } },
     hints: [
       ask === 'area' ? 'אפשר להשלים את הצורה למלבן גדול ולהחסיר את החריץ שבאמצע. מה האורך והרוחב של החריץ?' : 'בהיקף צריך לעבור גם על הצלעות שבתוך החריץ. הן חלק מהדרך סביב הצורה.',
       `הנה אותה צורה עם קו מקווקו בתחתית החריץ:${cut.svg}`,
-      ask === 'area' ? 'דוגמה על צורה אחרת: מלבן של 5 על 4 ומחסירים ממנו חריץ של 1 על 2: השטח הוא 20 − 2 = 18.' : 'דוגמה על צורה אחרת: בצורת U שבנויה ממלבן של 6 על 5 עם חריץ בעומק 2, ההיקף של המלבן הוא 22, וצריך להוסיף עוד 2 + 2 בגלל שתי דפנות החריץ: 26.',
+      ask === 'area' ? 'דוגמה על צורה אחרת: מלבן של 5 על 4 ומחסירים ממנו חריץ של 1 על 2: השטח הוא 20 − 2 = 18.' : 'דוגמה על צורה אחרת: בצורה שבנויה ממלבן של 6 על 5 עם חריץ בעומק 2, ההיקף של המלבן הוא 22, וצריך להוסיף עוד 2 + 2 בגלל שתי דפנות החריץ: 26.',
     ],
     solution: ask === 'area'
       ? `<p>המלבן הגדול: ${times(W, H, W * H)}. החריץ: ${times(W - 2 * s, h, (W - 2 * s) * h)}.</p><p>${ltr(`${W * H} − ${(W - 2 * s) * h} = ${area}`)} ${unit.area}</p>`
@@ -240,7 +252,7 @@ function lStepsQuestion(rng) {
   const u = ri(rng, 2, W - 2);
   const h = H - a;
   const labels = [{ side: 0, text: W }, { side: 1, text: a }, { side: 4, text: u }, { side: 5, text: H }];
-  const fig = labelledPolygon({ points: lShape(W, H, a, u), labels, segments: [{ from: [0, a], to: [u, a], dash: true }], alt: 'צורת L מחולקת לשני מלבנים' });
+  const fig = labelledPolygon({ points: lShape(W, H, a, u), labels, segments: [{ from: [0, a], to: [u, a], dash: true }], alt: 'צורה מורכבת מחולקת לשני מלבנים' });
   const answer = [W * a, u * h, W * a + u * h];
   return {
     key: `ap-lst|${W},${H},${a},${u}`, type: 'steps',
@@ -315,8 +327,8 @@ function gridQuestion(rng, tier) {
     data: { measure: ask, grid: { cells: fig.cells, unit: fig.unit } },
     hints: [
       ask === 'area' ? 'שטח הצורה הוא מספר הריבועים הצבועים. סמני כל ריבוע שספרת, כדי לא לספור אותו פעמיים.' : 'היקף הוא הקו שסביב הצורה. סופרים כמה צלעות של ריבועים קטנים נוגעות בחוץ, וכל אחת היא 1 ס"מ.',
-      `הנה צורה אחרת, של 3 ריבועים בצורת L: ${ask === 'area' ? 'סופרים 3 ריבועים, ולכן השטח 3 סמ"ר.' : 'מטיילים סביבה וסופרים 8 צלעות קטנות, ולכן ההיקף 8 ס"מ.'}${triFigure()}`,
-      'דוגמה: בצורה של 3 ריבועים בצורת L השטח הוא 3 סמ"ר וההיקף הוא 8 ס"מ.',
+      `הנה צורה אחרת, של 3 ריבועים בצורת פינה: ${ask === 'area' ? 'סופרים 3 ריבועים, ולכן השטח 3 סמ"ר.' : 'מטיילים סביבה וסופרים 8 צלעות קטנות, ולכן ההיקף 8 ס"מ.'}${triFigure()}`,
+      'דוגמה: בצורה של 3 ריבועים בצורת פינה השטח הוא 3 סמ"ר וההיקף הוא 8 ס"מ.',
     ],
     solution: `<p>${ask === 'area' ? `יש ${area} ריבועים צבועים, ולכן השטח הוא ${area} סמ"ר.` : `סביב הצורה יש ${per} צלעות של ריבועים קטנים, ולכן ההיקף הוא ${per} ס"מ.`}</p>`,
   };
@@ -341,7 +353,7 @@ function sameAreaQuestion(rng, tier) {
       data: { measure: 'perimeter', n, ask, grids: figs.map((f) => ({ cells: f.cells, unit: f.unit })), perimeters: pers },
       hints: [
         'אותו שטח לא אומר אותו היקף. כדי להשוות צריך לספור את ההיקף של כל צורה בנפרד.',
-        `ההיקף הוא מספר הצלעות הקטנות שבחוץ. הנה דוגמה לצורה של 3 ריבועים בצורת L, שהיקפה 8:${triFigure()}`,
+        `ההיקף הוא מספר הצלעות הקטנות שבחוץ. הנה דוגמה לצורה של 3 ריבועים בצורת פינה, שהיקפה 8:${triFigure()}`,
         'דוגמה על מספרים אחרים: 4 ריבועים בשורה יוצרים היקף 10, ו-4 ריבועים בריבוע של 2 על 2 יוצרים היקף 8. אותו שטח, היקף שונה.',
       ],
       solution: `<p>ההיקפים הם: צורה א ${pers[0]}, צורה ב ${pers[1]}, צורה ג ${pers[2]}.</p><p>ההיקף ה${ask === 'max' ? 'גדול' : 'קטן'} ביותר הוא של <b>${names[right]}</b>.</p>`,
@@ -387,13 +399,14 @@ function storyQuestion(rng, tier) {
   const t = ri(rng, 0, STORIES.length - 1);
   const s = STORIES[t];
   const [lo, hi] = tier === 2 ? [5, 18] : [12, 40];
-  const w = ri(rng, lo + 2, hi + 2);
+  let w = ri(rng, lo + 2, hi + 2);
   let h = ri(rng, lo, hi);
   while (h === w) h = ri(rng, lo, hi);
+  if (h > w) [w, h] = [h, w];
   const A = w * h; const P = 2 * (w + h);
   const answer = s.kind === 'area' ? A : P;
   const fig = labelledPolygon({ points: rect(w, h), labels: [{ side: 0, text: w }, { side: 1, text: h }], alt: 'מלבן' });
-  const ex = exampleGrid(w, h);
+  const ex = exampleGrid(w, h, A, P);
   return {
     key: `ap-story|${t}|${w}x${h}`, type: 'number', answer,
     misses: tidy(s.kind === 'area' ? [{ value: P, tag: 'ap-swap' }, { value: w + h, tag: 'ap-swap' }] : [{ value: A, tag: 'ap-swap' }, { value: w + h, tag: 'ap-two-sides' }], answer),
@@ -453,7 +466,7 @@ function fenceQuestion(rng, tier) {
 function fenceStepsQuestion(rng) {
   const known = ri(rng, 6, 16);
   let other = ri(rng, 4, 14);
-  while (other === known) other = ri(rng, 4, 14);
+  while (other >= known) other = ri(rng, 4, 14); // the known side is the length, so it is the longer one
   const A = known * other;
   const P = 2 * (known + other);
   const enough = rng() < 0.5;
@@ -517,7 +530,7 @@ function parallelogramQuestion(rng, tier) {
     prompt: 'בציור מקבילית. הקו המקווקו הוא הגובה לצלע התחתונה. כל האורכים בס"מ. מה שטח המקבילית, בסמ"ר?', show: fig.svg,
     data: { measure: 'parallelogram', figure: figData(fig), base: b, height: h, slant: sl },
     hints: [
-      'שטח מקבילית הוא צלע כפול הגובה אל אותה צלע. הגובה ניצב לצלע, והוא מסומן בזווית ישרה.',
+      'שטח מקבילית הוא צלע כפול הגובה אל אותה צלע. הגובה מאונך לצלע, והוא מסומן בזווית ישרה.',
       'אפשר לחתוך את המשולש שבקצה ולהזיז אותו לצד השני, וכך מקבלים מלבן באותו שטח, שאורכו הצלע ורוחבו הגובה.',
       'דוגמה על מספרים אחרים: מקבילית עם צלע 10 וגובה 4 אליה, השטח שלה הוא 10 × 4 = 40. הצלע הנטויה לא משמשת לחישוב.',
     ],
@@ -542,7 +555,7 @@ function triangleQuestion(rng, tier) {
     prompt: 'בציור משולש. הקו המקווקו הוא הגובה לצלע התחתונה. כל האורכים בס"מ. מה שטח המשולש, בסמ"ר?', show: fig.svg,
     data: { measure: 'triangle', figure: figData(fig), base: b, height: g.h },
     hints: [
-      'שטח משולש הוא צלע × הגובה אליה, ואז חלקי 2. הגובה ניצב לצלע ומסומן בזווית ישרה.',
+      'שטח משולש הוא צלע × הגובה אליה, ואז חלקי 2. הגובה מאונך לצלע ומסומן בזווית ישרה.',
       'שני משולשים כאלה יוצרים מלבן שאורכו הצלע ורוחבו הגובה, ולכן משולש אחד הוא חצי ממנו.',
       'דוגמה על מספרים אחרים: משולש עם צלע 10 וגובה 6 אליה: שטחו 10 × 6 = 60, ואז 60 : 2 = 30.',
     ],
@@ -555,8 +568,8 @@ const baseGenerators = [
   { skill: 'ap-rect', name: 'שטח והיקף של מלבן וריבוע', tiers: [1, 2, 3], make: rectQuestion },
   { skill: 'ap-missing', name: 'צלע חסרה לפי שטח או היקף', tiers: [2, 3], make: missingQuestion },
   { skill: 'ap-poly', name: 'היקף של מצולע', tiers: [1, 2], make: polyQuestion },
-  { skill: 'ap-lsh', name: 'שטח והיקף של צורת L', tiers: [2, 3], make: lShapeQuestion },
-  { skill: 'ap-ush', name: 'שטח והיקף של צורת U', tiers: [3], make: uShapeQuestion },
+  { skill: 'ap-lsh', name: 'שטח והיקף של צורה מורכבת משני מלבנים', tiers: [2, 3], make: lShapeQuestion },
+  { skill: 'ap-ush', name: 'שטח והיקף של צורה עם חריץ', tiers: [3], make: uShapeQuestion },
   { skill: 'ap-lst', name: 'שטח של צורה מורכבת בשלבים', tiers: [3], make: lStepsQuestion },
   { skill: 'ap-grid', name: 'שטח והיקף על רשת', tiers: [1, 2], make: gridQuestion },
   { skill: 'ap-same', name: 'אותו שטח, היקף שונה', tiers: [2, 3], make: sameAreaQuestion },

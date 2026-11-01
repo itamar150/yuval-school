@@ -2,7 +2,7 @@
 // Not the first world's forms (words <-> digits, value of a digit, build from digits, neighbours, ordering,
 // sequences, column addition): here numbers are taken apart, regrouped and compared by their parts.
 import * as V from '../visuals.js';
-import { ri, pick, sample, shuffle, ltr, num, fmt, withOptions, PLACE_OF } from './kit.js';
+import { ri, pick, sample, shuffle, ltr, num, fmt, withOptions, exampleFor, PLACE_OF } from './kit.js';
 
 export const learn = {
   text: `<p>כל ספרה במספר עומדת במקום, והמקום קובע את הערך שלה: יחידות, עשרות, מאות, אלפים, עשרות אלפים, מאות אלפים.</p>
@@ -44,7 +44,11 @@ function gapTable(n) {
   return `<div class="pv-table" dir="ltr">${cols.join('')}</div>`;
 }
 
-const ZERO_EXAMPLE = `דוגמה: ${ltr('5,000 + 20 + 8')} = ${num(5028)}. אין מאות, ולכן במקום המאות כותבים 0.`;
+const ZERO_EXAMPLES = [
+  { of: [5028], text: `דוגמה: ${ltr('5,000 + 20 + 8')} = ${num(5028)}. אין מאות, ולכן במקום המאות כותבים 0.` },
+  { of: [30406], text: `דוגמה: ${ltr('30,000 + 400 + 6')} = ${num(30406)}. אין אלפים ואין עשרות, ולכן בשני המקומות האלה כותבים 0.` },
+];
+const zeroExample = (n) => exampleFor(ZERO_EXAMPLES, [n]);
 
 // ---------- compose from an expanded form ----------
 function compose(rng, tier) {
@@ -64,7 +68,7 @@ function compose(rng, tier) {
     hints: [
       'כל חלק בפירוק שייך למקום אחר. כתבי כל חלק במקום שלו, ובמקום שבו אין חלק — כתבי 0.',
       'הנה המקומות. הסימן ? מראה מקום שאין בו חלק בפירוק. מה כותבים שם?' + gapTable(n),
-      ZERO_EXAMPLE,
+      zeroExample(n),
     ],
     solution: V.placeTable(n) + `<p>${ltr(shown.map(fmt).join(' + '))} = ${num(n)}. המקומות שבהם אין חלק מקבלים 0.</p>`,
   };
@@ -99,7 +103,7 @@ function pickForm(rng, tier) {
     hints: [
       'בפירוק כל ספרה מוכפלת בערך של המקום שלה. בדקי כל אפשרות: האם הסכום שלה הוא המספר?',
       'הנה המקומות של המספר. כל ספרה שאינה 0 נותנת חלק אחד בפירוק:' + V.placeTable(n),
-      ZERO_EXAMPLE,
+      zeroExample(n),
     ],
     solution: V.placeTable(n) + `<p>הפירוק הנכון: ${rightLabel}</p>`,
   };
@@ -128,7 +132,10 @@ function regroup(rng, tier) {
       hints: [
         'כשיש 10 או יותר מאותו מקום, אפשר להמיר: 10 מאות הן אלף אחד, 10 עשרות הן מאה אחת, וכן הלאה.',
         `מצאי את הערך של כל חלק: למשל ${countText(example.pos, example.count)} שווים ${num(example.count * unit(example.pos))}. חשבי כך כל חלק, ורק אז חברי.`,
-        `דוגמה: ${countText(2, 14)} + ${countText(0, 3)} = ${num(1400)} + ${num(3)} = ${num(1403)}.`,
+        exampleFor([
+          { of: [1403], text: `דוגמה: ${countText(2, 14)} + ${countText(0, 3)} = ${num(1400)} + ${num(3)} = ${num(1403)}.` },
+          { of: [2150], text: `דוגמה: ${countText(3, 2)} + ${countText(1, 15)} = ${num(2000)} + ${num(150)} = ${num(2150)}.` },
+        ], [n]),
       ],
       solution: `<p>${items.map((it) => `${countText(it.pos, it.count)} = ${num(it.count * unit(it.pos))}`).join('<br>')}</p><p>ביחד: ${num(n)}</p>`,
     };
@@ -158,7 +165,10 @@ function wholes(rng, tier) {
       hints: [
         `מספר ${name} הוא כמה פעמים ${num(unit(pos))} נכנס במספר. את מה שנשאר לא סופרים, כי מבקשים רק שלמים.`,
         `אפשר להפריד את הספרות שמשמאל לספרת ${name} ואת ספרת ${name} עצמה מהספרות שמימין לה. מה שבצד שמאל הוא מספר ${name}:` + split,
-        `דוגמה: ב-${fmt(7450)} יש 74 מאות שלמות (${fmt(7400)}), ונשארו 50. ספרת המאות היא 4, אבל מספר המאות הוא 74.`,
+        exampleFor([
+          { of: [7450, 74], text: `דוגמה: ב-${fmt(7450)} יש 74 מאות שלמות (${fmt(7400)}), ונשארו 50. ספרת המאות היא 4, אבל מספר המאות הוא 74.` },
+          { of: [52380, 523], text: `דוגמה: ב-${fmt(52380)} יש 523 מאות שלמות (${fmt(52300)}), ונשארו 80. ספרת המאות היא 3, אבל מספר המאות הוא 523.` },
+        ], [n, answer]),
       ],
       solution: split + `<p>מספר ${name} ${whole} הוא <b>${fmt(answer)}</b>. ספרת ${name} היא רק ${digit}.</p>`,
     };
@@ -182,11 +192,14 @@ function change(rng, tier) {
     const misses = [Math.abs(e - d), e * unit(pos)].filter((v, i, a) => v !== answer && a.indexOf(v) === i).map((value) => ({ value, tag: 'change-digit' }));
     return {
       key: `pv-change|${n}|${pos}|${e}`, type: 'number', answer, misses,
-      prompt: `במספר ${num(n)} החליפו את הספרה <b>${d}</b>, שעומדת במקום ${PLACE_OF[pos]}, בספרה <b>${e}</b>. בכמה ${grow ? 'גדל' : 'קטן'} המספר?`, show: '',
+      prompt: `במספר ${num(n)} החליפי את הספרה <b>${d}</b> שבמקום ${PLACE_OF[pos]} בספרה <b>${e}</b>. בכמה ${grow ? 'גדל' : 'קטן'} המספר?`, show: '',
       hints: [
         'ספרה שמחליפים משנה את המספר לפי הערך של המקום שלה, לא לפי הספרה עצמה.',
         'הנה המקומות. מה הערך של הספרה הישנה במקום המסומן, ומה הערך של הספרה החדשה?' + V.placeTable(n, pos),
-        `דוגמה: במספר ${num(3562)} מחליפים 5 ב-8 במקום המאות. הערך החדש הוא ${num(800)}, הישן ${num(500)}, וההפרש הוא ${num(300)} — לא 3.`,
+        exampleFor([
+          { of: [3562, 300], text: `דוגמה: במספר ${num(3562)} מחליפים 5 ב-8 במקום המאות. הערך החדש הוא ${num(800)}, הישן ${num(500)}, וההפרש הוא ${num(300)} — לא 3.` },
+          { of: [47190, 6000], text: `דוגמה: במספר ${num(47190)} מחליפים 7 ב-1 במקום האלפים. הערך החדש הוא ${num(1000)}, הישן ${num(7000)}, וההפרש הוא ${num(6000)} — לא 6.` },
+        ], [n, answer]),
       ],
       solution: V.placeTable(n, pos) + `<p>הערך הישן: ${num(d * unit(pos))}. הערך החדש: ${num(e * unit(pos))}.</p><p>${ltr(`${fmt(Math.max(d, e) * unit(pos))} − ${fmt(Math.min(d, e) * unit(pos))} = ${fmt(answer)}`)}</p>`,
     };
@@ -233,7 +246,7 @@ function forms(rng, tier) {
       answer: all.map((o, i) => (o.ok ? i : -1)).filter((i) => i >= 0),
       prompt: `אילו מהכתובים שווים למספר ${num(n)}? סמני את כולם.`, show: '',
       hints: [
-        'כל כתוב אפשר לחשב: כמה שווה כל חלק? ביחד, האם יוצא בדיוק המספר?',
+        'כל ביטוי אפשר לחשב: כמה שווה כל חלק? ביחד, האם יוצא בדיוק המספר?',
         'המירי חלקים גדולים לערך שלהם. למשל 12 מאות הן 1,200.',
         `דוגמה: ${countText(3, 5)} + ${countText(1, 20)} = ${num(5000)} + ${num(200)} = ${num(5200)}.`,
       ],
@@ -244,8 +257,8 @@ function forms(rng, tier) {
 
 // ---------- packing: whole boxes and what is left over (two answers) ----------
 const THINGS = [
-  { thing: 'חרוזים', box: 'שקיות', full: 'מלאות', each: 'אחת' }, { thing: 'כרטיסים', box: 'קופסאות', full: 'מלאות', each: 'אחת' },
-  { thing: 'מדבקות', box: 'מעטפות', full: 'מלאות', each: 'אחת' }, { thing: 'ספרים', box: 'ארגזים', full: 'מלאים', each: 'אחד' },
+  { thing: 'חרוזים', them: 'אותם', box: 'שקיות', full: 'מלאות', each: 'אחת' }, { thing: 'כרטיסים', them: 'אותם', box: 'קופסאות', full: 'מלאות', each: 'אחת' },
+  { thing: 'מדבקות', them: 'אותן', box: 'מעטפות', full: 'מלאות', each: 'אחת' }, { thing: 'ספרים', them: 'אותם', box: 'ארגזים', full: 'מלאים', each: 'אחד' },
 ];
 function pack(rng, tier) {
   const t = pick(rng, THINGS);
@@ -259,11 +272,14 @@ function pack(rng, tier) {
     return {
       key: `pv-pack|${size}|${n}`, type: 'pair', labels: [`${t.box} ${t.full}`, `${t.thing} שנשארו`], answer: [q, r],
       misses: [{ value: [r, q], tag: 'swap-pair' }, { value: [Number(top), r], tag: 'digit-vs-count' }],
-      prompt: `יש ${fmt(n)} ${t.thing}. אורזים אותם ב${t.box} של ${fmt(size)} ${t.thing} בכל ${t.each}. כמה ${t.box} ${t.full} יהיו, וכמה ${t.thing} יישארו?`, show: '',
+      prompt: `יש ${fmt(n)} ${t.thing}. אורזים ${t.them} ב${t.box} של ${fmt(size)} ${t.thing} בכל ${t.each}. כמה ${t.box} ${t.full} יהיו, וכמה ${t.thing} יישארו?`, show: '',
       hints: [
         `כל אחת מהאריזות מכילה ${fmt(size)}. שואלים כמה פעמים ${fmt(size)} נכנס ב-${fmt(n)}, ומה נשאר.`,
         `הספרות שמשמאל למקום ה${size === 10 ? 'עשרות' : size === 100 ? 'מאות' : 'אלפים'} הן מספר האריזות המלאות. מה שמימין הוא השארית:` + `<p class="num" dir="ltr">${String(n).slice(0, String(n).length - Math.log10(size))} | ${String(n).slice(String(n).length - Math.log10(size))}</p>`,
-        `דוגמה: 7,450 חרוזים ב-100 בכל שקית: 74 שקיות מלאות ו-50 חרוזים נשארים.`,
+        exampleFor([
+          { of: [7450, 74], text: 'דוגמה: 7,450 חרוזים ב-100 בכל שקית: 74 שקיות מלאות ו-50 חרוזים נשארים.' },
+          { of: [32650, 326], text: 'דוגמה: 32,650 חרוזים ב-100 בכל שקית: 326 שקיות מלאות ו-50 חרוזים נשארים.' },
+        ], [n, q]),
       ],
       solution: `<p class="num" dir="ltr">${String(n).slice(0, String(n).length - Math.log10(size))} | ${String(n).slice(String(n).length - Math.log10(size))}</p><p>${q} ${t.box} ${t.full}, ונשארו ${r} ${t.thing}.</p>`,
     };

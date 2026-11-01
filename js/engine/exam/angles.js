@@ -466,12 +466,12 @@ function drawTwoArms(rng) {
     if (!ends.every(adInGrid)) continue;
     const example = ends.map((e) => line(...V, ...e));
     return makeDrawQuestion({
-      key: `an-dr-two|${V.join(',')}|${want[0]}|${sym}|${pair.flat().join('')}`, cols: AD.cols, rows: AD.rows, marks: [{ at: V, label: 'V', color: FIG_COLORS.blue }],
+      key: `an-dr-two|${V.join(",")}|${want[0]}`, cols: AD.cols, rows: AD.rows, marks: [{ at: V, label: 'V', color: FIG_COLORS.blue }],
       prompt: `סרטטי זווית ${AD_NAME[want]} שהקודקוד שלה הוא הנקודה V: שני קווים שיוצאים מ-V.`,
       goal: { kind: 'angle2', vertex: V, want }, example,
       hints: (pic) => [
         'זווית נוצרת משתי זרועות שיוצאות מאותה נקודה, הקודקוד. כאן הקודקוד הוא V, ושתי הזרועות יוצאות ממנו.',
-        `זווית ישרה היא כמו פינה של דף: זרוע אחת הולכת לאורך קו הרשת ושנייה בניצב לה. חדה פתוחה פחות מזה, וקהה פתוחה יותר.${pic([])}`,
+        `זווית ישרה היא כמו פינה של דף: זרוע אחת הולכת לאורך קו הרשת ושנייה מאונכת לה. חדה פתוחה פחות מזה, וקהה פתוחה יותר.${pic([])}`,
         'התחילי בזרוע אחת על קו הרשת, ואז בחרי נקודה לזרוע השנייה כך שהזווית תהיה בבירור חדה, ישרה או קהה, ולא קרובה ל-90°.',
       ],
       solution: (pic) => `<p>שתי הזרועות יוצאות מ-V ויוצרות זווית ${AD_NAME[want]}:</p>${pic(solved(example))}`,

@@ -18,7 +18,7 @@
 // THE QUESTION CONTRACT. make() returns an object with
 //   key       what the question IS, independent of how it is drawn: 'pv-compose|40307', 'dg-count|6'.
 //             Must start with the skill id and a '|', at most 60 characters. The game remembers the keys she
-//             got (state.exam.seen) and does not repeat them until the pool is used up.
+//             got (state.exam.seen, as short hashes) and does not repeat them until the pool is used up.
 //   type      'number'  answer: a number
 //             'choice'  options: [{ label?, pic?, tag? }]   answer: index of the right option
 //             'multi'   options as above                    answer: sorted indexes of all right options
@@ -35,7 +35,9 @@
 // of a tier is used up, the question she saw longest ago comes back.
 import { SKILL_NAMES, MOCK_STATION } from '../../data/stations.js';
 import { pick } from './kit.js';
+import { seenHash } from '../../seenHash.js';
 import { rtlSafeQuestion } from './rtl.js';
+import { hintRepeatsQuestion } from './hintCheck.js';
 import { registerExam } from '../generators.js';
 import { TAG_TIPS } from '../diagnose.js';
 import * as placeValue from './placeValue.js';
@@ -85,7 +87,9 @@ export const skillsOf = (id) => (TOPICS[id]?.generators || []).map((g) => g.skil
 export const roundLength = (id) => (id === MOCK_STATION ? Object.keys(TOPICS).length : TIER_PLAN.length);
 
 function build(spec, station, rng, tier, topic) {
-  const q = spec.make(rng, tier);
+  let q = spec.make(rng, tier);
+  // hint 3 must be an example on other numbers: ask again (a few times) when it repeats the question
+  for (let again = 0; again < 20 && hintRepeatsQuestion(q); again++) q = spec.make(rng, tier);
   if (typeof q.key !== 'string' || !q.key.startsWith(spec.skill + '|') || q.key.length > MAX_KEY) throw new Error(`bad question key "${q.key}" from ${spec.skill}`);
   q.station = station;
   q.skill = spec.skill;
@@ -112,11 +116,11 @@ function pickQuestion(topicId, station, rng, tier, seen, taken, usedSkills, want
     const spec = pick(rng, i < ATTEMPTS / 2 && fresh.length ? fresh : specs);
     const q = build(spec, station, rng, tier, station === MOCK_STATION ? topicId : undefined);
     if (taken.has(q.key)) continue;
-    if (!seenSet.has(q.key)) return plain(q);
+    if (!seenSet.has(seenHash(q.key))) return plain(q);
     if (!pool.has(q.key)) pool.set(q.key, q);
   }
   // Everything this tier can make was seen: bring back the one seen longest ago.
-  const rank = (q) => seen.indexOf(q.key);
+  const rank = (q) => seen.indexOf(seenHash(q.key));
   const left = [...pool.values()];
   if (!left.length) throw new Error(`no question for tier ${tier} of station ${station}`);
   return plain(left.reduce((best, q) => (rank(q) < rank(best) ? q : best)));

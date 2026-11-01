@@ -207,7 +207,7 @@ function fillMissing(rng, tier) {
       const left = Math.max(...visible.filter((i) => i < h));
       return {
         ...base, type: 'number', answer: v(h),
-        prompt: 'אחת מהשנתות במקום שמסומן ב-? חסר בה המספר. איזה מספר צריך להיות כתוב שם?',
+        prompt: 'אחת השנתות מסומנת בסימן שאלה. איזה מספר צריך להיות כתוב שם?',
         misses: missesOf(v(h), [[v(left) + 1, 'nl-jump-one'], [v(h - 1), 'nl-count'], [v(h + 1), 'nl-count']]),
       };
     }

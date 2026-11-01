@@ -10,6 +10,7 @@ globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), se
 
 const { TOPICS, TIER_PLAN, makeExamRound, makeExamSimilar } = await import('../js/engine/exam/index.js');
 const { makeRng } = await import('../js/engine/generators.js');
+const { seenHash } = await import('../js/seenHash.js');
 const { check, TAG_TIPS } = await import('../js/engine/diagnose.js');
 const { SKILL_NAMES } = await import('../js/data/stations.js');
 const AP = await import('../js/engine/exam/areaPerimeter.js');
@@ -143,8 +144,8 @@ test('a round has no repeats once she has seen questions, until the pool of a ti
     for (let r = 0; r < 6; r++) {
       const round = makeExamRound(st, makeRng(r + 1000 * st), seen);
       assert.equal(new Set(round.map((q) => q.key)).size, 8);
-      round.forEach((q) => assert.ok(!seen.includes(q.key), `${q.key} was seen`));
-      seen.push(...round.map((q) => q.key));
+      round.forEach((q) => assert.ok(!seen.includes(seenHash(q.key)), `${q.key} was seen`));
+      seen.push(...round.map((q) => seenHash(q.key)));
     }
   }
 });

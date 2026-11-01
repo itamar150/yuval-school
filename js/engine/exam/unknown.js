@@ -1,9 +1,8 @@
-// Exam station 108, מגדל הנעלם: finding the missing number. The unknown (a box, or the letter x in the hard
-// tier) sits in every position; the way to it is the inverse operation, and the check is substituting.
+// Exam station 108, מגדל הנעלם: finding the missing number. The unknown (always a box, never a letter) sits in every position; the way to it is the inverse operation, and the check is substituting.
 import { ri, pick, ltr, num, fmt, withOptions } from './kit.js';
 
 const BOX = '□';
-const symbolFor = (rng, tier) => (tier === 3 && rng() < 0.6 ? 'x' : BOX);
+const symbolFor = () => BOX;
 const isWhole = (v) => Number.isInteger(v) && v >= 0;
 
 // ---------- one operation, the unknown in any place ----------
@@ -94,7 +93,7 @@ function simpleQuestion(rng, tier, skill) {
       return {
         ...shared, type: 'number', answer: x,
         misses: isWhole(same) && same !== x ? [{ value: same, tag }] : [],
-        prompt: sym === 'x' ? 'מצאי את x.' : `כתבי את המספר שחסר במקום ה-${BOX}.`,
+        prompt: `כתבי את המספר שחסר במקום ה-${BOX}.`,
         show: ltr(f.text(sym, k, x)),
         solution: `<p>${ltr(f.text(sym, k, x))}</p><p>הפעולה ההפוכה: ${ltr(f.inv(k, x))}</p><p>${checkLine(form, k, x, sym)}</p>`,
       };
@@ -105,7 +104,7 @@ function simpleQuestion(rng, tier, skill) {
     const { options, answer } = withOptions(rng, { label: num(x) }, list.map((v) => ({ label: num(v), tag: v === same ? tag : undefined })));
     return {
       ...shared, type: 'choice', options, answer,
-      prompt: `איזה מספר מתאים במקום ה-${sym === 'x' ? 'x' : BOX}? אפשר לבדוק כל מספר בהצבה.`,
+      prompt: `איזה מספר מתאים במקום ה-${BOX}? אפשר לבדוק כל מספר בהצבה.`,
       show: ltr(f.text(sym, k, x)),
       solution: `<p>${ltr(f.text(sym, k, x))}</p><p>הפעולה ההפוכה: ${ltr(f.inv(k, x))}</p><p>${checkLine(form, k, x, sym)}</p>`,
     };
@@ -147,7 +146,7 @@ function twoStep(rng, tier) {
     const eqText = f.text(sym, a, b, c);
     return {
       key: `unk-two|${name}|${a}|${xx}|${b}`, type: 'number', answer: xx, misses,
-      prompt: sym === 'x' ? 'מצאי את x. הפעולה ההפוכה צריכה כאן שני צעדים.' : `כתבי את המספר שחסר במקום ה-${BOX}. צריך כאן שני צעדים.`,
+      prompt: `כתבי את המספר שחסר במקום ה-${BOX}. צריך כאן שני צעדים.`,
       show: ltr(eqText),
       hints: [
         'כדי להגיע אל הנעלם מבטלים את הפעולות בסדר הפוך: מה שנעשה אחרון מתבטל ראשון.',
@@ -194,7 +193,7 @@ function bothSides(rng, tier) {
     const eqText = f.text(sym, a, c, d);
     return {
       key: `unk-both|${name}|${a}|${c}|${d}`, type: 'number', answer: x, misses,
-      prompt: sym === 'x' ? 'מצאי את x.' : `כתבי את המספר שחסר במקום ה-${BOX}.`,
+      prompt: `כתבי את המספר שחסר במקום ה-${BOX}.`,
       show: ltr(eqText),
       hints: [
         'בשוויון יש שני צדדים והם שווים. קודם מחשבים את הצד שאין בו נעלם, כולל כל המספרים שבו. אחרי זה נשארת משוואה פשוטה.',
@@ -209,7 +208,7 @@ function bothSides(rng, tier) {
 export const learn = {
   text: `<p>כשחסר מספר בתרגיל, מחפשים אותו בעזרת <b>הפעולה ההפוכה</b>: חיבור וחיסור הפוכים זה לזה, וגם כפל וחילוק.</p>
     <p>למשל ${ltr(`${BOX} + 80,000 = 87,592`)}: אם הנעלם ועוד 80,000 נותנים 87,592, אז הנעלם הוא ${ltr('87,592 − 80,000 = 7,592')}.</p>
-    <p>תמיד אפשר לבדוק: מציבים את התשובה במקום הנעלם, ובודקים שהתרגיל נכון. לפעמים הנעלם נכתב באות, כמו x.</p>`,
+    <p>תמיד אפשר לבדוק: מציבים את התשובה במקום הנעלם, ובודקים שהתרגיל נכון.</p>`,
   figure: () => bar('add1', 80_000, 7592),
 };
 

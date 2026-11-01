@@ -578,6 +578,16 @@ await page.waitForSelector('.map-screen');
 ok((await exists('.marker[data-id="101"].done')) && (await exists('.marker.here[data-id="102"]')), 'the recommendation moves to the next station');
 ok(await exists('.marker.here .cv-item') || (await exists('.marker.done')), 'the exam character wears its own prizes');
 
+// an abandoned round: the questions she already answered count as seen, the unanswered ones do not
+const seenBefore = (await state()).exam.seen.length;
+await play(102);
+await page.click('#learn-go');
+await solveAny(types, []);
+await solveAny(types, []);
+await exitMission();
+ok((await state()).exam.seen.length === seenBefore + 2, `an abandoned round remembers its 2 answered questions (${seenBefore} -> ${(await state()).exam.seen.length})`);
+ok((await state()).exam.seen.every((h) => typeof h === 'string' && h.length === 7), 'the remembered questions are stored as 7-character hashes');
+
 // station 110: picture cards, multi, steps. Play rounds until every input type has been seen.
 let sawCards = false;
 for (let round = 0; round < 8; round++) {

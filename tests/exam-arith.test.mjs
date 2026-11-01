@@ -267,14 +267,12 @@ const solvesLoose = (eq, v) => { try { return solves(eq, v); } catch { return fa
 test('108: the unknown, checked by substituting the answer back into the equation', () => {
   const forms = new Set();
   const seen = {};
-  let letters = 0;
   everyQuestion(108, (q, g, tier) => {
     seen[g.skill] = (seen[g.skill] || 0) + 1;
     forms.add(q.key.split('|')[1]);
     const shown = text(q.show);
-    assert.equal(shown.includes('x'), /x/.test(shown) && tier === 3, 'only the hardest tier uses the letter x');
-    if (shown.includes('x')) letters++;
-    assert.ok(/[□x]/.test(shown) && (shown.match(/[□x]/g) || []).length === 1, 'exactly one unknown');
+    assert.ok(!/x/.test(shown + text(q.prompt) + text(q.solution) + q.hints.map(text).join(' ')), 'the unknown is always the box, never the letter x');
+    assert.ok((shown.match(/□/g) || []).length === 1, 'exactly one unknown');
     if (q.type === 'choice') {
       q.options.forEach((o, i) => {
         if (i === q.answer) assert.ok(solves(q.show, num(text(o.label))), `${q.key}: the right option solves it`);
@@ -290,6 +288,5 @@ test('108: the unknown, checked by substituting the answer back into the equatio
     assert.ok(text(q.solution).includes('בדיקה'), 'the solution checks by substituting');
   });
   assert.equal(Object.keys(seen).length, 4, JSON.stringify(seen));
-  assert.ok(letters > 100, 'the letter x appears in the hard tier');
   for (const f of ['add1', 'add2', 'sub1', 'sub2', 'mul1', 'mul2', 'div1', 'div2']) assert.ok(forms.has(f), `unknown in position ${f}`);
 });

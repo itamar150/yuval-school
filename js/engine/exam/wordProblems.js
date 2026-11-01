@@ -61,9 +61,9 @@ const FRAMES = [
   {
     id: 'cine', skill: 'wp-mul', ops: ['×', '−'], unit: 'מושבים', wrongUnit: 'כרטיסים',
     nums: (rng, big) => { const x = ri(rng, big ? 8 : 4, big ? 15 : 9); const y = ri(rng, big ? 10 : 6, big ? 20 : 12); return [x, y, ri(rng, 10, x * y - 10)]; },
-    story: (x, y, z) => [`באולם קולנוע יש ${x} שורות, ובכל שורה ${y} מושבים.`, `נמכרו כרטיסים ל-${z} מושבים.`],
+    story: (x, y, z) => [`באולם קולנוע יש ${x} שורות, ובכל שורה ${y} מושבים.`, `באולם הזה נמכרו כרטיסים ל-${z} מושבים.`],
     ask: 'כמה מושבים נשארו פנויים?', q1: 'כמה מושבים יש באולם?',
-    say: (n, u) => `באולם נשארו ${n} ${u} פנויים.`, extra: (v) => `בקולנוע יש ${v} אולמות.`, range: [3, 6],
+    say: (n, u) => `באולם נשארו ${n} ${u} פנויים.`, extra: (v) => `הקולנוע פתוח ${v} ימים בשבוע.`, range: [3, 6],
   },
   {
     id: 'run', skill: 'wp-mul', ops: ['×', '−r'], unit: 'מטרים', wrongUnit: 'הקפות',
@@ -178,7 +178,7 @@ function build(rng, tier, frame) {
       const [lo, hi] = frame.range || [3, 9];
       extraValue = ri(rng, lo, hi);
       extraWrong = s2 + extraValue;
-      if (used.has(extraWrong)) continue;
+      if (used.has(extraWrong) || [x, y, z].includes(extraValue)) continue; // the extra number differs from every number in the story
     }
     return { x, y, z, s1, s2, wrongOp, extraValue, extraWrong };
   }
