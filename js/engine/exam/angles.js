@@ -2,7 +2,7 @@
 // opposite and adjacent angles in a quadrilateral, and the compass rose.
 // Every picture is drawn from coordinates (figures.js) and the coordinates stay in `data` so tests can check them.
 // Drawn angles are always clearly one kind: an acute one is at most 80 degrees, an obtuse one at least 100.
-import { polygonFigure, angleFigure, anglesLegend, compassRose, COMPASS, regularPolygon, FIG_COLORS } from '../figures.js';
+import { polygonFigure, angleFigure, anglesLegend, compassRose, COMPASS, regularPolygon, FIG_COLORS, COLOR_WORDS } from '../figures.js';
 import { classOf as drawClass } from '../drawCheck.js';
 import { drawQuestion as makeDrawQuestion, line, solved, guide, SYMMETRIES } from './draw.js';
 import { ri, pick, sample, shuffle, ltr, withOptions } from './kit.js';
@@ -187,7 +187,6 @@ const POLYS = {
 const POLY_POOL = { 1: ['triRight', 'triObtuse', 'triAcute', 'rect', 'parallelogram'], 2: ['triRight', 'triObtuse', 'rect', 'parallelogram', 'trapezoid', 'rtrap', 'house', 'quad'], 3: ['rtrap', 'house', 'quad', 'pentagon', 'hexagon', 'trapezoid', 'regular', 'parallelogram'] };
 const PLURAL = { acute: 'חדות', right: 'ישרות', obtuse: 'קהות' };
 const kindLetter = { acute: 'A', right: 'R', obtuse: 'O' };
-const LET = 'ABCDEFGH';
 const turnFor = (rng) => ri(rng, 12, 78) + 90 * ri(rng, 0, 3);
 
 function countQuestion(rng, tier) {
@@ -204,7 +203,7 @@ function countQuestion(rng, tier) {
     const solved = polygonFigure({ points: pts, rotate: turn, size: 200, marks: pts.map((_, i) => ({ vertex: i, kind: 'auto' })) });
     const misses = [...new Set(['acute', 'right', 'obtuse'].filter((k) => k !== ask).map((k) => kinds.filter((x) => x === k).length))]
       .filter((v) => v !== answer).map((value) => ({ value, tag: 'an-count-mixup' }));
-    const list = (k) => kinds.map((x, i) => (x === k ? LET[i] : null)).filter(Boolean).join(', ') || 'אין';
+    const howMany = (k) => kinds.filter((x) => x === k).length;
     return {
       key: `an-count|${kinds.map((k) => kindLetter[k]).join('')}|${ask[0]}`, type: 'number', answer, misses,
       prompt: `כמה זוויות ${PLURAL[ask]} יש בצורה?`, show: fig.svg,
@@ -214,7 +213,7 @@ function countQuestion(rng, tier) {
         `הנה אותה צורה, עם סימון בכל זווית. ריבוע קטן פירושו זווית ישרה:${solved.svg}`,
         kinds.length === 4 && kinds.every((k) => k === 'right') ? 'דוגמה על צורה אחרת: במשולש שיש בו זווית אחת ישרה, שתי הזוויות האחרות חדות.' : 'דוגמה על צורה אחרת: במלבן כל ארבע הזוויות ישרות, ולכן יש בו 4 זוויות ישרות ו-0 חדות או קהות.',
       ],
-      solution: `<p>זוויות ישרות: ${list('right')}. זוויות חדות: ${list('acute')}. זוויות קהות: ${list('obtuse')}.</p><p>התשובה: <b>${answer}</b>.</p>${solved.svg}`,
+      solution: `<p>זוויות ישרות: ${howMany('right')}. זוויות חדות: ${howMany('acute')}. זוויות קהות: ${howMany('obtuse')}.</p><p>התשובה: <b>${answer}</b>.</p>${solved.svg}`,
     };
   }
   throw new Error('no polygon for angle counting');
@@ -227,73 +226,89 @@ const QUADS = {
   tz: (rng) => { const x = ri(rng, 0, 3); return [[0, 0], [8, 0], [x + 4, 3], [x, 3]]; },
   gq: (rng) => { for (;;) { const p = convexRandom(rng, 4); if (p) return p; } },
 };
-function quadFig(rng) {
+// A quadrilateral whose four corners are four dots of four different colours (in a random order): the questions name
+// the angles by colour. spec.colors[i] is the colour key of corner i.
+const QUAD_COLORS = ['red', 'blue', 'green', 'orange'];
+const cornerDots = (colors) => colors.map((c, i) => ({ at: i, color: FIG_COLORS[c], r: 8 }));
+function quadSpec(rng) {
   const pts = QUADS[pick(rng, Object.keys(QUADS))](rng);
-  return polygonFigure({ points: pts, rotate: turnFor(rng), size: 190 });
+  return { pts, turn: turnFor(rng), colors: shuffle(rng, QUAD_COLORS) };
 }
-const wordAngle = (c) => `זווית ${c}`;
-const quadHints = [
+const quadFig = ({ pts, turn, colors }) => polygonFigure({ points: pts, rotate: turn, size: 190, dots: cornerDots(colors) });
+const colorKey = (colors) => colors.map((c) => c[0]).join('');
+const adjective = (c) => 'ה' + COLOR_WORDS[c].f; // "האדומה"
+const angleName = (c) => 'הזווית ' + adjective(c); // "הזווית האדומה"
+// A fixed rectangle with red, blue, green and orange corners in order, for the worked example in the hints.
+const EXAMPLE_QUAD = () => polygonFigure({ points: [[0, 0], [7, 0], [7, 4], [0, 4]], rotate: 20, size: 150, dots: cornerDots(QUAD_COLORS) }).svg;
+const SUB = (fig) => [
   'זוויות נגדיות: הקודקודים שלהן לא על אותה צלע. זוויות סמוכות: הקודקודים שלהן על אותה צלע, כלומר הן שכנות.',
-  'הנה מרובע ABCD. הצלעות הן AB, BC, CD ו-DA. כל קודקוד שייך לשתי צלעות, ושכן על אחת מהן.',
-  'דוגמה על מרובע אחר, PQRS: הזוויות P ו-Q סמוכות כי שניהם על הצלע PQ. הזוויות P ו-R נגדיות כי אין צלע שמחברת אותן.',
+  `בציור יש מרובע, ובכל קודקוד שלו נקודה בצבע אחר. כל קודקוד נמצא על שתי צלעות, ולכן יש לו שני שכנים: מגיעים אליהם בצעד אחד לאורך צלע. הקודקוד הרביעי, שאין צלע שמחברת אליו, הוא הנגדי.${fig.svg}`,
+  `דוגמה על מרובע אחר: במלבן שבציור, הזווית האדומה והזווית הכחולה סמוכות כי הקודקודים שלהן על אותה צלע. הזווית האדומה והזווית הירוקה נגדיות כי אין צלע שמחברת את הקודקודים שלהן.${EXAMPLE_QUAD()}`,
 ];
-const SUB = (fig) => [quadHints[0], `${quadHints[1]}${fig.svg}`, quadHints[2]];
 
 function oppQuestion(rng) {
   const i = ri(rng, 0, 3);
-  const fig = quadFig(rng);
+  const spec = quadSpec(rng);
+  const fig = quadFig(spec);
+  const c = spec.colors;
   const right = (i + 2) % 4;
-  const others = [0, 1, 2, 3].filter((x) => x !== i).sort((a, b) => a - b);
-  const { options, answer } = withOptions(rng, { label: wordAngle(LET[right]) }, others.filter((x) => x !== right).map((x) => ({ label: wordAngle(LET[x]), tag: 'an-adj-opp' })));
+  const others = [0, 1, 2, 3].filter((x) => x !== i).sort((x, y) => x - y);
+  const { options, answer } = withOptions(rng, { label: angleName(c[right]) }, others.filter((x) => x !== right).map((x) => ({ label: angleName(c[x]), tag: 'an-adj-opp' })));
   return {
-    key: `an-opp|${LET[i]}`, type: 'choice', options, answer,
-    prompt: `במרובע ABCD, איזו זווית נגדית לזווית ${LET[i]}?`, show: fig.svg,
-    data: { ask: i, right, points: fig.points },
+    key: `an-opp|${i}|${colorKey(c)}`, type: 'choice', options, answer,
+    prompt: `במרובע שבציור, איזו זווית נגדית לזווית ${adjective(c[i])}?`, show: fig.svg,
+    data: { ask: i, right, points: fig.points, colors: c },
     hints: SUB(fig),
-    solution: `<p>זווית ${LET[right]} נגדית לזווית ${LET[i]}, כי הקודקודים ${LET[i]} ו-${LET[right]} לא נמצאים על אותה צלע.</p><p>שתי הזוויות האחרות יושבות על צלעות משותפות עם ${LET[i]}, ולכן הן סמוכות.</p>`,
+    solution: `<p>${angleName(c[right])} נגדית לזווית ${adjective(c[i])}, כי הקודקודים שלהן לא נמצאים על אותה צלע.</p><p>שתי הזוויות האחרות יושבות על צלעות משותפות עם ${angleName(c[i])}, ולכן הן סמוכות.</p>`,
   };
 }
 function adjQuestion(rng) {
   const i = ri(rng, 0, 3);
-  const fig = quadFig(rng);
+  const spec = quadSpec(rng);
+  const fig = quadFig(spec);
+  const c = spec.colors;
   const others = [0, 1, 2, 3].filter((x) => x !== i);
   const adj = [(i + 1) % 4, (i + 3) % 4];
   return {
-    key: `an-adj|${LET[i]}`, type: 'multi',
-    options: others.map((x) => ({ label: wordAngle(LET[x]), ...(adj.includes(x) ? {} : { tag: 'an-adj-opp' }) })),
+    key: `an-adj|${i}|${colorKey(c)}`, type: 'multi',
+    options: others.map((x) => ({ label: angleName(c[x]), ...(adj.includes(x) ? {} : { tag: 'an-adj-opp' }) })),
     answer: others.map((x, k) => (adj.includes(x) ? k : -1)).filter((k) => k >= 0),
-    prompt: `במרובע ABCD, בחרי את כל הזוויות הסמוכות לזווית ${LET[i]}.`, show: fig.svg,
-    data: { ask: i, adj, points: fig.points },
+    prompt: `במרובע שבציור, בחרי את כל הזוויות הסמוכות לזווית ${adjective(c[i])}.`, show: fig.svg,
+    data: { ask: i, adj, points: fig.points, colors: c },
     hints: SUB(fig),
-    solution: `<p>הקודקוד ${LET[i]} נמצא על הצלעות ${LET[i]}${LET[(i + 1) % 4]} ו-${LET[(i + 3) % 4]}${LET[i]}. לכן הזוויות הסמוכות לו הן ${LET[adj[0]]} ו-${LET[adj[1]]}.</p>`,
+    solution: `<p>הקודקוד של ${angleName(c[i])} נמצא על שתי צלעות, וכל אחת מהן מגיעה לקודקוד אחר. לכן הזוויות הסמוכות לה הן ${angleName(c[adj[0]])} ו${angleName(c[adj[1]])}.</p>`,
   };
 }
 function pairKindQuestion(rng) {
-  const [i, j] = sample(rng, [0, 1, 2, 3], 2).sort((a, b) => a - b);
-  const fig = quadFig(rng);
+  const [i, j] = sample(rng, [0, 1, 2, 3], 2).sort((x, y) => x - y);
+  const spec = quadSpec(rng);
+  const fig = quadFig(spec);
+  const c = spec.colors;
   const opposite = (j - i) % 2 === 0;
   const { options, answer } = withOptions(rng, { label: opposite ? 'נגדיות' : 'סמוכות' }, [{ label: opposite ? 'סמוכות' : 'נגדיות', tag: 'an-adj-opp' }]);
   return {
-    key: `an-pairkind|${LET[i]}${LET[j]}`, type: 'choice', options, answer,
-    prompt: `במרובע ABCD, הזוויות ${LET[i]} ו-${LET[j]} הן זוויות...`, show: fig.svg,
-    data: { pair: [i, j], opposite, points: fig.points },
+    key: `an-pairkind|${i}${j}|${colorKey(c)}`, type: 'choice', options, answer,
+    prompt: `במרובע שבציור, ${angleName(c[i])} ו${angleName(c[j])} הן זוויות...`, show: fig.svg,
+    data: { pair: [i, j], opposite, points: fig.points, colors: c },
     hints: SUB(fig),
-    solution: opposite ? `<p>הקודקודים ${LET[i]} ו-${LET[j]} לא נמצאים על אותה צלע, ולכן הזוויות נגדיות.</p>` : `<p>הקודקודים ${LET[i]} ו-${LET[j]} נמצאים על אותה צלע, ולכן הזוויות סמוכות.</p>`,
+    solution: opposite ? `<p>הקודקודים של ${angleName(c[i])} ו${angleName(c[j])} לא נמצאים על אותה צלע, ולכן הזוויות נגדיות.</p>` : `<p>הקודקודים של ${angleName(c[i])} ו${angleName(c[j])} נמצאים על אותה צלע, ולכן הזוויות סמוכות.</p>`,
   };
 }
 function pairCountQuestion(rng) {
   const adjacent = rng() < 0.5;
   const answer = adjacent ? 4 : 2;
-  const fig = quadFig(rng);
+  const spec = quadSpec(rng);
+  const fig = quadFig(spec);
+  const diagonals = polygonFigure({ points: spec.pts, rotate: spec.turn, size: 190, dots: cornerDots(spec.colors), segments: [{ from: 0, to: 2, color: FIG_COLORS.red, width: 2.5 }, { from: 1, to: 3, color: FIG_COLORS.blue, width: 2.5 }] });
   return {
-    key: `an-pcount|${adjacent ? 'adj' : 'opp'}`, type: 'number', answer,
+    key: `an-pcount|${adjacent ? 'adj' : 'opp'}|${colorKey(spec.colors)}`, type: 'number', answer,
     misses: [{ value: 6, tag: 'an-pair-all' }, { value: adjacent ? 2 : 4, tag: 'an-adj-opp' }],
-    prompt: `כמה זוגות של זוויות ${adjacent ? 'סמוכות' : 'נגדיות'} יש במרובע ABCD?`, show: fig.svg,
-    data: { adjacent, points: fig.points },
+    prompt: `כמה זוגות של זוויות ${adjacent ? 'סמוכות' : 'נגדיות'} יש במרובע?`, show: fig.svg,
+    data: { adjacent, points: fig.points, colors: spec.colors },
     hints: SUB(fig),
     solution: adjacent
-      ? '<p>זוג של זוויות סמוכות הוא זוג שהקודקודים שלו על אותה צלע. יש 4 צלעות, ולכן 4 זוגות: AB, BC, CD ו-DA.</p>'
-      : '<p>זוג של זוויות נגדיות הוא זוג שהקודקודים שלו לא על אותה צלע. יש 2 זוגות כאלה: A עם C, ו-B עם D.</p>',
+      ? '<p>זוג של זוויות סמוכות הוא זוג שהקודקודים שלו על אותה צלע. לכל אחת מ-4 הצלעות יש זוג כזה בשני קצותיה, ולכן יש 4 זוגות.</p>'
+      : `<p>זוג של זוויות נגדיות הוא זוג שהקודקודים שלו לא על אותה צלע. אלה שני הקצוות של כל אחד מהאלכסונים: יש 2 זוגות כאלה.</p>${diagonals.svg}`,
   };
 }
 
@@ -437,15 +452,15 @@ function drawArm(rng, tier) {
       if (m) ends.push(line(...V, V[0] + sgn * perp[0] * m, V[1] + sgn * perp[1] * m));
     }
     return makeDrawQuestion({
-      key: `an-dr-arm|${V.join(',')}|${arm.join(',')}|${want[0]}`, cols: AD.cols, rows: AD.rows, fixed: [line(...V, ...A)], marks: [{ at: V, label: 'V', color: FIG_COLORS.blue }],
-      prompt: `הקטע האדום הוא זרוע אחת של זווית שהקודקוד שלה הוא הנקודה V. סרטטי זרוע שנייה שיוצאת מהנקודה V, כך שתתקבל זווית ${AD_NAME[want]}.`,
+      key: `an-dr-arm|${V.join(',')}|${arm.join(',')}|${want[0]}`, cols: AD.cols, rows: AD.rows, fixed: [line(...V, ...A)], marks: [{ at: V, color: FIG_COLORS.blue }],
+      prompt: `הקטע האדום הוא זרוע אחת של זווית, והקודקוד שלה הוא הנקודה הכחולה. סרטטי זרוע שנייה שיוצאת מהנקודה הכחולה, כך שתתקבל זווית ${AD_NAME[want]}.`,
       goal: { kind: 'angle', vertex: V, arm, want }, example: [line(...V, ...Q)],
       hints: (pic) => [
-        'זווית חדה קטנה מ-90°. זווית ישרה היא בדיוק 90°, כמו פינה של דף. זווית קהה גדולה מ-90° וקטנה מ-180°. הזרוע השנייה יוצאת מהקודקוד V.',
+        'זווית חדה קטנה מ-90°. זווית ישרה היא בדיוק 90°, כמו פינה של דף. זווית קהה גדולה מ-90° וקטנה מ-180°. הזרוע השנייה יוצאת מהקודקוד, הנקודה הכחולה.',
         `הקו המקווקו מאונך לזרוע האדומה, ולכן הוא יוצר איתה זווית ישרה. זרוע שבין האדום לבין המקווקו נותנת זווית חדה, וזרוע שמעבר למקווקו נותנת זווית קהה:${pic(guide(ends, FIG_COLORS.green))}`,
-        'זרוע שנמשכת לאורך הזרוע האדומה (לאותו כיוון או להפוך) אינה יוצרת זווית. צריך זרוע בכיוון אחר, שיוצאת מ-V.',
+        'זרוע שנמשכת לאורך הזרוע האדומה (לאותו כיוון או להפוך) אינה יוצרת זווית. צריך זרוע בכיוון אחר, שיוצאת מהנקודה הכחולה.',
       ],
-      solution: (pic) => `<p>הזרוע השנייה יוצאת מ-V ויוצרת זווית ${AD_NAME[want]} עם הזרוע האדומה:</p>${pic(solved([line(...V, ...Q)]))}`,
+      solution: (pic) => `<p>הזרוע השנייה יוצאת מהנקודה הכחולה ויוצרת זווית ${AD_NAME[want]} עם הזרוע האדומה:</p>${pic(solved([line(...V, ...Q)]))}`,
     });
   }
 }
@@ -466,15 +481,15 @@ function drawTwoArms(rng) {
     if (!ends.every(adInGrid)) continue;
     const example = ends.map((e) => line(...V, ...e));
     return makeDrawQuestion({
-      key: `an-dr-two|${V.join(",")}|${want[0]}`, cols: AD.cols, rows: AD.rows, marks: [{ at: V, label: 'V', color: FIG_COLORS.blue }],
-      prompt: `סרטטי זווית ${AD_NAME[want]} שהקודקוד שלה הוא הנקודה V: שני קווים שיוצאים מ-V.`,
+      key: `an-dr-two|${V.join(",")}|${want[0]}`, cols: AD.cols, rows: AD.rows, marks: [{ at: V, color: FIG_COLORS.blue }],
+      prompt: `סרטטי זווית ${AD_NAME[want]} שהקודקוד שלה הוא הנקודה הכחולה: שני קווים שיוצאים מהנקודה הכחולה.`,
       goal: { kind: 'angle2', vertex: V, want }, example,
       hints: (pic) => [
-        'זווית נוצרת משתי זרועות שיוצאות מאותה נקודה, הקודקוד. כאן הקודקוד הוא V, ושתי הזרועות יוצאות ממנו.',
+        'זווית נוצרת משתי זרועות שיוצאות מאותה נקודה, הקודקוד. כאן הקודקוד הוא הנקודה הכחולה, ושתי הזרועות יוצאות ממנה.',
         `זווית ישרה היא כמו פינה של דף: זרוע אחת הולכת לאורך קו הרשת ושנייה מאונכת לה. חדה פתוחה פחות מזה, וקהה פתוחה יותר.${pic([])}`,
         'התחילי בזרוע אחת על קו הרשת, ואז בחרי נקודה לזרוע השנייה כך שהזווית תהיה בבירור חדה, ישרה או קהה, ולא קרובה ל-90°.',
       ],
-      solution: (pic) => `<p>שתי הזרועות יוצאות מ-V ויוצרות זווית ${AD_NAME[want]}:</p>${pic(solved(example))}`,
+      solution: (pic) => `<p>שתי הזרועות יוצאות מהנקודה הכחולה ויוצרות זווית ${AD_NAME[want]}:</p>${pic(solved(example))}`,
     });
   }
 }

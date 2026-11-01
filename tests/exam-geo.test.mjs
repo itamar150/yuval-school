@@ -386,29 +386,31 @@ test('107 an-count: the count is recomputed from the polygon corners, and every 
 });
 
 const same = (n, i, j) => (j - i + n) % n === 1 || (i - j + n) % n === 1; // two corners are on the same side
-test('107 opposite and adjacent angles follow the textbook definitions on the drawn quadrilateral', () => {
-  const L = 'ABCD';
+const WORD_KEY = { 'האדומה': 'red', 'הכחולה': 'blue', 'הירוקה': 'green', 'הכתומה': 'orange' };
+const cornersNamed = (q, text) => [...plain(text).matchAll(/ה(?:אדומה|כחולה|ירוקה|כתומה)/g)].map((m) => q.data.colors.indexOf(WORD_KEY[m[0]]));
+test('107 opposite and adjacent angles follow the textbook definitions on the drawn quadrilateral, named by colour', () => {
   ofSkill(107, 'an-opp', (q) => {
     const pts = asPts(q.data.points);
     assert.equal(pts.length, 4);
+    assert.equal(new Set(q.data.colors).size, 4);
     const i = q.data.ask;
-    const rightLetter = /זווית ([A-D])/.exec(q.options[q.answer].label)[1];
-    const j = L.indexOf(rightLetter);
+    assert.deepEqual(cornersNamed(q, q.prompt), [i]);
+    const [j] = cornersNamed(q, q.options[q.answer].label);
     assert.ok(!same(4, i, j) && i !== j, 'opposite: not on one side');
-    q.options.forEach((o, k) => { if (k !== q.answer) assert.ok(same(4, i, L.indexOf(/([A-D])$/.exec(o.label)[1])), 'a wrong option is adjacent'); });
-    assert.ok(q.prompt.includes(`לזווית ${L[i]}`));
+    q.options.forEach((o, k) => { if (k !== q.answer) assert.ok(same(4, i, cornersNamed(q, o.label)[0]), 'a wrong option is adjacent'); });
   });
   ofSkill(107, 'an-adj', (q) => {
     const i = q.data.ask;
-    const letters = q.options.map((o) => L.indexOf(/([A-D])$/.exec(o.label)[1]));
-    assert.ok(!letters.includes(i));
-    assert.deepEqual(q.answer, letters.map((j, k) => (same(4, i, j) ? k : -1)).filter((k) => k >= 0));
+    assert.deepEqual(cornersNamed(q, q.prompt), [i]);
+    const corners = q.options.map((o) => cornersNamed(q, o.label)[0]);
+    assert.ok(!corners.includes(i));
+    assert.deepEqual(q.answer, corners.map((j, k) => (same(4, i, j) ? k : -1)).filter((k) => k >= 0));
     assert.equal(q.answer.length, 2);
   });
   ofSkill(107, 'an-pairkind', (q) => {
     const [i, j] = q.data.pair;
     assert.equal(q.options[q.answer].label, same(4, i, j) ? 'סמוכות' : 'נגדיות');
-    assert.ok(q.prompt.includes(`${L[i]} ו-${L[j]}`));
+    assert.deepEqual(cornersNamed(q, q.prompt), [i, j]);
   });
   ofSkill(107, 'an-pcount', (q) => {
     const all = [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]];

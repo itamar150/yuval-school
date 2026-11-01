@@ -4,7 +4,9 @@
 // ({ svg, points, ... }) so a test can check the geometry without looking at the picture.
 import { fmt } from './hebrewNumbers.js';
 
-export const FIG_COLORS = { line: '#33415c', fill: '#e8f1ff', red: '#e53935', blue: '#1e6fd9', green: '#2e9d5b', shade: '#ffb74d', soft: '#c9d7f0' };
+export const FIG_COLORS = { line: '#33415c', fill: '#e8f1ff', red: '#e53935', blue: '#1e6fd9', green: '#2e9d5b', shade: '#ffb74d', soft: '#c9d7f0', orange: '#f57c00' };
+// The colour words a question may use for a dot, a segment or an angle, by colour key. m: masculine, f: feminine (נקודה, זווית).
+export const COLOR_WORDS = { red: { m: 'אדום', f: 'אדומה' }, blue: { m: 'כחול', f: 'כחולה' }, green: { m: 'ירוק', f: 'ירוקה' }, orange: { m: 'כתום', f: 'כתומה' } };
 const r2 = (x) => Math.round(x * 100) / 100;
 const pt = ([x, y]) => ({ x: r2(x), y: r2(y) });
 const LETTERS = 'ABCDEFGHIJKLMNOP';
@@ -55,7 +57,7 @@ function resolve(ref, pts) {
 
 // spec: { points: [[x, y]...] in any units, rotate (degrees), size, labels (true or array of letters),
 //   segments: [{ from, to, color, width, tick, dash }], marks: [{ vertex, kind: 'auto' | 'right' | 'arc' }],
-//   dots: [{ at, label, color }], fill, alt }
+//   dots: [{ at, label, color, r }], fill, alt }  labels: true gives the corners letters; the default is no letters.
 // Returns { svg, points: [{x, y}], segments: [{ from, to, a, b, color }], dots: [{ at, a }] } in picture units.
 export function polygonFigure(spec) {
   const { points, rotate = 0, size = 200, pad = 24, segments = [], marks = [], dots = [], fill = FIG_COLORS.fill, alt = 'ציור' } = spec;
@@ -89,11 +91,11 @@ export function polygonFigure(spec) {
   verts.forEach((p) => parts.push(`<circle cx="${r2(p[0])}" cy="${r2(p[1])}" r="3.5" fill="${FIG_COLORS.line}"/>`));
   const outDots = dots.map((d, i) => {
     const p = refs[2 * segments.length + i];
-    parts.push(`<circle cx="${r2(p[0])}" cy="${r2(p[1])}" r="4.5" fill="${d.color || FIG_COLORS.blue}"/>`);
+    parts.push(`<circle cx="${r2(p[0])}" cy="${r2(p[1])}" r="${d.r || 4.5}" fill="${d.color || FIG_COLORS.blue}"${d.r ? ' stroke="#fff" stroke-width="2"' : ''}/>`);
     if (d.label) parts.push(label(p, centroid, d.label, 13, true));
-    return { at: d.at, a: pt(p) };
+    return { at: d.at, a: pt(p), color: d.color || FIG_COLORS.blue };
   });
-  const names = Array.isArray(spec.labels) ? spec.labels : spec.labels === false ? null : LETTERS.split('');
+  const names = Array.isArray(spec.labels) ? spec.labels : spec.labels === true ? LETTERS.split('') : null;
   if (names) verts.forEach((p, i) => parts.push(label(p, centroid, names[i], 16, false)));
   return {
     svg: `<svg class="fig" viewBox="0 0 ${size} ${size}" role="img" aria-label="${alt}" direction="ltr">${parts.join('')}</svg>`,

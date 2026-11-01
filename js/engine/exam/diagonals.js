@@ -123,9 +123,9 @@ function segmentOf(rng, shape, kind) {
   return { from: i, to: { mid: [j, (j + 1) % n] } };
 }
 
-function drawn(rng, shape, kind, { size = 150, labels = false } = {}) {
+function drawn(rng, shape, kind, { size = 150 } = {}) {
   const s = segmentOf(rng, shape, kind);
-  const fig = polygonFigure({ points: shape.points, rotate: slant(rng, shape.points), size, labels, segments: [{ from: s.from, to: s.to, color: FIG_COLORS.red }] });
+  const fig = polygonFigure({ points: shape.points, rotate: slant(rng, shape.points), size, segments: [{ from: s.from, to: s.to, color: FIG_COLORS.red }] });
   return { fig, kind, code: shape.code, seg: s, data: { kind, code: shape.code, points: fig.points, segment: fig.segments[0] } };
 }
 
@@ -193,7 +193,7 @@ function kindOf(rng, tier) {
   const kind = pick(rng, kinds);
   const shape = tier === 3 ? (rng() < 0.5 ? arrowShape() : dartShape()) : tier === 2 ? randomShape(rng, pick(rng, [5, 6])) : randomShape(rng, pick(rng, [4, 5]));
   const useKind = shape.concave && (kind === 'midline' || kind === 'vmid') ? 'side' : kind;
-  const d = drawn(rng, shape, useKind, { size: 190, labels: true });
+  const d = drawn(rng, shape, useKind, { size: 190 });
   const truth = useKind === 'diagonal' ? 0 : useKind === 'side' ? 1 : 2;
   const names = ['אלכסון', 'צלע של המצולע', 'לא אלכסון ולא צלע'];
   const wrongTag = (idx) => (idx === 0 ? (useKind === 'side' ? 'side-as-diagonal' : 'midline-as-diagonal') : 'kind-mixup');
@@ -210,30 +210,31 @@ function kindOf(rng, tier) {
 }
 
 // ---------- how many diagonals does the polygon have? ----------
-const LET = 'ABCDEFGHIJ';
-const pairName = ([i, j]) => `${LET[i]}${LET[j]}`;
-const diagonalsList = (n) => diagonalPairs(n).map(pairName).join(', ');
+const diagonalSegs = (n, only) => diagonalPairs(n).filter(([i, j]) => only === undefined || i === only || j === only).map(([i, j]) => ({ from: i, to: j }));
+// The corner whose diagonals are drawn is marked with a blue dot, so the text can say "the blue corner".
+const blueCorner = { at: 0, color: FIG_COLORS.blue, r: 7 };
 function count(rng, tier) {
   const dart = tier === 3 && rng() < 0.3;
   const n = dart ? 4 : pick(rng, tier === 1 ? [4, 5] : tier === 2 ? [5, 6] : [6, 7, 8]);
   const shape = dart ? dartShape() : randomShape(rng, n);
   const rot = slant(rng, shape.points);
-  const fig = polygonFigure({ points: shape.points, rotate: rot, size: 190, labels: true });
+  const fig = polygonFigure({ points: shape.points, rotate: rot, size: 190 });
   const answer = (n * (n - 3)) / 2;
   const misses = [{ value: n, tag: 'count-sides' }, { value: n - 3, tag: 'one-vertex' }];
   if (dart) misses.unshift({ value: 1, tag: 'concave-one' });
   const named = misses.filter((m, i) => m.value !== (n * (n - 3)) / 2 && misses.findIndex((x) => x.value === m.value) === i);
-  const first = polygonFigure({ points: shape.points, rotate: rot, size: 190, labels: true, segments: diagonalPairs(n).filter(([i]) => i === 0).map(([i, j]) => ({ from: i, to: j })) });
+  const first = polygonFigure({ points: shape.points, rotate: rot, size: 190, segments: diagonalSegs(n, 0), dots: [blueCorner] });
+  const all = polygonFigure({ points: shape.points, rotate: rot, size: 190, segments: diagonalSegs(n).map((sg) => ({ ...sg, width: 2.5 })) });
   return {
     key: `dg-count|${dart ? 'dart' : n}`, type: 'number', answer, misses: named,
     prompt: 'כמה אלכסונים יש במצולע?', show: fig.svg,
     data: { n, points: fig.points, concave: dart },
     hints: [
       'אלכסון מחבר שני קודקודים שאינם שכנים. אפשר לספור אותם קודקוד אחר קודקוד, ולא לספור אותו אלכסון פעמיים.',
-      `הנה האלכסונים שיוצאים מהקודקוד A בלבד. אחר כך עוברים לקודקוד B, וכך הלאה, בלי לחזור על אלכסון שכבר נספר.${first.svg}`,
-      `דוגמה: במחומש ABCDE האלכסונים הם AC, AD, BD, BE, CE — חמישה. ${dart ? 'גם במרובע קעור יש 2 אלכסונים; אחד מהם יוצא מחוץ לצורה, אבל הוא עדיין אלכסון.' : ''}`,
+      `הנה האלכסונים שיוצאים מהקודקוד הכחול בלבד. אחר כך עוברים לקודקוד הבא, וכך הלאה, בלי לחזור על אלכסון שכבר נספר.${first.svg}`,
+      `${n === 5 ? 'דוגמה על צורה אחרת: במשושה יוצאים 3 אלכסונים מכל קודקוד. ' + ltr('6 × 3 = 18') + ', אבל כל אלכסון נספר פעמיים, פעם מכל קצה שלו, ולכן ' + ltr('18 : 2 = 9') + ' אלכסונים. ' : 'דוגמה: במחומש יוצאים 2 אלכסונים מכל קודקוד. ' + ltr('5 × 2 = 10') + ', אבל כל אלכסון נספר פעמיים, פעם מכל קצה שלו, ולכן ' + ltr('10 : 2 = 5') + ' אלכסונים. '}${dart ? 'גם במרובע קעור יש 2 אלכסונים; אחד מהם יוצא מחוץ לצורה, אבל הוא עדיין אלכסון.' : ''}`,
     ],
-    solution: `<p>האלכסונים: ${diagonalsList(n)}.</p><p>ביחד <b>${answer}</b> אלכסונים.</p>`,
+    solution: `<p>מכל קודקוד יוצאים ${n - 3} אלכסונים, ויש ${n} קודקודים: ${ltr(`${n} × ${n - 3} = ${n * (n - 3)}`)}. כל אלכסון נספר פעמיים, פעם מכל קצה שלו, ולכן ${ltr(`${n * (n - 3)} : 2 = ${answer}`)}.</p><p>ביחד <b>${answer}</b> אלכסונים.</p>${all.svg}`,
   };
 }
 
@@ -244,8 +245,8 @@ function fromVertex(rng, tier) {
   const shape = withFigure ? randomShape(rng, n) : null;
   const answer = n - 3;
   const rot = withFigure ? slant(rng, shape.points) : 0;
-  const fig = withFigure ? polygonFigure({ points: shape.points, rotate: rot, size: 180, labels: true }) : null;
-  const solved = withFigure ? polygonFigure({ points: shape.points, rotate: rot, size: 180, labels: true, segments: diagonalPairs(n).filter(([i]) => i === 0).map(([i, j]) => ({ from: i, to: j })) }) : null;
+  const fig = withFigure ? polygonFigure({ points: shape.points, rotate: rot, size: 180 }) : null;
+  const solved = withFigure ? polygonFigure({ points: shape.points, rotate: rot, size: 180, segments: diagonalSegs(n, 0), dots: [blueCorner] }) : null;
   return {
     key: `dg-vertex|${n}`, type: 'number', answer,
     misses: [{ value: n - 1, tag: 'vertex-all' }, { value: n - 2, tag: 'vertex-all' }, { value: n, tag: 'count-sides' }].filter((m) => m.value !== answer),
@@ -254,9 +255,9 @@ function fromVertex(rng, tier) {
     hints: [
       'מקודקוד אחד אפשר לחבר לכל קודקוד אחר, חוץ מעצמו וחוץ משני השכנים שלו, כי אליהם מגיעות צלעות.',
       `מספר הקודקודים שווה למספר הצלעות. מתוכם מורידים את הקודקוד עצמו ועוד שני שכנים: ${n} − 3.`,
-      'דוגמה: במחומש יש 5 קודקודים. מקודקוד A אפשר להגיע ל-C ול-D בלבד, ולכן יוצאים 2 אלכסונים.',
+      n === 5 ? 'דוגמה על צורה אחרת: במשושה יש 6 קודקודים. מקודקוד אחד לא מחברים אותו לעצמו ולא לשני השכנים שלו, ולכן נשארים 3 קודקודים שאליהם יוצאים אלכסונים: 3 אלכסונים.' : 'דוגמה: במחומש יש 5 קודקודים. מקודקוד אחד לא מחברים אותו לעצמו ולא לשני השכנים שלו, ולכן נשארים 2 קודקודים שאליהם יוצאים אלכסונים: 2 אלכסונים.',
     ],
-    solution: `${solved ? solved.svg : ''}<p>${ltr(`${n} − 3 = ${answer}`)}</p>`,
+    solution: `${solved ? `${solved.svg}<p>האלכסונים שיוצאים מהקודקוד הכחול מסומנים באדום.</p>` : ''}<p>${ltr(`${n} − 3 = ${answer}`)}</p>`,
   };
 }
 
@@ -282,15 +283,17 @@ const NAME_ORDER = ['parallelogram', 'rectangle', 'rhombus', 'square', 'kite'];
 const propSentence = (shape, prop) => (prop === 'one' ? `${ARTICLE[shape]} אחד האלכסונים חוצה את השני.` : `${ARTICLE[shape]} האלכסונים ${PROP_TEXT[prop]}.`);
 const TRUE_FALSE_TAG = { equal: 'equal-always', perp: 'perp-always', bisect: 'bisect-always' };
 
-// A quadrilateral with both diagonals and their meeting point M. Ticks show equal halves.
+// A quadrilateral with both diagonals (the red one and the blue one) and a dot where they meet. Ticks show equal halves.
 const quadShape = (rng, name) => { const pts = NAMED[name](rng); return { pts, rot: slant(rng, pts) }; };
 function quadFigure({ pts, rot }, name, ticks) {
   const m = { cross: [0, 2, 1, 3] };
-  const seg = (from, to, tick = 0) => ({ from, to, color: FIG_COLORS.blue, tick });
-  // Ticks mark the equal halves: A-M and M-C (the diagonal AC), B-M and M-D (the diagonal BD).
+  const seg = (from, to, color, tick = 0) => ({ from, to, color, tick });
+  // Ticks mark the equal halves: the two halves of the red diagonal (corners 0 and 2), and of the blue one (corners 1 and 3).
   const t = { parallelogram: [1, 2], rhombus: [1, 2], rectangle: [1, 1], square: [1, 1], kite: [0, 1] }[name];
-  const segs = ticks ? [seg(0, m, t[0]), seg(m, 2, t[0]), seg(1, m, t[1]), seg(m, 3, t[1])] : [seg(0, 2), seg(1, 3)];
-  return polygonFigure({ points: pts, rotate: rot, size: 190, labels: true, segments: segs, dots: [{ at: m, label: 'M' }] });
+  const R = FIG_COLORS.red;
+  const B = FIG_COLORS.blue;
+  const segs = ticks ? [seg(0, m, R, t[0]), seg(m, 2, R, t[0]), seg(1, m, B, t[1]), seg(m, 3, B, t[1])] : [seg(0, 2, R), seg(1, 3, B)];
+  return polygonFigure({ points: pts, rotate: rot, size: 190, segments: segs, dots: [{ at: m, color: FIG_COLORS.line, r: 5.5 }] });
 }
 
 function property(rng, tier) {
@@ -308,7 +311,7 @@ function property(rng, tier) {
     data: { shape, prop, truth },
     hints: [
       'חשבי על הציור של הצורה עם שני האלכסונים. מה קורה בנקודה שבה הם נפגשים, ומה אורכם?',
-      `הנה ${QUAD_NAMES[shape]} עם האלכסונים שלו. הסימונים הקצרים מראים קטעים שווים:${fig.svg}`,
+      `הנה ${QUAD_NAMES[shape]} עם האלכסונים שלו, האדום והכחול. הסימונים הקצרים מראים קטעים שווים:${fig.svg}`,
       `מה שנכון תמיד ב${QUAD_NAMES[shape]}: ` + (shape === 'kite' ? 'אחד האלכסונים חוצה את השני.' : alwaysOf(shape) + '.'),
     ],
     solution: `<p>${truth ? 'המשפט נכון.' : 'המשפט אינו נכון.'}</p><p>ב${QUAD_NAMES[shape]}: ` + (shape === 'kite' ? 'אחד האלכסונים חוצה את השני, אבל הם לא חוצים זה את זה, ולא תמיד שווים.' : alwaysOf(shape) + '.') + `</p>${fig.svg}`,
@@ -339,6 +342,9 @@ function whichShape(rng) {
 }
 
 // ---------- half a diagonal ----------
+// The red diagonal joins corners 0 and 2, the blue one corners 1 and 3. ask: AM, CM (from the meeting point to an end of the red
+// diagonal), BM, DM (to an end of the blue one), BD (the whole blue diagonal). The child sees no letters; the names stay in data.
+const WHERE = 'מה האורך מנקודת המפגש של האלכסונים עד קצה האלכסון';
 function half(rng, tier) {
   const name = pick(rng, tier === 1 ? ['parallelogram', 'rectangle', 'rhombus', 'square'] : ['rectangle', 'square']);
   const len = 2 * ri(rng, tier === 1 ? 3 : 5, tier === 1 ? 10 : 30);
@@ -347,21 +353,22 @@ function half(rng, tier) {
   const shape = quadShape(rng, name);
   const fig = quadFigure(shape, name, false);
   const solved = quadFigure(shape, name, true);
-  const seg = (x) => `<span dir="ltr">${x}</span>`;
-  const third = ask === 'BD' ? `ב${QUAD_NAMES[name]} שני האלכסונים שווים באורכם, ולכן ${seg('BD')} שווה ל-${seg('AC')}.`
-    : (ask === 'AM' || ask === 'CM') ? `${seg(ask)} הוא חצי מ-${seg('AC')}: מחלקים ב-2.`
-      : `ב${QUAD_NAMES[name]} האלכסונים שווים, ולכן ${seg('BD')} שווה ל-${seg('AC')}. ו-${seg(ask)} הוא חצי מ-${seg('BD')}.`;
+  const redHalf = ask === 'AM' || ask === 'CM';
+  const question = ask === 'BD' ? 'מה האורך של האלכסון הכחול?' : `${WHERE} ${redHalf ? 'האדום' : 'הכחול'}?`;
+  const third = ask === 'BD' ? `ב${QUAD_NAMES[name]} שני האלכסונים שווים באורכם, ולכן האלכסון הכחול שווה לאדום.`
+    : redHalf ? 'הקטע מנקודת המפגש עד קצה האלכסון האדום הוא חצי מהאלכסון האדום: מחלקים ב-2.'
+      : `ב${QUAD_NAMES[name]} האלכסונים שווים, ולכן האלכסון הכחול שווה לאדום. והקטע עד קצה הכחול הוא חצי ממנו.`;
   return {
     key: `dg-half|${name}|${ask}|${len}`, type: 'number', answer,
     misses: ask === 'BD' ? [{ value: len / 2, tag: 'half-wrong' }] : [{ value: len, tag: 'half-forgot' }, { value: len * 2, tag: 'half-forgot' }],
-    prompt: `${ARTICLE[name]} ${seg('ABCD')} האלכסונים נפגשים בנקודה M. האורך של ${seg('AC')} הוא ${len} ס"מ. מה האורך של ${seg(ask)}?`, show: fig.svg,
+    prompt: `${ARTICLE[name]} האלכסונים נפגשים בנקודה שבציור. האלכסון האדום אורכו ${len} ס"מ. ${question}`, show: fig.svg,
     data: { shape: name, ask, len, points: fig.points },
     hints: [
-      `ב${QUAD_NAMES[name]} האלכסונים חוצים זה את זה, ולכן נקודת המפגש M היא האמצע של כל אלכסון.`,
+      `ב${QUAD_NAMES[name]} האלכסונים חוצים זה את זה, ולכן נקודת המפגש היא האמצע של כל אלכסון.`,
       `הנה הציור עם הקטעים השווים מסומנים:${solved.svg}`,
       third,
     ],
-    solution: `${solved.svg}<p>${ask === 'BD' ? `${seg('BD')} = ${seg('AC')} = ${len} ס"מ.` : (ask === 'AM' || ask === 'CM') ? `${ltr(`${len} : 2 = ${answer}`)} ס"מ.` : `${seg('BD')} = ${len} ס"מ, ולכן ${seg(ask)} = ${ltr(`${len} : 2 = ${answer}`)} ס"מ.`}</p>`,
+    solution: `${solved.svg}<p>${ask === 'BD' ? `האלכסון הכחול שווה לאדום: ${len} ס"מ.` : redHalf ? `${ltr(`${len} : 2 = ${answer}`)} ס"מ.` : `האלכסון הכחול שווה לאדום: ${len} ס"מ, ולכן החצי שלו הוא ${ltr(`${len} : 2 = ${answer}`)} ס"מ.`}</p>`,
   };
 }
 
@@ -369,29 +376,31 @@ function half(rng, tier) {
 function stepsDiagonals(rng) {
   const rect = rng() < 0.5;
   const name = rect ? 'rectangle' : 'rhombus';
-  const len = 2 * ri(rng, 4, 25);
-  const other = 2 * ri(rng, 3, 20);
+  // In the rhombus picture the red diagonal is the long one, so its length must be the larger.
+  const first = 2 * ri(rng, 4, 25);
+  const second = 2 * ri(rng, 3, 20);
+  const len = rect ? first : Math.max(first, second) + (first === second ? 2 : 0);
+  const other = rect ? second : Math.min(first, second);
   const shape = quadShape(rng, name);
   const fig = quadFigure(shape, name, false);
   const solved = quadFigure(shape, name, true);
-  const seg = (s) => `<span dir="ltr">${s}</span>`;
   const correct = rect ? 'חוצים זה את זה' : 'מאונכים זה לזה';
   const { options, answer } = withOptions(rng, { label: correct }, (rect ? ['מאונכים זה לזה', 'קטנים מהצלעות'] : ['שווים באורכם', 'מקבילים זה לזה']).map((label) => ({ label })));
   const steps = rect
-    ? [{ prompt: `מה האורך של ${seg('BD')}?`, type: 'number' }, { prompt: `מה האורך של ${seg('BM')}?`, type: 'number' }, { prompt: 'מה עוד נכון תמיד באלכסוני מלבן?', type: 'choice', options }]
-    : [{ prompt: `מה האורך של ${seg('AM')}?`, type: 'number' }, { prompt: `מה האורך של ${seg('BM')}?`, type: 'number' }, { prompt: 'מה נכון תמיד באלכסוני מעוין (בנוסף לכך שהם חוצים זה את זה)?', type: 'choice', options }];
+    ? [{ prompt: 'מה האורך של האלכסון הכחול?', type: 'number' }, { prompt: `${WHERE} הכחול?`, type: 'number' }, { prompt: 'מה עוד נכון תמיד באלכסוני מלבן?', type: 'choice', options }]
+    : [{ prompt: `${WHERE} האדום?`, type: 'number' }, { prompt: `${WHERE} הכחול?`, type: 'number' }, { prompt: 'מה נכון תמיד באלכסוני מעוין (בנוסף לכך שהם חוצים זה את זה)?', type: 'choice', options }];
   return {
     key: `dg-steps|${name}|${len}${rect ? '' : '|' + other}`, type: 'steps', steps,
     answer: rect ? [len, len / 2, answer] : [len / 2, other / 2, answer],
-    prompt: rect ? `ב${QUAD_NAMES[name]} ABCD האלכסונים נפגשים בנקודה M. האורך של ${seg('AC')} הוא ${len} ס"מ.` : `במעוין ABCD האלכסונים נפגשים בנקודה M. האורך של ${seg('AC')} הוא ${len} ס"מ, והאורך של ${seg('BD')} הוא ${other} ס"מ.`,
+    prompt: rect ? `ב${QUAD_NAMES[name]} האלכסונים נפגשים בנקודה שבציור. האלכסון האדום אורכו ${len} ס"מ.` : `במעוין האלכסונים נפגשים בנקודה שבציור. האלכסון האדום אורכו ${len} ס"מ, והאלכסון הכחול אורכו ${other} ס"מ.`,
     show: fig.svg,
     data: { shape: name, len, other, points: fig.points },
     hints: [
-      `ב${QUAD_NAMES[name]} האלכסונים חוצים זה את זה, ולכן M היא האמצע של כל אחד מהם.`,
+      `ב${QUAD_NAMES[name]} האלכסונים חוצים זה את זה, ולכן נקודת המפגש היא האמצע של כל אחד מהם.`,
       `הנה הציור עם הקטעים השווים מסומנים:${solved.svg}`,
-      rect ? 'במלבן שני האלכסונים שווים באורכם. מצאי קודם את BD, ואחר כך חצי ממנו.' : 'במעוין האלכסונים אינם שווים. כל אחד נחצה לשניים בנפרד.',
+      rect ? 'במלבן שני האלכסונים שווים באורכם. מצאי קודם את אורך האלכסון הכחול, ואחר כך חצי ממנו.' : 'במעוין האלכסונים אינם שווים. כל אחד נחצה לשניים בנפרד.',
     ],
-    solution: `${solved.svg}<p>${rect ? `${seg('BD')} = ${len}, ${seg('BM')} = ${len / 2}.` : `${seg('AM')} = ${len / 2}, ${seg('BM')} = ${other / 2}.`}</p><p>${rect ? 'באלכסוני מלבן: חוצים זה את זה, ושווים באורכם.' : 'באלכסוני מעוין: חוצים זה את זה וגם מאונכים זה לזה.'}</p>`,
+    solution: `${solved.svg}<p>${rect ? `האלכסון הכחול שווה לאדום: ${len}. החצי שלו: ${len / 2}.` : `מנקודת המפגש עד קצה האדום: ${len / 2}. עד קצה הכחול: ${other / 2}.`}</p><p>${rect ? 'באלכסוני מלבן: חוצים זה את זה, ושווים באורכם.' : 'באלכסוני מעוין: חוצים זה את זה וגם מאונכים זה לזה.'}</p>`,
   };
 }
 
@@ -449,15 +458,15 @@ function drawVertexDiagonals(rng, tier) {
   const mine = diagonalPairs(n).filter(([i, j]) => i === v || j === v).map(([i, j]) => line(...pts[i], ...pts[j]));
   const sides = pts.map((p, i) => line(...p, ...pts[(i + 1) % n]));
   return drawQuestion({
-    key: `dg-dr-vertex|${code}|${sym}|${at}|${v}`, cols: GRID.cols, rows: GRID.rows, shape: pts, marks: [{ at: pts[v], label: 'A', color: FIG_COLORS.red }],
-    prompt: 'במצולע על הרשת מסומן קודקוד A. סרטטי את כל האלכסונים שיוצאים מהקודקוד A, ורק אותם.',
+    key: `dg-dr-vertex|${code}|${sym}|${at}|${v}`, cols: GRID.cols, rows: GRID.rows, shape: pts, marks: [{ at: pts[v], color: FIG_COLORS.blue }],
+    prompt: 'במצולע על הרשת מסומן קודקוד בכחול. סרטטי את כל האלכסונים שיוצאים מהקודקוד המסומן בכחול, ורק אותם.',
     goal: { kind: 'set', segs: mine, sides }, example: mine,
     hints: (pic) => [
-      'מהקודקוד A מחברים לכל קודקוד אחר, חוץ מ-A עצמו ומשני השכנים שלו, כי אליהם מגיעות צלעות.',
+      'מהקודקוד הכחול מחברים לכל קודקוד אחר, חוץ ממנו עצמו וחוץ משני השכנים שלו, כי אליהם מגיעות צלעות.',
       `מספר האלכסונים שיוצאים מקודקוד אחד הוא מספר הקודקודים פחות 3. כאן ${n} − 3 = ${n - 3}.${pic([])}`,
-      'סמני בעיניים את שני השכנים של A. כל קודקוד אחר חוץ מהם הוא קצה של אלכסון.',
+      'סמני בעיניים את שני השכנים של הקודקוד הכחול. כל קודקוד אחר חוץ מהם הוא קצה של אלכסון.',
     ],
-    solution: (pic) => `<p>${n} − 3 = ${n - 3} אלכסונים יוצאים מהקודקוד A:</p>${pic(solved(mine))}`,
+    solution: (pic) => `<p>${ltr(`${n} − 3 = ${n - 3}`)} אלכסונים יוצאים מהקודקוד הכחול:</p>${pic(solved(mine))}`,
   });
 }
 
@@ -473,15 +482,15 @@ function drawSquare(rng, tier) {
   const sides = [line(...A, ...B), line(...B, ...C), line(...C, ...D), line(...D, ...A)];
   const diag = line(...A, ...C);
   return drawQuestion({
-    key: `dg-dr-square|${hx},${hy}`, cols: 8, rows: 8, fixed: [diag], marks: [{ at: M, label: 'M', color: FIG_COLORS.blue }],
-    prompt: 'הקטע האדום הוא אלכסון של ריבוע, והנקודה M היא האמצע שלו. השלימי את הריבוע: סרטטי את ארבע הצלעות שלו.',
+    key: `dg-dr-square|${hx},${hy}`, cols: 8, rows: 8, fixed: [diag], marks: [{ at: M, color: FIG_COLORS.blue }],
+    prompt: 'הקטע האדום הוא אלכסון של ריבוע, והנקודה הכחולה היא האמצע שלו. השלימי את הריבוע: סרטטי את ארבע הצלעות שלו.',
     goal: { kind: 'set', segs: sides, ignore: [diag] }, example: sides,
     hints: (pic) => [
-      'בריבוע שני האלכסונים שווים באורכם, חוצים זה את זה ומאונכים זה לזה. כלומר האלכסון השני עובר דרך M, מאונך לאדום, ואורכו כמו האדום.',
-      `הקודקודים החסרים הם בקצוות האלכסון השני. הוא מאונך לאדום ועובר דרך M, וכל חצי שלו באורך כמו חצי הקטע האדום.${pic([])}`,
+      'בריבוע שני האלכסונים שווים באורכם, חוצים זה את זה ומאונכים זה לזה. כלומר האלכסון השני עובר דרך הנקודה הכחולה, מאונך לאדום, ואורכו כמו האדום.',
+      `הקודקודים החסרים הם בקצוות האלכסון השני. הוא מאונך לאדום ועובר דרך הנקודה הכחולה, וכל חצי שלו באורך כמו חצי הקטע האדום.${pic([])}`,
       `הנה האלכסון השני בקו מקווקו. הקודקודים החסרים הם בקצוותיו:${pic(guide([line(...B, ...D)]))}`,
     ],
-    solution: (pic) => `<p>האלכסון השני מאונך לראשון ועובר דרך M. מחברים את ארבעת הקודקודים:</p>${pic(solved(sides))}`,
+    solution: (pic) => `<p>האלכסון השני מאונך לראשון ועובר דרך הנקודה הכחולה. מחברים את ארבעת הקודקודים:</p>${pic(solved(sides))}`,
   });
 }
 

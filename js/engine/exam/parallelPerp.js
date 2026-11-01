@@ -336,8 +336,9 @@ const crossOf = (u, v) => u[0] * v[1] - u[1] * v[0];
 // "3 across and 2 down", for a segment read from its left end to its right end.
 function stepsText([x1, y1, x2, y2]) {
   const [dx, dy] = x2 > x1 || (x2 === x1 && y2 > y1) ? [x2 - x1, y2 - y1] : [x1 - x2, y1 - y2];
-  const across = dx ? `${dx} משבצות ימינה` : '';
-  const vertical = dy > 0 ? `${dy} משבצות למטה` : dy < 0 ? `${-dy} משבצות למעלה` : '';
+  const cells = (n) => (n === 1 ? 'משבצת אחת' : `${n} משבצות`);
+  const across = dx ? `${cells(dx)} ימינה` : '';
+  const vertical = dy > 0 ? `${cells(dy)} למטה` : dy < 0 ? `${cells(-dy)} למעלה` : '';
   return [across, vertical].filter(Boolean).join(' ו-');
 }
 
@@ -374,13 +375,13 @@ function drawParallel(rng, tier) {
     if (!example) continue;
     const red = line(...A, ...B);
     return drawQuestion({
-      key: `pp-dr-par|${A.join(',')},${B.join(',')}|${P ? P.join(',') : '-'}`, cols: DG.cols, rows: DG.rows, fixed: [red], marks: P ? [{ at: P, label: 'P', color: FIG_COLORS.blue }] : [],
-      prompt: P ? 'סרטטי קו אחד מקביל לקטע האדום, שעובר דרך הנקודה P. אורכו לפחות כאורך הקטע האדום.' : 'סרטטי קו אחד מקביל לקטע האדום. הוא צריך להיות במקום אחר, לא על אותו קו, ואורכו לפחות כאורך הקטע האדום.',
+      key: `pp-dr-par|${A.join(',')},${B.join(',')}|${P ? P.join(',') : '-'}`, cols: DG.cols, rows: DG.rows, fixed: [red], marks: P ? [{ at: P, color: FIG_COLORS.blue }] : [],
+      prompt: P ? 'סרטטי קו אחד מקביל לקטע האדום, שעובר דרך הנקודה הכחולה. אורכו לפחות כאורך הקטע האדום.' : 'סרטטי קו אחד מקביל לקטע האדום. הוא צריך להיות במקום אחר, לא על אותו קו, ואורכו לפחות כאורך הקטע האדום.',
       goal: { kind: 'line', rel: 'par', dir: d, through: P, given: red, minLen: len }, example: [example],
       hints: (pic) => [
         'קווים מקבילים הולכים באותו כיוון ולא נפגשים לעולם. על הרשת מסרטטים מקביל כשמתקדמים באותם צעדים בדיוק.',
         `הקטע האדום מתקדם ${stepsText(red)}. הנה המדרגות שלו:${pic(staircase(red))}`,
-        P ? `מהנקודה P מתקדמים באותם צעדים: ${stepsText(red)}, ומחברים.` : `בוחרים נקודת התחלה כלשהי שאינה על הקו האדום, ומתקדמים משם באותם צעדים: ${stepsText(red)}.`,
+        P ? `מהנקודה הכחולה מתקדמים באותם צעדים: ${stepsText(red)}, ומחברים.` : `בוחרים נקודת התחלה כלשהי שאינה על הקו האדום, ומתקדמים משם באותם צעדים: ${stepsText(red)}.`,
       ],
       solution: (pic) => `<p>הקו המקביל מתקדם באותם צעדים כמו הקטע האדום: ${stepsText(red)}.</p>${pic(solved([example]))}`,
     });
@@ -400,15 +401,15 @@ function drawPerpendicular(rng, tier) {
     if (!example) continue;
     const red = line(...A, ...B);
     return drawQuestion({
-      key: `pp-dr-perp|${A.join(',')},${B.join(',')}|${P.join(',')}`, cols: DG.cols, rows: DG.rows, fixed: [red], marks: [{ at: P, label: 'P', color: FIG_COLORS.blue }],
-      prompt: 'הנקודה P נמצאת על הקטע האדום. סרטטי קו אחד מאונך לקטע האדום, שעובר דרך הנקודה P. אורכו לפחות כאורך שתי משבצות.',
+      key: `pp-dr-perp|${A.join(',')},${B.join(',')}|${P.join(',')}`, cols: DG.cols, rows: DG.rows, fixed: [red], marks: [{ at: P, color: FIG_COLORS.blue }],
+      prompt: 'הנקודה הכחולה נמצאת על הקטע האדום. סרטטי קו אחד מאונך לקטע האדום, שעובר דרך הנקודה הכחולה. אורכו לפחות כאורך שתי משבצות.',
       goal: { kind: 'line', rel: 'perp', dir: d, through: P, minLen: 2 }, example: [example],
       hints: (pic) => [
         'קווים מאונכים נפגשים בזווית ישרה של 90°, כמו הפינה של דף.',
         `הקטע האדום מתקדם ${stepsText(red)}. הנה המדרגות שלו. כדי לקבל מאונך מחליפים בין מספר הצעדים לרוחב לבין מספר הצעדים לגובה, ואחד מהם הופך כיוון:${pic(staircase(red))}`,
         'דוגמה: אם קטע מתקדם 2 משבצות ימינה ו-1 למטה, קו מאונך אליו מתקדם 1 משבצת ימינה ו-2 משבצות למעלה (או 1 שמאלה ו-2 למטה).',
       ],
-      solution: (pic) => `<p>הקו המאונך מתקדם ${stepsText(example)}, והוא נפגש עם הקטע האדום בזווית ישרה בנקודה P:</p>${pic(solved([example]))}`,
+      solution: (pic) => `<p>הקו המאונך מתקדם ${stepsText(example)}, והוא נפגש עם הקטע האדום בזווית ישרה בנקודה הכחולה:</p>${pic(solved([example]))}`,
     });
   }
 }

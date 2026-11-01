@@ -17,8 +17,6 @@ export const solved = (segs) => segs.map((s) => asLine(s, FIG_COLORS.green, fals
 // spec: { key, prompt, cols, rows, shape?, fixed? [[x1,y1,x2,y2]], marks? [{ at, label }], goal, example [[x1,y1,x2,y2]],
 //   hints: (picture) => [h1, h2, h3]   picture(lines) returns the grid with those lines drawn,
 //   solution: (picture) => html }
-// A single Latin letter in a Hebrew sentence (A, M, P, V) is isolated, so a comma next to it stays in place.
-const isolate = (html) => html.split(/(<svg[\s\S]*?<\/svg>)/).map((part, i) => (i % 2 ? part : part.replace(/(^|[^\w>"])([A-Z])(?![\w"])/g, '$1<bdi dir="ltr">$2</bdi>'))).join('');
 
 export function drawQuestion(spec) {
   const data = {
@@ -30,10 +28,10 @@ export function drawQuestion(spec) {
   };
   const picture = (lines, extra) => gridPicture(data, lines, extra);
   return {
-    key: spec.key, type: 'draw', prompt: isolate(spec.prompt), show: '',
+    key: spec.key, type: 'draw', prompt: spec.prompt, show: '',
     answer: spec.example, data,
-    hints: spec.hints(picture).map(isolate),
-    solution: isolate(spec.solution(picture)),
+    hints: spec.hints(picture),
+    solution: spec.solution(picture),
   };
 }
 

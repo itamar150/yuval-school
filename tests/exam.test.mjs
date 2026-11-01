@@ -401,7 +401,7 @@ test('110: at least 40 different questions, and the shapes are drawn slanted', (
 // ---------- figures ----------
 test('figures: rotation keeps the shape, labels and ticks are where the coordinates say', () => {
   const square = [[0, 0], [10, 0], [10, 10], [0, 10]];
-  const fig = F.polygonFigure({ points: square, rotate: 33, size: 200, segments: [{ from: 0, to: 2, color: '#e53935' }, { from: { mid: [0, 1] }, to: { mid: [2, 3] }, color: '#1e6fd9', tick: 2 }], dots: [{ at: { cross: [0, 2, 1, 3] }, label: 'M' }] });
+  const fig = F.polygonFigure({ points: square, rotate: 33, size: 200, labels: true, segments: [{ from: 0, to: 2, color: '#e53935' }, { from: { mid: [0, 1] }, to: { mid: [2, 3] }, color: '#1e6fd9', tick: 2 }], dots: [{ at: { cross: [0, 2, 1, 3] }, label: 'M' }] });
   const P = asPairs(fig.points);
   const sides = P.map((p, i) => dist(p, P[(i + 1) % 4]));
   assert.ok(sides.every((s) => Math.abs(s - sides[0]) < 0.1), 'a square stays a square');
@@ -412,7 +412,8 @@ test('figures: rotation keeps the shape, labels and ticks are where the coordina
   assert.ok(Math.abs(dist([fig.segments[1].a.x, fig.segments[1].a.y], [fig.segments[1].b.x, fig.segments[1].b.y]) - sides[0]) < 0.2);
   assert.match(fig.svg, /<svg[^>]*viewBox="0 0 200 200"/);
   assert.equal((fig.svg.match(/<text/g) || []).length, 4 + 1, 'four corner letters and M');
-  const noLetters = F.polygonFigure({ points: square, labels: false });
+  const noLetters = F.polygonFigure({ points: square });
+  assert.equal((F.polygonFigure({ points: square, labels: false }).svg.match(/<text/g) || []).length, 0);
   assert.equal((noLetters.svg.match(/<text/g) || []).length, 0);
   const marked = F.polygonFigure({ points: square, marks: [{ vertex: 0, kind: 'auto' }, { vertex: 1, kind: 'arc' }] });
   assert.equal((marked.svg.match(/<path/g) || []).length, 2);

@@ -78,6 +78,9 @@ export function lineByColor(svg, color) {
   }
   return null;
 }
+export function circles(svg) {
+  return [...String(svg).matchAll(/<circle cx="([^"]+)" cy="([^"]+)" r="([^"]+)" fill="(#[0-9a-fA-F]{6})"/g)].map((m) => ({ x: Number(m[1]), y: Number(m[2]), r: Number(m[3]), fill: m[4] }));
+}
 export const area2 = (p) => p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0);
 export const sidesOf = (p) => p.map((a, i) => { const b = p[(i + 1) % p.length]; return [b[0] - a[0], b[1] - a[1]]; });
 export const sinCos = (u, v) => { const lu = Math.hypot(...u), lv = Math.hypot(...v); return { sin: (u[0] * v[1] - u[1] * v[0]) / (lu * lv), cos: (u[0] * u[0 + 0] * 0 + u[0] * v[0] + u[1] * v[1]) / (lu * lv) }; };

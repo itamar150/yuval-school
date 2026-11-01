@@ -2,7 +2,7 @@
 // (prompt, show, options, svg) and recomputes the truth; `answer` is only compared at the end.
 // An oracle returns true when fine, or a string describing the problem. Signature: (q, flag) where
 // flag(kind, msg) records an extra finding that does not make the answer wrong.
-import { strip, num, nums, evalExpr, placeSum, isPrime, roundTo, svgs, polygonPts, lineByColor, area2, sidesOf, sinCos } from './exam-lib.mjs';
+import { strip, num, nums, evalExpr, placeSum, isPrime, roundTo, svgs, polygonPts, lineByColor, circles, area2, sidesOf, sinCos } from './exam-lib.mjs';
 
 export const OUT_OF_SCOPE = 1000000;
 const T = strip;
@@ -210,11 +210,36 @@ O['an-deg'] = (q) => { const d = nums(T(q.prompt))[0]; return opt(q, q.answer) =
 O['dg-count'] = (q) => { const n = q.data.n; return (q.answer === n * (n - 3) / 2 && n === q.data.points.length) || `n=${n} answer=${q.answer}`; };
 O['dg-vertex'] = (q) => { const n = nums(T(q.prompt))[0]; return q.answer === n - 3 || `n=${n} answer=${q.answer}`; };
 O['dg-sides'] = (q) => { const k = nums(T(q.prompt))[0]; return q.answer === k + 3 || `k=${k} answer=${q.answer}`; };
+const RED = '#e53935', BLUE = '#1e6fd9';
+const lenOf = (l) => Math.hypot(l[2] - l[0], l[3] - l[1]);
+const midOf = (l) => [(l[0] + l[2]) / 2, (l[1] + l[3]) / 2];
+// The red and the blue diagonal of a quadrilateral picture: they must cross at their middle points when the shape bisects (all the shapes asked here do).
+function diagPair(svg) {
+  const lines = [...String(svg).matchAll(/<line x1="([^"]+)" y1="([^"]+)" x2="([^"]+)" y2="([^"]+)"([^>]*)>/g)];
+  const red = lines.find((m) => m[5].includes(`stroke="${RED}"`) && !m[5].includes('stroke-width="2.5"'));
+  const blue = lines.find((m) => m[5].includes(`stroke="${BLUE}"`) && !m[5].includes('stroke-width="2.5"'));
+  return red && blue ? { red: red.slice(1, 5).map(Number), blue: blue.slice(1, 5).map(Number) } : null;
+}
+const pictureProblem = (q, shape) => {
+  const d = diagPair(svgs(q.show)[0] || ''); if (!d) return 'no red and blue diagonals in the picture';
+  const mr = midOf(d.red), mb = midOf(d.blue); if (Math.hypot(mr[0] - mb[0], mr[1] - mb[1]) > 0.6) return 'the drawn diagonals do not cross at their middles';
+  if ((shape === 'מלבן' || shape === 'ריבוע') && Math.abs(lenOf(d.red) - lenOf(d.blue)) > 0.6) return 'the drawn diagonals of a ' + shape + ' are not equal';
+  return null;
+};
 O['dg-half'] = (q) => {
-  const p = T(q.prompt); const len = nums(/האורך של AC הוא (\d+)/.exec(p)[0])[0]; const shape = /ב(מלבן|ריבוע|מקבילית|מעוין)/.exec(p)[1];
-  const ask = /מה האורך של (\w+)\?/.exec(p)[1]; const diag = ask === 'BD' || ask === 'AC';
-  if (shape === 'מקבילית' || shape === 'מעוין') return (!diag && (ask === 'AM' || ask === 'CM') && q.answer === len / 2) || `ask is not derivable from AC alone in a ${shape}: ${p}`;
-  return q.answer === (diag ? len : len / 2) || `${p} answer=${q.answer}`;
+  const p = T(q.prompt); const len = nums(/אורכו (\d+) ס"מ/.exec(p)[0])[0]; const shape = /^ב(מלבן|ריבוע|מקבילית|מעוין)/.exec(p)[1];
+  const bad = pictureProblem(q, shape); if (bad) return bad;
+  const whole = /מה האורך של האלכסון הכחול/.test(p); const toBlue = /עד קצה האלכסון הכחול/.test(p); const toRed = /עד קצה האלכסון האדום/.test(p);
+  if (whole + toBlue + toRed !== 1) return 'cannot tell what is asked: ' + p;
+  if (shape === 'מקבילית' || shape === 'מעוין') return (toRed && q.answer === len / 2) || `ask is not derivable from the red diagonal alone in a ${shape}: ${p}`;
+  return q.answer === (whole ? len : len / 2) || `${p} answer=${q.answer}`;
+};
+O['dg-steps'] = (q) => {
+  const p = T(q.prompt); const shape = /^ב(מלבן|מעוין)/.exec(p)[1]; const [len, other] = nums(p.replace(/ס"מ/g, ' ')).slice(0);
+  const bad = pictureProblem(q, shape); if (bad) return bad;
+  const want = shape === 'מלבן' ? [len, len / 2] : [len / 2, other / 2];
+  if (shape === 'מלבן' && !/האלכסון הכחול/.test(T(q.steps[0].prompt))) return 'step 1 of a rectangle should ask for the blue diagonal';
+  return same(q.answer.slice(0, 2), want) || `${p} answer=${q.answer}`;
 };
 const SHAPE_PROPS = { מקבילית: [1, 0, 0], מלבן: [1, 1, 0], מעוין: [1, 0, 1], ריבוע: [1, 1, 1], דלתון: [0, 0, 1] };
 O['dg-shape'] = (q) => {
@@ -230,7 +255,7 @@ O['dg-kind'] = (q) => { const k = redDiag(svgs(q.show)[0] || ''); if (!k) return
 O['dg-which'] = (q) => { const ok = idxs(q.options, (o) => redDiag(svgs(o.pic)[0] || '') === 'diag'); return (ok.length === 1 && ok[0] === q.answer) || `diagonal options=${ok} answer=${q.answer}`; };
 O['dg-multi'] = (q) => { const ok = idxs(q.options, (o) => redDiag(svgs(o.pic)[0] || '') === 'diag'); return (ok.length > 0 && same(ok, [...q.answer].sort((a, b) => a - b))) || `diagonal options=${ok} answer=${q.answer}`; };
 O['dg-dr-all'] = (q) => { const n = q.data.shape.length; return q.data.goal.segs.length === n * (n - 3) / 2 || `n=${n} goal has ${q.data.goal.segs.length} segs`; };
-O['dg-dr-vertex'] = (q) => { const n = q.data.shape.length; return q.data.goal.segs.length === n - 3 || `n=${n}, ${q.data.goal.segs.length} diagonals from the vertex`; };
+O['dg-dr-vertex'] = (q) => { const n = q.data.shape.length; const v = q.data.marks[0]; if (!v || v.label || !q.data.shape.some((c) => c[0] === v.at[0] && c[1] === v.at[1])) return 'the marked point is missing, has a letter, or is not a corner'; return q.data.goal.segs.every((sg) => sg.some((_, k) => k % 2 === 0 && sg[k] === v.at[0] && sg[k + 1] === v.at[1])) && q.data.goal.segs.length === n - 3 || `n=${n}, ${q.data.goal.segs.length} diagonals from the marked corner`; };
 
 // ---------- 111 fractions
 const FR_NAMES = { חצי: [1, 2], שליש: [1, 3], רבע: [1, 4], חמישית: [1, 5], שישית: [1, 6], שביעית: [1, 7], שמינית: [1, 8], תשיעית: [1, 9], עשירית: [1, 10] };
@@ -340,11 +365,31 @@ O['an-count'] = (q) => {
   if (ang.some((a) => Math.abs(a - 90) >= 1 && Math.abs(a - 90) < 4)) return `an angle within 4 degrees of 90 in the drawing: ${ang.map((a) => a.toFixed(1))}`;
   return cnt === q.answer || `drawing angles ${ang.map((a) => a.toFixed(1))} want ${want}=${cnt} answer=${q.answer}`;
 };
-const QL = 'ABCD';
-O['an-adj'] = (q) => { const m = /לזווית (\w)/.exec(T(q.prompt)); if (!m) return 'unparsed'; const i = QL.indexOf(m[1]); const adj = [QL[(i + 1) % 4], QL[(i + 3) % 4]].sort(); const got = q.answer.map((k) => opt(q, k).slice(-1)).sort(); return same(adj, got) || `adjacent to ${m[1]}: ${adj}, answer ${got}`; };
-O['an-opp'] = (q) => { const m = /לזווית (\w)\?/.exec(T(q.prompt)); const i = QL.indexOf(m[1]); return opt(q, q.answer).slice(-1) === QL[(i + 2) % 4] || `opposite of ${m[1]} is ${QL[(i + 2) % 4]}, answer ${opt(q, q.answer)}`; };
-O['an-pairkind'] = (q) => { const m = /הזוויות (\w) ו-(\w) הן/.exec(T(q.prompt)); const d = Math.abs(QL.indexOf(m[1]) - QL.indexOf(m[2])); return opt(q, q.answer) === (d === 2 ? 'נגדיות' : 'סמוכות') || `${m[1]},${m[2]} answer ${opt(q, q.answer)}`; };
-O['an-pcount'] = (q) => ((q.answer === 4 && /סמוכות/.test(T(q.prompt))) || (q.answer === 2 && /נגדיות/.test(T(q.prompt)))) || `${T(q.prompt)} answer=${q.answer}`;
+const WORD_HEX = { 'האדומה': '#e53935', 'הכחולה': '#1e6fd9', 'הירוקה': '#2e9d5b', 'הכתומה': '#f57c00' };
+// corner index of every colour word of the picture's four big dots (null when the picture is not a quadrilateral with four coloured corners)
+function cornersOfColors(q) {
+  const svg = svgs(q.show)[0] || ''; const poly = polygonPts(svg); if (!poly || poly.length !== 4) return null;
+  const at = {}; for (const c of circles(svg).filter((x) => x.r === 8)) at[c.fill] = poly.findIndex((v) => Math.hypot(v[0] - c.x, v[1] - c.y) < 0.1);
+  return Object.values(at).length === 4 && Object.values(at).every((i) => i >= 0) && new Set(Object.values(at)).size === 4 ? at : null;
+}
+const namedCorners = (at, text) => [...T(text).matchAll(/ה(אדומה|כחולה|ירוקה|כתומה)/g)].map((m) => at[WORD_HEX[m[0]]]);
+const sharesSide = (i, j) => i !== j && (j - i + 4) % 4 !== 2; // two corners of a quadrilateral share a side unless they face each other
+O['an-adj'] = (q) => {
+  const at = cornersOfColors(q); if (!at) return 'picture has no four coloured corners'; const [i] = namedCorners(at, q.prompt); if (i === undefined) return 'unparsed';
+  const want = idxs(q.options, (_, k) => sharesSide(i, namedCorners(at, opt(q, k))[0])); return same(want, [...q.answer].sort((a, b) => a - b)) || `adjacent options ${want}, answer ${q.answer}`;
+};
+O['an-opp'] = (q) => {
+  const at = cornersOfColors(q); if (!at) return 'picture has no four coloured corners'; const [i] = namedCorners(at, q.prompt); if (i === undefined) return 'unparsed';
+  const j = namedCorners(at, opt(q, q.answer))[0]; return (j !== i && !sharesSide(i, j)) || `the chosen corner ${j} is not opposite corner ${i}`;
+};
+O['an-pairkind'] = (q) => {
+  const at = cornersOfColors(q); if (!at) return 'picture has no four coloured corners'; const [i, j] = namedCorners(at, q.prompt); if (i === undefined || j === undefined) return 'unparsed';
+  return opt(q, q.answer) === (sharesSide(i, j) ? 'סמוכות' : 'נגדיות') || `corners ${i},${j} answer ${opt(q, q.answer)}`;
+};
+O['an-pcount'] = (q) => {
+  const poly = polygonPts(svgs(q.show)[0] || ''); if (!poly || poly.length !== 4) return 'no quadrilateral'; const n = poly.length; const sides = n; const all = n * (n - 1) / 2;
+  const want = /סמוכות/.test(T(q.prompt)) ? sides : all - sides; return q.answer === want || `${T(q.prompt)} answer=${q.answer}, polygon says ${want}`;
+};
 
 // ---------- drawing questions: the stored expected answer must agree with the figure and the prompt
 const inGrid = (g, x, y) => x >= 0 && y >= 0 && x <= g.cols && y <= g.rows;
