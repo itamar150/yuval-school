@@ -141,7 +141,7 @@ const EXAMPLES = {
   '÷−': [[40, 5, 3], [54, 6, 4], [63, 7, 2], [80, 8, 4]],
 };
 
-const symbol = (op) => (op === '−r' ? '−' : op);
+const symbol = (op) => (op === '−r' ? '−' : op === '÷' ? ':' : op);
 const expr1 = (f, x, y, s1) => `${fmt(x)} ${symbol(f.ops[0])} ${fmt(y)} = ${fmt(s1)}`;
 const expr2 = (f, s1, z, s2) => (f.ops[1] === '−r' ? `${fmt(z)} − ${fmt(s1)} = ${fmt(s2)}` : `${fmt(s1)} ${symbol(f.ops[1])} ${fmt(z)} = ${fmt(s2)}`);
 

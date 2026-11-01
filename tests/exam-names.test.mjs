@@ -44,6 +44,14 @@ function eachQuestion(fn, seeds = 60) {
   }
 }
 
+// As in the child's school sheets, division is written with ':'.
+test('division is always written with a colon, never with ÷', () => {
+  const bad = new Set();
+  eachQuestion((q) => { for (const [where, text] of textsOf(q)) if (visible(text).includes('÷')) bad.add(`${q.skill}/${where}`); }, 15);
+  for (const st of STATIONS) if (TOPICS[st].learn?.text.includes('÷')) bad.add(`learn ${st}`);
+  assert.deepEqual([...bad], []);
+});
+
 // ---------- 1. no Latin letters ----------
 test('no Latin capital letter in any text, option, hint, solution, tip, drawn <text> or mark of stations 101-114', () => {
   const bad = new Map();

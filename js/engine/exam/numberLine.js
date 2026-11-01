@@ -4,15 +4,16 @@ import * as F from '../figures.js';
 import { ri, pick, sample, ltr, num, fmt } from './kit.js';
 
 export const learn = {
-  text: `<p>על ישר המספרים המרחק בין שנתה לשנתה סמוכה תמיד זהה. זה גודל <b>הקפיצה</b>, והיא לא תמיד 1: היא יכולה להיות 5, 100, 1,000 ועוד.</p>
-    <p>כדי למצוא את הקפיצה בוחרים שני מספרים כתובים, מחשבים את ההפרש ביניהם, ומחלקים במספר ה<b>רווחים</b> ביניהם. סופרים רווחים, לא שנתות.</p>
-    <p>דוגמה: בין ${ltr('0')} ל-${ltr('500')} יש 5 רווחים, ולכן קפיצה אחת היא ${ltr('500 ÷ 5 = 100')}.</p>`,
+  text: `<p><b>שנתה</b> היא קו קטן שמסמן מקום על ישר המספרים. המרחק מכל שנתה לשנתה הבאה תמיד שווה.</p>
+    <p>בכמה המספר גדל משנתה אחת לשנתה הבאה? זה גודל <b>הקפיצה</b>. הקפיצה לא תמיד 1: היא יכולה להיות 5, 100, 1,000 ועוד.</p>
+    <p>כדי למצוא את הקפיצה בוחרים שני מספרים שכתובים על הישר, מחשבים את ההפרש ביניהם, ומחלקים במספר ה<b>רווחים</b> ביניהם. סופרים רווחים, לא שנתות.</p>
+    <p>דוגמה: בין ${ltr('0')} ל-${ltr('500')} יש 5 רווחים, ולכן קפיצה אחת היא ${ltr('500 : 5 = 100')}.</p>`,
   figure: () => F.numberLine({ min: 0, max: 1000, step: 100, labelEvery: 5, width: 400, marks: [{ value: 300, label: 'א' }] }).svg,
 };
 
 export const tips = {
   'nl-jump-one': 'לא כל קפיצה היא 1. בדקי בכמה גדל המספר משנתה אחת לשנתה הבאה: חשבי את ההפרש בין שני מספרים כתובים וחלקי במספר הרווחים ביניהם.',
-  'nl-count': 'סופרים רווחים ולא שנתות. בין שנתה לשנתה סמוכה יש רווח אחד. כדי לקבל קפיצה מחלקים את ההפרש בין שני מספרים כתובים במספר הרווחים שביניהם.',
+  'nl-count': 'סופרים רווחים ולא שנתות. בין שנתה לשנתה הבאה יש רווח אחד. כדי לקבל קפיצה מחלקים את ההפרש בין שני מספרים כתובים במספר הרווחים שביניהם.',
   'nl-edge': 'המספר קרוב לקצה של קטע. השוי אותו אל שני המספרים הכתובים בקצוות הקטע ובדקי: גדול מהראשון וקטן מהשני.',
 };
 
@@ -42,7 +43,7 @@ const EXAMPLES = [{ A: 0, B: 100, N: 5, k: 3 }, { A: 1000, B: 2000, N: 4, k: 1 }
 function example(step, answer) {
   const e = EXAMPLES.find((x) => (x.B - x.A) / x.N !== step && x.A + x.k * ((x.B - x.A) / x.N) !== answer) || EXAMPLES[0];
   const s = (e.B - e.A) / e.N;
-  return `דוגמה: בישר שכתובים בו ${num(e.A)} ו-${num(e.B)}, ויש ${gaps(e.N)} ביניהם, קפיצה אחת היא ${ltr(`${fmt(e.B - e.A)} ÷ ${e.N} = ${fmt(s)}`)}. הנקודה שרחוקה ${gaps(e.k)} מ-${num(e.A)} היא ${ltr(`${fmt(e.A)} + ${e.k} × ${fmt(s)} = ${fmt(e.A + e.k * s)}`)}.`;
+  return `דוגמה: בישר שכתובים בו ${num(e.A)} ו-${num(e.B)}, ויש ${gaps(e.N)} ביניהם, קפיצה אחת היא ${ltr(`${fmt(e.B - e.A)} : ${e.N} = ${fmt(s)}`)}. הנקודה שרחוקה ${gaps(e.k)} מ-${num(e.A)} היא ${ltr(`${fmt(e.A)} + ${e.k} × ${fmt(s)} = ${fmt(e.A + e.k * s)}`)}.`;
 }
 
 // Wrong answers with a tag; a value equal to the answer is dropped, the first tag for a value wins.
@@ -90,7 +91,7 @@ function pointValue(rng, tier) {
         `בין ${num(v(lj))} ל-${num(v(rj))} יש ${gaps(rj - lj)} שווים, וההפרש ביניהם הוא ${num(v(rj) - v(lj))}. חלקי את ההפרש במספר הרווחים כדי לקבל קפיצה אחת. המספרים שמעל הישר סופרים את הרווחים.` + countAid(min, step, n, le, lj, rj, hide, j),
         example(step, answer),
       ],
-      solution: countAid(min, step, n, le, lj, rj, hide, j) + `<p>בין ${num(v(lj))} ל-${num(v(rj))} יש ${gaps(rj - lj)} שווים, ולכן קפיצה אחת היא ${ltr(`${fmt(v(rj) - v(lj))} ÷ ${rj - lj} = ${fmt(step)}`)}.</p><p>הנקודה רחוקה ${gaps(j - lj)} מ-${num(v(lj))}: ${ltr(`${fmt(v(lj))} + ${j - lj} × ${fmt(step)} = ${fmt(answer)}`)}.</p>`,
+      solution: countAid(min, step, n, le, lj, rj, hide, j) + `<p>בין ${num(v(lj))} ל-${num(v(rj))} יש ${gaps(rj - lj)} שווים, ולכן קפיצה אחת היא ${ltr(`${fmt(v(rj) - v(lj))} : ${rj - lj} = ${fmt(step)}`)}.</p><p>הנקודה רחוקה ${gaps(j - lj)} מ-${num(v(lj))}: ${ltr(`${fmt(v(lj))} + ${j - lj} × ${fmt(step)} = ${fmt(answer)}`)}.</p>`,
     };
   }
 }
@@ -101,7 +102,7 @@ const JUMP_TIERS = {
   2: { steps: [5, 10, 25, 50, 100, 250, 500, 1000, 10000, 100000], shapes: [[9, 4], [11, 5], [6, 5], [9, 2]] },
   3: { steps: [25, 250, 5, 50, 500, 1000, 10000, 100000], shapes: [[11, 10], [13, 6], [9, 8], [11, 5]] },
 };
-const JUMP_PROMPTS = ['מה גודל הקפיצה בין שנתה אחת לשנתה הסמוכה לה?', 'כל השנתות על הישר רחוקות זו מזו באותו מרחק. בכמה גדל המספר מכל שנתה לשנתה שאחריה?'];
+const JUMP_PROMPTS = ['מה גודל הקפיצה משנתה אחת לשנתה הבאה?', 'כל השנתות על הישר רחוקות זו מזו באותו מרחק. בכמה גדל המספר מכל שנתה לשנתה שאחריה?'];
 
 function jumpSize(rng, tier) {
   const cfg = JUMP_TIERS[tier];
@@ -122,9 +123,9 @@ function jumpSize(rng, tier) {
       hints: [
         'קפיצה היא ההפרש בין שנתה לשנתה שאחריה. שימי לב כמה שנתות יש בין שני המספרים הכתובים על הישר.',
         `בין ${num(A)} ל-${num(B)} יש ${gaps(le)} שווים, וההפרש ביניהם הוא ${num(D)}. חלקי את ההפרש במספר הרווחים. המספרים שמעל הישר סופרים את הרווחים.` + countAid(min, step, n, le, 0, le, [], -1),
-        `דוגמה: אם כתובים בישר ${num(0)} ו-${num(100)} ויש 5 רווחים ביניהם, קפיצה אחת היא ${ltr('100 ÷ 5 = 20')}.`,
+        `דוגמה: אם כתובים בישר ${num(0)} ו-${num(100)} ויש 5 רווחים ביניהם, קפיצה אחת היא ${ltr('100 : 5 = 20')}.`,
       ],
-      solution: countAid(min, step, n, le, 0, le, [], -1) + `<p>בין ${num(A)} ל-${num(B)} יש ${gaps(le)} שווים.</p><p>${ltr(`${fmt(D)} ÷ ${le} = ${fmt(step)}`)}. הקפיצה היא <b>${fmt(step)}</b>.</p>`,
+      solution: countAid(min, step, n, le, 0, le, [], -1) + `<p>בין ${num(A)} ל-${num(B)} יש ${gaps(le)} שווים.</p><p>${ltr(`${fmt(D)} : ${le} = ${fmt(step)}`)}. הקפיצה היא <b>${fmt(step)}</b>.</p>`,
     };
   }
 }
@@ -200,7 +201,7 @@ function fillMissing(rng, tier) {
         `בין ${num(v(lo))} ל-${num(v(hi))} יש ${gaps(hi - lo)} שווים, וההפרש ביניהם הוא ${num(v(hi) - v(lo))}. חלקי את ההפרש במספר הרווחים. המספרים שמעל הישר סופרים את הרווחים.` + aid,
         example(step, v(hidden[0])),
       ],
-      solution: aid + `<p>קפיצה אחת: ${ltr(`${fmt(v(hi) - v(lo))} ÷ ${hi - lo} = ${fmt(step)}`)}.</p><p>${hidden.map((h, k) => `${tier === 3 ? `נקודה ${LETTERS[k]}: ` : ''}${ltr(`${fmt(v(lo))} + ${h - lo} × ${fmt(step)} = ${fmt(v(h))}`)}`).join('<br>')}</p>`,
+      solution: aid + `<p>קפיצה אחת: ${ltr(`${fmt(v(hi) - v(lo))} : ${hi - lo} = ${fmt(step)}`)}.</p><p>${hidden.map((h, k) => `${tier === 3 ? `נקודה ${LETTERS[k]}: ` : ''}${ltr(`${fmt(v(lo))} + ${h - lo} × ${fmt(step)} = ${fmt(v(h))}`)}`).join('<br>')}</p>`,
     };
     if (hidden.length === 1) {
       const h = hidden[0];

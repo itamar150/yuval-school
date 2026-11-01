@@ -542,6 +542,12 @@ ok(await exists('#learn .pv-table'), 'the reminder card has a definition and a p
 await shot(page, '16-learn-card');
 await page.click('#learn-go');
 ok((await text('#count')).includes('1 מתוך 8'), 'after the reminder, question 1 of 8');
+await page.click('#remind');
+ok(await page.waitForSelector('.modal .learn-text').then(() => true, () => false), 'the reminder opens in the middle of a question');
+ok(await exists('.modal .pv-table'), 'the reopened reminder has its picture');
+ok(await page.$eval('.modal', (m) => { const r = m.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }), 'the reopened reminder fits the screen');
+await page.click('.modal .btn.primary');
+ok(!(await exists('.modal')) && (await text('#count')).includes('1 מתוך 8') && !(await page.$eval('#hint', (h) => !h.hidden)), 'closing the reminder returns to the same question and uses no hint');
 await page.click('#hint-btn'); await page.click('#hint-btn'); await page.click('#hint-btn');
 ok((await text('.hint-title')).includes('רמז 3 מתוך 3'), 'three hints work on an exam question');
 q = await fullQuestion();

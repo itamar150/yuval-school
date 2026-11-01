@@ -27,7 +27,7 @@ export function missionScreen(root, ctx, { stationId, resume = false, run = fals
   if (!saved) prog.roundCount += 1; // a continued round is still the same round
   const round = saved ? saved.questions : makeRound(stationId, Math.random, world === 'exam' ? state.exam.seen : []);
   const results = saved ? saved.results : round.map(() => ({ status: 'todo' }));
-  const learn = saved ? null : learnOf(stationId);
+  const learn = learnOf(stationId);
   let idx = saved ? saved.idx : 0;
   let cur = null;     // { q, wrong, hintLevel, followUp, phase: answer | solved | failed }
   let picked = [];    // chosen tile indexes, in order
@@ -52,7 +52,10 @@ export function missionScreen(root, ctx, { stationId, resume = false, run = fals
         <div class="btn-row"><button class="btn primary big" id="learn-go">הבנתי, מתחילים!</button></div>
       </section>
       <section class="card task" id="task">
-        <p class="task-count" id="count"></p>
+        <div class="task-head">
+          <p class="task-count" id="count"></p>
+          ${learn ? '<button class="btn small" id="remind">📖 תזכורת</button>' : ''}
+        </div>
         <p class="task-prompt" id="prompt"></p>
         <div class="task-show" id="show"></div>
         <div class="task-input" id="input"></div>
@@ -444,7 +447,11 @@ export function missionScreen(root, ctx, { stationId, resume = false, run = fals
     else startQuestion(round[idx]);
   }
 
-  if (learn) {
+  // The reminder can be reopened at any moment. It keeps what she typed, and it doesn't count as a hint.
+  const learnHtml = () => `<div class="learn-text">${learn.text}</div><div class="learn-fig">${learn.figure ? learn.figure() : ''}</div>`;
+  $('remind')?.addEventListener('click', () => modal({ title: 'תזכורת', html: learnHtml(), yes: 'חזרה לשאלה' }));
+
+  if (learn && !saved) {
     // The reminder card comes first; the questions start when she presses the button.
     $('task').hidden = true;
     $('learn').hidden = false;
