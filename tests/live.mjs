@@ -31,21 +31,25 @@ await page.click('.modal .btn.primary');
 await page.waitForSelector('.map-view.three canvas', { timeout: 20000 });
 steps.push('3D map');
 await pause(1500);
-await page.click('.marker[data-id="1"]');
+// a new player starts in the exam world, at its first station
+await page.click('.marker[data-id="101"]');
 await page.click('[data-play]');
 await page.waitForSelector('.mission');
+if (await page.$('#learn:not([hidden]) #learn-go')) await page.click('#learn-go');
 const q = await page.evaluate(() => { const x = window.__mq.question; return { type: x.type, answer: x.answer }; });
-if (q.type === 'number') {
-  await page.type('#ans', String(q.answer));
+if (q.type === 'number' || q.type === 'choice') {
+  if (q.type === 'number') await page.type('#ans', String(q.answer));
+  else await page.click(`.opt[data-opt="${q.answer}"]`);
   await page.click('#main-btn');
   await page.waitForSelector('.bubble.good');
   steps.push('correct answer accepted');
-}
+} else problems.push(`first question is a ${q.type} question; this smoke test answers only number and choice`);
 await pause(3000); // let the answer reach the cloud
 await page.reload({ waitUntil: 'networkidle2' });
 await page.waitForSelector('.map-screen');
 steps.push('kept after reload');
-const answeredA = await page.evaluate(() => Object.values(window.__mq.ctx.state.skills).reduce((n, s) => n + s.answered, 0));
+// answers of both worlds: the first world's skills and the exam world's (state.exam.skills)
+const answeredA = await page.evaluate(() => { const st = window.__mq.ctx.state; return [st.skills, st.exam?.skills || {}].flatMap(Object.values).reduce((n, s) => n + s.answered, 0); });
 
 const other = await (await browser.createBrowserContext()).newPage();
 watch(other, 'device B');
@@ -56,7 +60,7 @@ await other.click('#join-open');
 await other.type('#join-code', code);
 await other.click('#join-go');
 await other.waitForSelector('.map-screen', { timeout: 15000 });
-const b = await other.evaluate(() => ({ code: window.__mq.ctx.state.code, character: window.__mq.ctx.state.character, answered: Object.values(window.__mq.ctx.state.skills).reduce((n, s) => n + s.answered, 0) }));
+const b = await other.evaluate(() => ({ code: window.__mq.ctx.state.code, character: window.__mq.ctx.state.character, answered: [window.__mq.ctx.state.skills, window.__mq.ctx.state.exam?.skills || {}].flatMap(Object.values).reduce((n, s) => n + s.answered, 0) }));
 if (b.code === code && b.character === 'wizard' && b.answered === answeredA && answeredA > 0) steps.push('second device continues with the code');
 else problems.push(`second device mismatch: ${JSON.stringify(b)} vs answered ${answeredA}`);
 
