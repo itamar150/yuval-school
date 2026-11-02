@@ -1,4 +1,4 @@
-// Tests for exam stations 105 (four operations and long division), 106 (order of operations) and
+// Tests for exam stations 105 (four operations and division by splitting), 106 (order of operations) and
 // 108 (finding the unknown). Every answer is recomputed here independently from the key or the shown text:
 // 105 by a x q + r = n, 106 with a small expression parser, 108 by substituting the answer into the equation.
 import { test } from 'node:test';
@@ -16,6 +16,7 @@ const UNK = await import('../js/engine/exam/unknown.js');
 const SEEDS = 1000;
 const TOPICS = { 105: OPS, 106: ORD, 108: UNK };
 const num = (s) => Number(String(s).replace(/,/g, ''));
+const fmt = (n) => n.toLocaleString('en-US');
 const text = (html) => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 const TYPES = ['number', 'choice', 'multi', 'pair', 'steps'];
 
@@ -78,7 +79,8 @@ test('every question follows the contract, over 1,000 seeds per generator and ti
       assert.ok(q.hints.every((h) => h.length > 10) && q.solution && q.prompt, q.key);
       assert.equal(check(q, q.answer).correct, true, `${q.key} accepts its own answer`);
       assert.doesNotMatch(JSON.stringify([q.prompt, q.show, q.hints, q.solution, q.options || '', q.steps || '', q.labels || '']), /undefined|NaN|\[object|null|Infinity/, q.key);
-      assert.doesNotMatch(text(q.hints[2]), new RegExp(text(q.show).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\d,])'), 'the worked example is on other numbers');
+      // the exercise is in `show`; the two splitting skills state it in the prompt instead (show is empty): checked in the 105 test
+      if (text(q.show)) assert.doesNotMatch(text(q.hints[2]), new RegExp(text(q.show).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\d,])'), 'the worked example is on other numbers');
       if (q.type === 'choice') {
         assert.ok(q.options.length >= 3 && q.options.length <= 4 && Number.isInteger(q.answer) && q.answer >= 0 && q.answer < q.options.length, q.key);
         assert.equal(new Set(q.options.map((o) => o.label)).size, q.options.length, 'options differ');
@@ -140,12 +142,13 @@ test('rounds from the real registry: tier plan, no repeated key, similar questio
 });
 
 // ---------- 105 ----------
-test('105: subtraction, multiplication, long division and mixed exercises, recomputed', () => {
+test('105: subtraction, multiplication, division by splitting and mixed exercises, recomputed', () => {
   const seen = {};
-  const hasTag = { 'ops-div-swap': 0, 'ops-div-zero': 0, 'ops-rem-big': 0, 'ops-borrow': 0, 'ops-noshift': 0 };
+  const hasTag = { 'ops-div-swap': 0, 'ops-rem-big': 0, 'ops-borrow': 0, 'ops-noshift': 0, 'ops-split-forgot': 0, 'ops-split-place': 0, 'ops-split-part': 0, 'ops-split-sum': 0 };
   everyQuestion(105, (q, g, tier) => {
     seen[g.skill] = (seen[g.skill] || 0) + 1;
     q.misses?.forEach((m) => { hasTag[m.tag]++; });
+    q.options?.forEach((o) => { if (o.tag) hasTag[o.tag]++; });
     const [, ...rest] = q.key.split('|');
     const shown = text(q.show).replace(/,/g, '');
     if (g.skill === 'op-sub') {
@@ -168,26 +171,45 @@ test('105: subtraction, multiplication, long division and mixed exercises, recom
       if (tier === 3) assert.ok(String(b).includes('0') && String(b).length === 3);
       for (const m of q.misses) assert.ok(m.value > 0 && m.tag === 'ops-noshift');
     } else if (g.skill === 'op-div') {
+      // a x q + r = n, with a single-digit divisor; a remainder only from tier 2 and only up to 99 (999 at tier 3)
       const [n, d] = rest.map(Number);
-      const [qq, r] = q.answer;
+      const [qq, r] = Array.isArray(q.answer) ? q.answer : [q.answer, 0];
       assert.equal(shown, `${n} : ${d}`);
       assert.equal(d * qq + r, n, 'divisor x quotient + remainder = dividend');
-      assert.equal(Math.floor(n / d), qq);
-      assert.equal(n % d, r);
-      assert.ok(r >= 0 && r < d, 'remainder smaller than the divisor');
-      assert.ok(n < 1_000_000 && qq >= 12);
-      assert.equal(q.type, 'pair');
-      assert.deepEqual(q.labels, ['מנה', 'שארית']);
-      if (tier === 1) assert.ok(d >= 2 && d <= 9 && r === 0);
-      if (tier === 2) assert.ok((d >= 2 && d <= 9) || (d % 10 === 0 && d >= 20 && d <= 90));
-      if (tier === 2 && d <= 9) assert.ok(r > 0 || /[1-9]0+[1-9]/.test(String(qq)), 'tier 2 divides with a remainder or has a zero inside the quotient');
-      if (tier === 3) assert.ok(d >= 12 && d <= 99 && d % 10 !== 0);
-      for (const m of q.misses) {
-        if (m.tag === 'ops-rem-big') assert.ok(m.value[1] >= d && m.value[0] * d + m.value[1] === n, 'a remainder that is not smaller still adds up');
-        if (m.tag === 'ops-div-zero') assert.ok(String(qq).includes('0') && !String(m.value[0]).includes('0'));
-      }
-      // the layout in the solution contains the full quotient
-      assert.ok(text(q.solution).includes(String(qq)));
+      assert.ok(r >= 0 && r < d && d >= 2 && d <= 9, 'one digit divisor, remainder smaller than the divisor');
+      assert.ok(qq >= 11, 'the quotient needs splitting, it is not a times-table fact');
+      assert.equal(q.type, r > 0 || q.labels ? 'pair' : 'number');
+      if (q.type === 'pair') { assert.deepEqual(q.labels, ['מנה', 'שארית']); assert.ok(tier >= 2); }
+      if (r > 0) assert.ok(n <= (tier === 2 ? 99 : 999), 'a remainder only inside the limit');
+      assert.ok(n <= [0, 99, 999, 9999][tier], `dividend ${n} within the tier's limit`);
+      if (tier === 1) assert.ok(r === 0 && n >= 20);
+      assert.ok(q.data.a % d === 0 && q.data.a + q.data.b === n && q.data.b < d * 10 ** Math.max(1, String(n).length - 2), 'the split is the round part and the rest');
+      assert.ok(text(q.solution).includes(fmt(qq)));
+      assert.doesNotMatch(JSON.stringify([q.prompt, q.hints, q.solution]), /חילוק ארוך|מורידים|דו-ספרתי|va-cell|<pre/);
+    } else if (g.skill === 'op-split-pick') {
+      const [n, d] = rest.map(Number);
+      assert.ok(!text(q.hints[2]).includes(`${fmt(n)} : ${d}`), 'the worked example is on other numbers');
+      assert.equal(n % d, 0);
+      assert.equal(q.options.length, 4);
+      const parts = q.options.map((o) => text(o.label).replace(/,/g, '').split(' + ').map(Number));
+      const fits = parts.map(([x, y]) => x + y === n && x % d === 0 && y % d === 0);
+      assert.deepEqual(fits.map((v, i) => (v ? i : -1)).filter((i) => i >= 0), [q.answer], 'exactly one split fits');
+      parts.forEach(([x, y], i) => {
+        if (i === q.answer) return;
+        assert.ok(q.options[i].tag === (x + y !== n ? 'ops-split-sum' : 'ops-split-part'), q.options[i].tag);
+        if (q.options[i].tag === 'ops-split-sum') assert.ok(x % d === 0 && y % d === 0, 'a wrong sum with parts that divide');
+        else assert.ok(x % d !== 0 || y % d !== 0, 'a split with a part that does not divide');
+      });
+      assert.ok(n <= [0, 99, 999, 9999][tier]);
+    } else if (g.skill === 'op-split-steps') {
+      const [n, d] = rest.map(Number);
+      assert.ok(!text(q.hints[2]).includes(`${fmt(n)} : ${d}`), 'the worked example is on other numbers');
+      const [x, y] = text(q.prompt).replace(/,/g, '').match(/(\d+) = (\d+) \+ (\d+)/).slice(2, 4).map(Number);
+      assert.equal(x + y, n);
+      assert.deepEqual(q.answer, [x / d, y / d, n / d]);
+      assert.ok(Number.isInteger(x / d) && Number.isInteger(y / d));
+      assert.deepEqual(q.steps.map((st) => st.type), ['number', 'number', 'number']);
+      assert.ok(n <= [0, 99, 999, 9999][tier]);
     } else {
       assert.equal(g.skill, 'op-mixed');
       const m = shown.match(/^(\d+) ([×−:]) (\d+) ([+−]) (\d+)$/);
@@ -200,7 +222,7 @@ test('105: subtraction, multiplication, long division and mixed exercises, recom
       assert.ok(q.key.includes(`|${a}|${b}|${c}`));
     }
   });
-  assert.ok(Object.keys(seen).length === 4, JSON.stringify(seen));
+  assert.ok(Object.keys(seen).length === 6, JSON.stringify(seen));
   for (const [tag, n] of Object.entries(hasTag)) assert.ok(n > 0, `mistake tag ${tag} appears`);
 });
 

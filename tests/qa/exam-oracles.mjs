@@ -140,14 +140,35 @@ O['pr-claim'] = (q) => {
 // ---------- 105 operations, 106 order of operations
 O['op-mul'] = (q) => { const [a, b] = nums(T(q.show)); return (a * b === q.answer && q.answer <= OUT_OF_SCOPE) || `${a}x${b}=${a * b} answer=${q.answer}`; };
 O['op-sub'] = (q) => { const [a, b] = nums(T(q.show)); return (a - b === q.answer && a > b && a <= OUT_OF_SCOPE) || `${a}-${b} answer=${q.answer}`; };
-O['op-div'] = (q, flag) => {
-  const [a, b] = nums(T(q.show)); const [qq, r] = q.answer;
-  if (Math.floor(a / b) !== qq || a % b !== r) return `${a}:${b} answer=${q.answer}`;
-  if (r >= b) return 'remainder >= divisor'; if (b >= 10 && a > 9999) return `${b % 10 === 0 ? 'whole-ten' : 'two-digit'} divisor ${b} with dividend ${a} > 9,999`; if (b < 2 || b > 99) return `divisor ${b} out of scope`;
-  return true;
+O['op-div'] = (q) => {
+  // a : b by splitting. Recomputed from the text alone: a number answer when it divides exactly, a pair (quotient, remainder) otherwise.
+  const [a, b] = nums(T(q.show)); const limit = [0, 99, 999, 9999][q.tier];
+  if (!(b >= 2 && b <= 9)) return `divisor ${b} is not a single digit`;
+  if (a > limit) return `dividend ${a} over the tier-${q.tier} limit ${limit}`;
+  if (q.type === 'pair') {
+    const [qq, r] = q.answer;
+    if (q.tier === 1) return 'a pair (remainder) question at tier 1';
+    if (a > (q.tier === 2 ? 99 : 999)) return `a remainder with dividend ${a}`;
+    if (Math.floor(a / b) !== qq || a % b !== r) return `${a}:${b} answer=${q.answer}`;
+    return r < b || 'remainder >= divisor';
+  }
+  if (a % b !== 0) return `${a}:${b} does not divide exactly but the answer is a number`;
+  return a / b === q.answer || `${a}:${b}=${a / b} answer=${q.answer}`;
+};
+O['op-split-pick'] = (q) => {
+  const [N, d] = nums(T(q.prompt)); if (!(N % d === 0 && d >= 2 && d <= 9)) return `bad exercise ${N}:${d}`;
+  const fits = q.options.map((_, i) => { const [x, y] = nums(opt(q, i)); return x + y === N && x % d === 0 && y % d === 0; });
+  const ok = idxs(fits, Boolean); return (ok.length === 1 && ok[0] === q.answer) || `${N}:${d} splits that fit=${ok} answer=${q.answer}: ${q.options.map((_, i) => opt(q, i)).join(' | ')}`;
+};
+O['op-split-steps'] = (q) => {
+  const [N, d, , a, b] = nums(T(q.prompt)); if (a + b !== N) return `split ${a}+${b} is not ${N}`; if (a % d || b % d) return `a part does not divide by ${d}`;
+  const [s1, s2, s3] = q.steps.map((s) => nums(T(s.prompt)));
+  if (s1[0] !== a || s2[0] !== b || s1[1] !== d || s2[1] !== d || s3[0] !== N || s3[1] !== d) return `the steps ask something else than ${a}:${d}, ${b}:${d}, ${N}:${d}`;
+  return same(q.answer, [a / d, b / d, N / d]) || `answer=${q.answer} want ${[a / d, b / d, N / d]}`;
 };
 O['op-mixed'] = (q) => {
   const s = T(q.show); const v = evalExpr(s); if (Number.isNaN(v)) return 'non-integer or unparsed ' + s; const first = evalExpr(s.replace(/ [+−] [\d,]+$/, ''));
+  const dv = /^([\d,]+) : (\d+) /.exec(s); if (dv && !(num(dv[2]) >= 2 && num(dv[2]) <= 9 && num(dv[1]) <= [0, 99, 999, 9999][q.tier])) return `the division ${dv[1]} : ${dv[2]} is outside the splitting range of tier ${q.tier}`;
   return (v === q.answer[q.answer.length - 1] && first === q.answer[0] && v >= 0) || `${s}: first=${first} total=${v} answer=${q.answer}`;
 };
 O['ord-calc'] = (q) => { const v = evalExpr(T(q.show)); return (v === q.answer && v >= 0) || `${T(q.show)}=${v} answer=${q.answer}`; };
@@ -308,6 +329,8 @@ O['ap-poly'] = (q) => {
   return per === q.answer || `perimeter ${per} answer=${q.answer}`;
 };
 function rectilinear(q, flag) {
+  // the teacher: area only of a rectangle, a square or a shape on a grid, so an L or a slotted shape is asked for its perimeter only
+  if (q.data.measure !== 'perimeter' || !/ההיקף/.test(T(q.prompt)) || /שטח|סמ"ר|מ"ר/.test(T(q.prompt))) return `an L or U shape must ask for the perimeter only: ${T(q.prompt)}`;
   const F = figure(q);
   for (const [i, t] of F.lab) if (t !== '' && Math.abs(F.lens[i] - t) > 0.06 * Math.max(1, t)) return `side ${i} labelled ${t} but drawn ${F.lens[i].toFixed(2)}`;
   const area = Math.abs(area2(F.pts)) / 2 / F.sc / F.sc; const per = F.lens.reduce((a, b) => a + b, 0); const val = q.data.measure === 'area' ? area : per;
@@ -350,7 +373,6 @@ O['ap-fence2'] = (q) => {
   const [A, L] = nums(T(q.prompt)); const F = nums(T(q.steps[2].prompt))[0]; const w = A / L; if (!Number.isInteger(w)) return 'non-integer width'; const per = 2 * (w + L);
   return (same(q.answer.slice(0, 2), [w, per]) && T(q.steps[2].options[q.answer[2]].label) === (F >= per ? 'כן' : 'לא')) || `A=${A} L=${L} w=${w} per=${per} fence=${F} answer=${q.answer}`;
 };
-O['ap-lst'] = (q) => { const F = figure(q); const area = Math.abs(area2(F.pts)) / 2 / F.sc / F.sc; return (Math.abs(area - q.answer[2]) < 0.5 && q.answer[0] + q.answer[1] === q.answer[2]) || `area from drawing ${area.toFixed(1)} answer=${q.answer}`; };
 
 // ---------- angles: compass, counting, quadrilateral letters
 const DIRS = { 'צפון': 0, 'צפון-מזרח': 45, 'מזרח': 90, 'דרום-מזרח': 135, 'דרום': 180, 'דרום-מערב': 225, 'מערב': 270, 'צפון-מערב': 315 };

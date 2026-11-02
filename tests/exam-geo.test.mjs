@@ -558,7 +558,8 @@ test('112 composite shapes: the L and U are rectilinear, unlabelled sides follow
     const { W, H, a, u } = q.data.dims;
     assert.ok(Math.abs(areaUnits(f) - (W * a + u * (H - a))) < tol(W * H));
     assert.ok(q.tier === 2 ? f.sides.length === 6 : f.sides.length === 4, 'full labels at tier 2, four labels at tier 3');
-    if (q.tier === 2) assert.equal(q.data.measure, 'area');
+    assert.equal(q.data.measure, 'perimeter', 'only the perimeter of an L is asked (the teacher: area only of a rectangle, a square or a grid)');
+    assert.ok(Math.abs(perimeterUnits(f) - q.answer) < tol(q.answer));
   });
   ofSkill(112, 'ap-ush', (q) => {
     const f = q.data.figure;
@@ -567,6 +568,8 @@ test('112 composite shapes: the L and U are rectilinear, unlabelled sides follow
     assert.ok(W - 2 * s >= 2 && h <= H - 2);
     assert.ok(Math.abs(areaUnits(f) - (W * H - (W - 2 * s) * h)) < tol(W * H));
     assert.ok(Math.abs(perimeterUnits(f) - (2 * (W + H) + 2 * h)) < tol(2 * (W + H)));
+    assert.equal(q.data.measure, 'perimeter');
+    assert.ok(Math.abs(perimeterUnits(f) - q.answer) < tol(q.answer));
   });
 });
 
@@ -647,50 +650,26 @@ test('112 reasoning: fence, units, contexts and stories', () => {
   });
 });
 
-// ---------- parallelogram and triangle, behind EXTRA_SHAPES ----------
-test('112 parallelogram and triangle area are off by default, and behind the switch they are correct', () => {
-  assert.equal(AP.EXTRA_SHAPES, false);
-  assert.ok(!AP.generators.some((g) => g.skill === 'ap-para' || g.skill === 'ap-tri'), 'not in the default topic');
-  assert.deepEqual(AP.extraGenerators.map((g) => g.skill), ['ap-para', 'ap-tri']);
+// ---------- the teacher: area only of a rectangle, a square, or a shape on a grid ----------
+test('112 area is asked only of a rectangle, a square or a shape on a grid; no parallelogram, triangle or composite area remains', () => {
+  assert.equal(AP.EXTRA_SHAPES, undefined);
+  assert.equal(AP.extraGenerators, undefined);
+  const skills = AP.generators.map((g) => g.skill);
+  for (const gone of ['ap-lst', 'ap-para', 'ap-tri']) assert.ok(!skills.includes(gone), gone);
+  const AREA_OK = { 'ap-rect': (q) => ['rc', 'sq'].includes(q.key.split('|')[1]), 'ap-story': (q) => q.data.figure.points.length === 4, 'ap-grid': (q) => Boolean(q.data.grid), 'ap-missing': (q) => q.data.figure.points.length === 4, 'ap-fence': () => true, 'ap-fence2': () => true, 'ap-sqs': () => true };
+  const asked = {};
   eachQuestion(112, (q) => {
-    const f = q.data.figure;
-    const pts = asPts(f.points);
-    assertLabels(f, q.key);
-    const h = f.segments[0];
-    const heightLen = len(vec(h.a, h.b)) / f.scale;
-    assert.equal(Number(h.text), Math.round(heightLen), 'the dashed height is labelled with its length');
-    // the height stands at a right angle on the base line (the first side) and its foot is on the base
-    const base = vec(pts[0], pts[1]);
-    assert.ok(Math.abs(lineAngle(base, vec(h.a, h.b)) - 90) < 0.5, 'height is perpendicular to the base');
-    assert.ok(Math.hypot(h.b.x - pts[0].x - (base[0] * ((h.b.x - pts[0].x) * base[0] + (h.b.y - pts[0].y) * base[1])) / len(base) ** 2, h.b.y - pts[0].y - (base[1] * ((h.b.x - pts[0].x) * base[0] + (h.b.y - pts[0].y) * base[1])) / len(base) ** 2) < 0.1, 'the foot is on the base line');
-    const t = ((h.b.x - pts[0].x) * base[0] + (h.b.y - pts[0].y) * base[1]) / len(base) ** 2;
-    assert.ok(t > 0 && t < 1, 'the foot lies inside the base');
-    assert.ok(Math.abs(areaUnits(f) - q.answer) < tol(q.answer), `${q.key}: shoelace ${areaUnits(f)} vs ${q.answer}`);
-    assert.ok(Math.abs(sideUnits(f, 0) * heightLen / (q.data.measure === 'triangle' ? 2 : 1) - q.answer) < tol(q.answer), 'base x height');
-    if (q.data.measure === 'parallelogram') {
-      const s = sidesOf(pts);
-      assert.ok(relationOf(s[0], s[2]) === 'par' && relationOf(s[1], s[3]) === 'par' && relationOf(s[0], s[1]) === 'none');
-      assert.ok(Math.abs(Number(f.sides[1].text) - sideUnits(f, 1)) < 0.03 && Number(f.sides[1].text) > heightLen, 'slanted side is longer than the height');
-    } else assert.equal(pts.length, 3);
-    for (const m of q.misses) assert.notEqual(m.value, q.answer);
-  }, { seeds: 500, generators: AP.extraGenerators });
-  // switched on inside the topic: rounds stay valid
-  const topic = TOPICS[112];
-  const before = topic.generators.length;
-  topic.generators.push(...AP.extraGenerators);
-  AP.extraGenerators.forEach((g) => { SKILL_NAMES[g.skill] = g.name; });
-  try {
-    let extras = 0;
-    for (let seed = 1; seed <= 500; seed++) {
-      const round = makeExamRound(112, makeRng(seed), []);
-      assert.deepEqual(round.map((x) => x.tier), TIER_PLAN);
-      assert.equal(new Set(round.map((x) => x.key)).size, 8);
-      for (const q of round) { assertContract(q, 112); if (q.skill === 'ap-para' || q.skill === 'ap-tri') extras++; }
+    const measure = q.data?.measure;
+    if (q.skill === 'ap-lsh' || q.skill === 'ap-ush' || q.skill === 'ap-poly' || q.skill === 'ap-same') assert.equal(measure, 'perimeter', q.key);
+    if (measure === 'area') {
+      assert.ok(AREA_OK[q.skill]?.(q), `area asked by ${q.skill}: ${q.key}`);
+      asked[q.skill] = (asked[q.skill] || 0) + 1;
     }
-    assert.ok(extras > 100, `extras appear in rounds when switched on (${extras})`);
-  } finally {
-    topic.generators.length = before;
-  }
+    // no cut into two rectangles, anywhere in a question: no dashed segment, no hint about splitting a shape
+    assert.doesNotMatch(JSON.stringify([q.hints, q.solution, q.prompt]), /stroke-dasharray|מקווקו|שני מלבנים לשטח|לשני מלבנים/, q.key);
+    assert.doesNotMatch(JSON.stringify([q.prompt, q.hints, q.solution]), /שטח (ה)?(מקבילית|משולש|טרפז|צורה מורכבת)|שטח של (מקבילית|משולש|טרפז)/, q.key);
+  }, { seeds: 300 });
+  assert.deepEqual(Object.keys(asked).sort(), ['ap-grid', 'ap-rect', 'ap-story'], 'area is still asked of rectangles, squares and grids');
 });
 
 test('the first-world forms are not reused: no topic here asks for words, digit values or column addition', () => {

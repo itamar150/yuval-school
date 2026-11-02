@@ -1,7 +1,7 @@
 // Exam station 106, הגשר הסדור: the order of operations. Division is written ':' and multiplication '×', as in
 // Israeli schools. Brackets first, then × and : (equal priority, left to right), then + and − (left to right).
 // Every question is built from a token list, and every intermediate result is whole and not negative.
-import { ri, pick, shuffle, ltr, num, fmt, withOptions } from './kit.js';
+import { ri, pick, shuffle, ltr, num, fmt, withOptions, divisionAllowed } from './kit.js';
 
 const PREC = { '+': 1, '−': 1, '×': 2, ':': 2 };
 const PREC_LTR = { '+': 1, '−': 1, '×': 1, ':': 1 };
@@ -24,6 +24,15 @@ function isLight(tokens) {
   const steps = watch;
   watch = null;
   return value !== null && steps.every((s) => s.r <= 10_000) && steps.filter((s) => s.op === '×' && s.x >= 10 && s.y >= 10).length <= 1;
+}
+
+// Every division a hand calculation of these tokens performs (brackets included) follows the division rule in kit.js.
+function divisionsOk(tokens, tier) {
+  watch = [];
+  const value = evalTokens(tokens);
+  const steps = watch;
+  watch = null;
+  return value !== null && steps.every((st) => st.op !== ':' || divisionAllowed(st.x, st.y, tier));
 }
 
 // A flat list [n, op, n, op, n...] with a given priority table. null when any step is not whole or is negative.
@@ -128,20 +137,20 @@ const SHAPES = [
   { tiers: [1], ex: '50 − 3 × 7', mk: (g) => { const b = R(g, 2, 12); const c = R(g, 2, 9); return [b * c + R(g, 1, 200), '−', b, '×', c]; } },
   { tiers: [1], ex: '4 × 8 + 15', mk: (g) => [R(g, 11, 60), '×', R(g, 2, 9), '+', R(g, 10, 400)] },
   { tiers: [1], ex: '5 × 9 − 12', mk: (g) => { const a = R(g, 11, 60); const b = R(g, 2, 9); return [a, '×', b, '−', R(g, 5, a * b - 1)]; } },
-  { tiers: [1], ex: '10 + 24 : 6', mk: (g) => { const c = R(g, 2, 9); return [R(g, 10, 500), '+', c * R(g, 2, 40), ':', c]; } },
-  { tiers: [1], ex: '40 − 18 : 3', mk: (g) => { const c = R(g, 2, 9); const k = R(g, 2, 40); return [k + R(g, 1, 400), '−', c * k, ':', c]; } },
-  { tiers: [1], ex: '35 : 5 + 8', mk: (g) => { const b = R(g, 2, 9); return [b * R(g, 3, 60), ':', b, '+', R(g, 5, 300)]; } },
+  { tiers: [1], ex: '10 + 24 : 6', mk: (g) => { const c = R(g, 2, 9); return [R(g, 10, 500), '+', c * R(g, 2, Math.floor(99 / c)), ':', c]; } },
+  { tiers: [1], ex: '40 − 18 : 3', mk: (g) => { const c = R(g, 2, 9); const k = R(g, 2, Math.floor(99 / c)); return [k + R(g, 1, 400), '−', c * k, ':', c]; } },
+  { tiers: [1], ex: '35 : 5 + 8', mk: (g) => { const b = R(g, 2, 9); return [b * R(g, 3, Math.floor(99 / b)), ':', b, '+', R(g, 5, 300)]; } },
   { tiers: [2], ex: '8 × 6 − 20 : 4', mk: (g) => { const d = R(g, 2, 9); return [R(g, 12, 99), '×', R(g, 2, 9), '−', d * R(g, 5, 40), ':', d]; } },
   { tiers: [2], ex: '30 + 4 × 5 − 9', mk: (g) => { const b = R(g, 2, 20); const c = R(g, 2, 9); const a = R(g, 100, 900); return [a, '+', b, '×', c, '−', R(g, 1, a + b * c - 1)]; } },
   { tiers: [2], ex: '48 : 6 × 2', mk: (g) => { const b = R(g, 2, 9); return [b * R(g, 3, 40), ':', b, '×', R(g, 2, 9)]; } },
-  { tiers: [2], ex: '7 × 6 : 3', mk: (g) => { const c = R(g, 2, 9); return [R(g, 12, 99), '×', c * R(g, 2, 9), ':', c]; } },
+  { tiers: [2], ex: '7 × 6 : 3', mk: (g) => { const c = R(g, 2, 9); const m = R(g, 2, 9); return [R(g, 12, Math.max(12, Math.floor(999 / (c * m)))), '×', c * m, ':', c]; } },
   { tiers: [2], ex: '(9 + 6) × 4', mk: (g) => ['(', R(g, 10, 300), '+', R(g, 10, 300), ')', '×', R(g, 2, 12)] },
   { tiers: [2], ex: '5 × (12 − 7)', mk: (g) => { const b = R(g, 20, 200); return [R(g, 2, 12), '×', '(', b, '−', R(g, 1, b - 1), ')']; } },
   { tiers: [2], ex: '60 − (14 + 9)', mk: (g) => { const b = R(g, 100, 900); const c = R(g, 10, 900); return [b + c + R(g, 0, 3000), '−', '(', b, '+', c, ')']; } },
   { tiers: [2], ex: '(45 − 9) : 4', mk: (g) => { const c = R(g, 2, 9); const k = R(g, 3, 60); const b = R(g, 10, 500); return ['(', c * k + b, '−', b, ')', ':', c]; } },
   { tiers: [2], ex: '300 + 20 × 6', mk: (g) => [R(g, 1000, 9000), '+', R(g, 10, 99), '×', R(g, 2, 9)] },
   { tiers: [3], ex: '3 × 20 + 5 × 100 − 1', mk: (g) => { const a = rnd(g, 10_000, 150_000, 10_000); return [a, '×', R(g, 2, 5), '+', R(g, 2, 9), '×', rnd(g, 1000, 10_000, 1000), '−', R(g, 1, 50)]; } },
-  { tiers: [3], ex: '600 : 3 × (50 − 48)', mk: (g) => { const b = pick(g, [2, 4, 5, 8]); const c = R(g, 1000, 99_999); return [rnd(g, 2000, 90_000, 1000), ':', b, '×', '(', c, '−', c - R(g, 1, 9), ')']; } },
+  { tiers: [3], ex: '600 : 3 × (50 − 48)', mk: (g) => { const b = pick(g, [2, 4, 5, 8]); const c = R(g, 1000, 99_999); return [rnd(g, 2000, 9000, 1000), ':', b, '×', '(', c, '−', c - R(g, 1, 9), ')']; } },
   { tiers: [3], ex: '900 − (381 + 14)', mk: (g) => { const b = R(g, 1000, 4999); const c = R(g, 10, 99); return [b + c + R(g, 10, 90_000), '−', '(', b, '+', c, ')']; } },
   { tiers: [3], ex: '(7 + 3) × 5 − 24 : 6', mk: (g) => { const e = R(g, 2, 9); return ['(', R(g, 10, 99), '+', R(g, 10, 99), ')', '×', R(g, 2, 9), '−', e * R(g, 5, 50), ':', e]; } },
   { tiers: [3], ex: '2 × 9 + 6 : 2 × 3', mk: (g) => { const c = R(g, 2, 9); return [R(g, 1000, 50_000), '+', c * R(g, 10, 300), ':', c, '×', R(g, 2, 9)]; } },
@@ -156,6 +165,7 @@ function drawExpression(rng, tier, wantUnique) {
     const tokens = shape.mk(rng);
     const v = evalTokens(tokens);
     if (v === null || v >= 1_000_000 || tokens.some((t) => isNum(t) && t >= 1_000_000)) continue;
+    if (!divisionsOk(tokens, tier)) continue;
     if (wantUnique && !hasUniqueStart(tokens)) continue;
     return { shape, tokens, value: v };
   }
@@ -197,11 +207,10 @@ function candidates(tokens) {
   const out = [];
   tokens.forEach((t, i) => {
     if (!isOp(t)) return;
-    let l = i - 1;
-    while (!isNum(tokens[l])) l--;
-    let r = i + 1;
-    while (!isNum(tokens[r])) r++;
-    out.push({ i, op: t, label: ltr(`${fmt(tokens[l])} ${t} ${fmt(tokens[r])}`), outside: parenIdx >= 0 && (i < parenIdx || i > closeIdx) });
+    // next to a bracket the operand is the whole bracket, so "(519 − 379) : 5" is never shown as "379 : 5"
+    const left = tokens[i - 1] === ')' ? tokens.slice(tokens.lastIndexOf('(', i), i) : [tokens[i - 1]];
+    const right = tokens[i + 1] === '(' ? tokens.slice(i + 1, tokens.indexOf(')', i) + 1) : [tokens[i + 1]];
+    out.push({ i, op: t, label: ltr(`${str(left)} ${t} ${str(right)}`), outside: parenIdx >= 0 && (i < parenIdx || i > closeIdx) });
   });
   return out;
 }
@@ -257,6 +266,7 @@ function placeBrackets(rng, tier) {
     withB.forEach((o) => { o.value = evalTokens(o.tokens); });
     if (natural === null || withB.some((o) => o.value === null)) continue;
     if (natural > 2000 || withB.some((o) => o.value > 2000)) continue;
+    if (!divisionsOk(bracketed(nums, ops, -1, -1), tier) || withB.some((o) => !divisionsOk(o.tokens, tier))) continue;
     const target = pick(rng, withB);
     if (target.value === natural || withB.some((o) => o !== target && o.value === target.value)) continue;
     const natOption = { tokens: bracketed(nums, ops, -1, -1), value: natural };
@@ -292,7 +302,7 @@ function compare(rng, tier) {
     const grouped = bracketed(nums, ops, f, t);
     const vp = evalTokens(plain);
     const vg = evalTokens(grouped);
-    if (vp === null || vg === null || !isLight(plain) || !isLight(grouped)) continue;
+    if (vp === null || vg === null || !isLight(plain) || !isLight(grouped) || !divisionsOk(plain, tier) || !divisionsOk(grouped, tier)) continue;
     if ((vp === vg) !== (rng() < 0.2)) continue;
     const swap = rng() < 0.5;
     const [A, B] = swap ? [grouped, plain] : [plain, grouped];

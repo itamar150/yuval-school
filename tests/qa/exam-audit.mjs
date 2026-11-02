@@ -3,6 +3,7 @@
 // The browser part lives in tests/qa/exam-browser.mjs. Nothing here reads the generators' internals.
 import { collect, strip, num, nums, svgs, makeRound, makeRng } from './exam-lib.mjs';
 import { O, OUT_OF_SCOPE } from './exam-oracles.mjs';
+import { violationsOf, cardViolations } from '../division-oracle.mjs';
 import { MOCK_STATION, EXAM_STATIONS } from '../../js/data/stations.js';
 import { TOPICS, TIER_PLAN, learnOf } from '../../js/engine/exam/index.js';
 import { recordSeen, SEEN_CAP } from '../../js/state.js';
@@ -95,7 +96,14 @@ for (const c of flat) {
   const hasFrac = /\d+\/\d+/.test(T(q.show)); if (hasFrac && /[+−×]/.test(T(q.show).replace(/\d+\/\d+/g, ''))) note('3-scope', c, 'fraction-arithmetic-in-show', T(q.show));
   if (q.skill.startsWith('ap-') && /משולש|מקבילית/.test(T(q.prompt)) && /שטח/.test(T(q.prompt))) note('3-scope', c, 'triangle/parallelogram-area-prompt', T(q.prompt));
   if (q.key.length > 60) note('3-scope', c, 'key-over-60-chars', q.key);
+  // the teacher: no long division, only splitting; every division anywhere follows the one rule (tests/division-oracle.mjs)
+  for (const m of violationsOf(q, q.tier)) note('3-scope', c, 'division-rule', m);
+  if (/חילוק ארוך|מחלק דו-ספרתי|מורידים ספרה/.test(txt + ' ' + T(q.solution) + ' ' + (q.hints || []).map(T).join(' '))) note('3-scope', c, 'long-division-wording', txt.slice(0, 120));
+  // the teacher: area only of a rectangle, a square, or a shape on a grid
+  if (q.skill.startsWith('ap-') && q.data?.measure === 'area' && !['ap-rect', 'ap-story', 'ap-grid'].includes(q.skill)) note('3-scope', c, 'area-of-another-shape', T(q.prompt));
+  if (q.skill.startsWith('ap-') && /שטח (ה)?(צורה|מלבנים)|שטח של צורה מורכבת/.test(T(q.prompt))) note('3-scope', c, 'area-of-a-composite-shape', T(q.prompt));
 }
+for (const [id, t] of Object.entries(TOPICS)) for (const m of cardViolations(t, Number(id))) console.log('   [card] division rule: ' + m);
 const mock = all[MOCK_STATION]; const mockRounds = new Map(); mock.forEach((c) => (mockRounds.get(c.round) || mockRounds.set(c.round, []).get(c.round)).push(c));
 const lenSet = new Set([...mockRounds.values()].map((r) => r.length));
 const topicsOk = [...mockRounds.values()].every((r) => r.map((c) => c.q.topic).sort().join() === Object.keys(TOPICS).sort().join());

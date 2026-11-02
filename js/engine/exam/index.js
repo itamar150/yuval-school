@@ -75,6 +75,11 @@ export const TIER_PLAN = [1, 1, 1, 2, 2, 2, 2, 3];
 const ATTEMPTS = 200;
 const MAX_KEY = 60;
 
+// Skills that no longer have a generator. A round saved before they were removed may still hold one of their questions;
+// it is played to the end (roundStore.js accepts it because its name is known), and no new question of it is made.
+export const RETIRED_SKILLS = { 'ap-lst': 'שטח של צורה מורכבת בשלבים' };
+Object.assign(SKILL_NAMES, RETIRED_SKILLS);
+
 for (const t of Object.values(TOPICS)) {
   for (const g of t.generators) SKILL_NAMES[g.skill] = g.name;
   Object.assign(TAG_TIPS, t.tips);

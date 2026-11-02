@@ -744,22 +744,27 @@ test('a saved exam round comes back exactly, for every type; old rounds still lo
 });
 
 // ---------- fixes asked for after the topics were integrated ----------
-test('105: a two-digit divisor divides a 3-4 digit number (at most 9,999), also inside mixed exercises', () => {
-  let two = 0;
+test('105: no long division, no two-digit divisor: a one-digit divisor splits the number, also inside mixed exercises', () => {
+  // the teacher: "no long division, only splitting". Replaces the old test that required a two-digit divisor up to 9,999.
+  let exact = 0;
+  let withRemainder = 0;
   let mixed = 0;
   for (let seed = 1; seed <= 400; seed++) {
     for (const q of makeRound(105, makeRng(seed), [])) {
       const [skill, ...rest] = q.key.split('|');
+      const limit = [0, 99, 999, 9999][q.tier];
       if (skill === 'op-div') {
         const [n, d] = rest.map(Number);
-        if (d >= 11 && d % 10) { two += 1; assert.ok(n >= 100 && n <= 9999, q.key); }
+        assert.ok(d >= 2 && d <= 9 && n <= limit, q.key);
+        if (q.type === 'pair') withRemainder += 1; else exact += 1;
       } else if (skill === 'op-mixed' && rest[0] === 'divplus') {
         const [a, b] = rest.slice(1, 3).map(Number);
-        if (b >= 11) { mixed += 1; assert.ok(a >= 100 && a <= 9999, q.key); }
+        mixed += 1;
+        assert.ok(b >= 2 && b <= 9 && a <= limit, q.key);
       }
     }
   }
-  assert.ok(two > 20 && mixed > 5, `two-digit divisors appear (${two} and ${mixed})`);
+  assert.ok(exact > 20 && withRemainder > 5 && mixed > 5, `exact ${exact}, with remainder ${withRemainder}, mixed ${mixed}`);
 });
 
 test('113: the extra number in a story is a realistic fact (days a week at most 6, no strange lines)', () => {

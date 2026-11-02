@@ -1,7 +1,7 @@
-// Exam station 105, מבצר הפעולות: column subtraction (borrowing across zeros), column multiplication and
-// long division with quotient + remainder. Addition shows up only inside mixed exercises, never as a plain
-// column-addition exercise (that is the first world's form).
-import { ri, pick, ltr, num, fmt, PLACE_NAMES } from './kit.js';
+// Exam station 105, מבצר הפעולות: column subtraction (borrowing across zeros), column multiplication and division by
+// splitting (96 : 4 = 80 : 4 + 16 : 4; the class learned no long division). Addition shows up only inside mixed
+// exercises, never as a plain column-addition exercise (that is the first world's form).
+import { ri, pick, shuffle, ltr, num, fmt, withOptions, divisionAllowed, PLACE_NAMES } from './kit.js';
 
 // ---------- drawings: written-out vertical layouts ----------
 function grid(rows, width) {
@@ -30,33 +30,6 @@ function mulLayout(a, b, blank) {
   if (bd.length > 1) rows.push('line');
   rows.push({ text: blank ? boxes(a * b) : a * b, cls: 'va-result' });
   return grid(rows, String(a * b).length);
-}
-
-const MONO = 'font-family:ui-monospace,Consolas,monospace;font-size:1.1rem;line-height:1.35;margin:.4rem auto;text-align:left;display:block;width:fit-content';
-// The school layout of long division. `blank` shows only the opening: the quotient as "?" and the dividend.
-function divLayout(n, d, blank) {
-  const s = String(n);
-  const w = s.length;
-  const gut = String(d).length + 1;
-  let start = 0;
-  while (start < w - 1 && Number(s.slice(0, start + 1)) < d) start++;
-  const at = (text, endCol) => ' '.repeat(gut + endCol + 1 - text.length) + text;
-  let cur = Number(s.slice(0, start + 1));
-  let q = '';
-  let rem = 0;
-  const work = [];
-  for (let i = start; i < w; i++) {
-    if (i > start) cur = rem * 10 + Number(s[i]);
-    const k = Math.floor(cur / d);
-    const sub = k * d;
-    rem = cur - sub;
-    q += k;
-    work.push(at(String(sub), i), at('‾'.repeat(String(cur).length), i));
-    work.push(i < w - 1 ? at((rem === 0 ? '' : String(rem)) + s[i + 1], i + 1) : at(String(rem), i));
-  }
-  const top = at(blank ? '?'.repeat(q.length) : q, w - 1);
-  const lines = [top, `${d}|${s}`, ...(blank ? [] : work)];
-  return `<pre dir="ltr" style="${MONO}">${lines.join('\n')}</pre>`;
 }
 
 // ---------- column subtraction ----------
@@ -161,75 +134,200 @@ function multiply(rng, tier) {
   }
 }
 
-// ---------- long division, answer = quotient and remainder ----------
-const DIV_EXAMPLES = { plain: [972, 4], rem: [823, 5], zero: [4215, 4], tens: [1275, 30], two: [3157, 13] };
-const hasZeroInside = (q) => /[1-9]0+[1-9]/.test(String(q));
-
-function divisionParts(rng, tier) {
-  const kind = tier === 1 ? 'plain' : tier === 3 ? 'two' : pick(rng, ['rem', 'zero', 'tens']);
-  let d;
-  let q;
-  let r = 0;
-  if (kind === 'plain') {
-    d = ri(rng, 2, 9);
-    q = ri(rng, 12, 999);
-    if (String(q).includes('0')) return null;
-  } else if (kind === 'rem') {
-    d = ri(rng, 2, 9);
-    q = ri(rng, 12, 999);
-    r = ri(rng, 1, d - 1);
-  } else if (kind === 'zero') {
-    d = ri(rng, 2, 9);
-    q = rng() < 0.6 ? ri(rng, 1, 9) * 100 + ri(rng, 1, 9) : ri(rng, 1, 2) * 1000 + ri(rng, 1, 9) * 10 + ri(rng, 0, 9);
-    if (q > 9999 || !hasZeroInside(q)) return null;
-    r = rng() < 0.6 ? ri(rng, 1, d - 1) : 0;
-  } else if (kind === 'tens') {
-    d = ri(rng, 2, 9) * 10;
-    q = ri(rng, 12, Math.floor(9999 / d) - 1); // a whole-ten divisor divides at most 9,999
-    r = rng() < 0.75 ? ri(rng, 1, d - 1) : 0;
-  } else {
-    d = ri(rng, 12, 99);
-    if (d % 10 === 0) return null;
-    q = ri(rng, 12, Math.floor(9999 / d) - 1); // a three or four digit dividend, as in the textbook
-    if (String(q).includes('0') && rng() < 0.5) return null;
-    r = rng() < 0.8 ? ri(rng, 1, d - 1) : 0;
-  }
-  return { kind, d, q, r, n: d * q + r };
+// ---------- division by splitting: 96 : 4 = 80 : 4 + 16 : 4 ----------
+// No long division (the teacher: only splitting was taught). The number is split into a round part that the divisor
+// divides easily and a small part, each part is divided on its own, and the two results are added.
+const splitUnit = (n, d) => d * 10 ** Math.max(1, String(n).length - 2);
+// a: the round part (a multiple of d made of whole tens, or hundreds for four digits); b: the rest.
+export function splitOf(n, d) {
+  const a = Math.floor(n / splitUnit(n, d)) * splitUnit(n, d);
+  return { a, b: n - a };
+}
+const divText = (x, d) => (x % d === 0 ? ltr(`${fmt(x)} : ${d} = ${fmt(x / d)}`) : ltr(`${fmt(x)} : ${d} = ${fmt(Math.floor(x / d))}, שארית ${x % d}`));
+// The table of d up to ten times; it stops before the question's own answer, if the answer is one of its entries.
+function multiples(d, answer) {
+  const table = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((k) => k * d);
+  const cut = table.indexOf(answer);
+  return ltr((cut < 0 ? table : table.slice(0, cut)).map(fmt).join(', '));
 }
 
-function divide(rng, tier) {
+// The split drawn as boxes: the whole above, its two parts below, and what each part gives when divided.
+function splitFigure(n, d) {
+  const { a, b } = splitOf(n, d);
+  const box = (flex, text) => `<div style="flex:${flex};border:2px solid currentColor;border-radius:.4rem;padding:.25rem .4rem;margin:.1rem;text-align:center">${text}</div>`;
+  const row = (inner) => `<div style="display:flex">${inner}</div>`;
+  return `<div dir="ltr" style="max-width:22rem;margin:.5rem auto;text-align:center">${row(box(1, fmt(n)))}${row(box(3, fmt(a)) + box(2, fmt(b)))}${row(box(3, divText(a, d)) + box(2, divText(b, d)))}</div>`;
+}
+// The same split as lines, for a worked example.
+function splitLines(n, d) {
+  const { a, b } = splitOf(n, d);
+  const qa = a / d;
+  const qb = Math.floor(b / d);
+  const rest = b % d;
+  return `${ltr(`${fmt(n)} = ${fmt(a)} + ${fmt(b)}`)}<br>${divText(a, d)}<br>${divText(b, d)}<br>${ltr(`${fmt(qa)} + ${fmt(qb)} = ${fmt(qa + qb)}`)}${rest ? `, שארית ${rest}` : ''}`;
+}
+
+// Worked examples for the hints, on numbers of their own: [dividend, divisor] by the kind of question.
+const SPLIT_EXAMPLES = {
+  two: [[78, 6], [84, 7], [96, 4], [57, 3], [68, 4], [75, 5], [52, 4], [91, 7], [65, 5], [88, 4]],
+  three: [[384, 6], [252, 4], [455, 5], [672, 8], [315, 7], [576, 9]],
+  four: [[1248, 6], [3552, 8], [2772, 7], [5445, 9], [4068, 4]],
+  remTwo: [[79, 6], [85, 4], [93, 7], [58, 3], [87, 5], [94, 8]],
+  remThree: [[487, 6], [753, 8], [629, 7], [842, 9]],
+};
+// Two examples with no number in common with the question's dividend or answer, so a hint never hands them over.
+function examplesFor(kind, n, answer) {
+  const used = (en, ed) => { const { a, b } = splitOf(en, ed); return [en, a, b, a / ed, Math.floor(b / ed), Math.floor(en / ed)]; };
+  const free = SPLIT_EXAMPLES[kind].filter(([en, ed]) => !used(en, ed).some((x) => x >= 10 && (x === n || x === answer)));
+  return [free[0], free[1] || free[0]];
+}
+
+const SPLIT_NUDGE = 'אפשר לפרק את המספר שמחלקים לשני חלקים: חלק עגול (עשרות שלמות, או מאות שלמות) שהמחלק נכנס בו בקלות, וחלק קטן. מחלקים כל חלק לחוד, ומחברים את שתי התוצאות.';
+const REMAINDER_NUDGE = ' כשהמספר לא מתחלק בדיוק, השארית נשארת בחלק הקטן, והיא תמיד קטנה מהמחלק.';
+
+function divisionParts(rng, tier) {
   for (;;) {
-    const p = divisionParts(rng, tier);
-    if (!p || p.n >= 1_000_000 || (tier === 3 && p.n > 9999)) continue;
-    const { kind, d, q, r, n } = p;
-    const qNoZero = Number(String(q).replace(/0/g, ''));
-    const misses = [];
-    if (String(q).includes('0')) misses.push({ value: [qNoZero, r], tag: 'ops-div-zero' });
-    if (q > 1) misses.push({ value: [q - 1, r + d], tag: 'ops-rem-big' });
-    if (r > 0 && r !== q) misses.push({ value: [r, q], tag: 'ops-div-swap' });
-    let [en, ed] = DIV_EXAMPLES[kind];
-    if (en === n && ed === d) [en, ed] = DIV_EXAMPLES.plain;
-    const eq = Math.floor(en / ed);
-    const nudge = {
-      plain: 'לוקחים ספרות מהצד שמאל עד שהמספר גדול או שווה למחלק, ובודקים כמה פעמים המחלק נכנס בו. כופלים, מחסרים, מורידים ספרה, וחוזרים.',
-      rem: 'בכל שלב: כמה פעמים המחלק נכנס? כופלים, מחסרים, מורידים ספרה. בסוף נשארת שארית, והיא תמיד קטנה מהמחלק.',
-      zero: 'אם אחרי שמורידים ספרה המספר עדיין קטן מהמחלק, כותבים 0 במנה ומורידים עוד ספרה. כל ספרה שמורידים מקבלת ספרה במנה.',
-      tens: 'המחלק עגול, אז אפשר לחשוב כמה עשרות נכנסות. כל שלב: כמה פעמים המחלק נכנס? כופלים, מחסרים, מורידים ספרה. השארית קטנה מהמחלק.',
-      two: 'כשהמחלק דו-ספרתי, מתחילים מהספרות הראשונות שמרכיבות מספר גדול או שווה לו. הכפולות של המחלק יעזרו להעריך כמה פעמים הוא נכנס. השארית תמיד קטנה מהמחלק.',
-    }[kind];
+    const kind = tier === 1 ? 'two' : pick(rng, tier === 2 ? ['three', 'three', 'remTwo'] : ['four', 'four', 'remThree']);
+    const d = ri(rng, 2, 9);
+    let q;
+    let r = 0;
+    if (kind === 'two') q = ri(rng, 11, Math.floor(99 / d));
+    else if (kind === 'three') q = ri(rng, Math.ceil(100 / d), Math.floor(999 / d));
+    else if (kind === 'four') q = ri(rng, Math.ceil(1000 / d), Math.floor(9999 / d));
+    else {
+      const top = kind === 'remTwo' ? 99 : 999;
+      const lo = kind === 'remTwo' ? 11 : Math.ceil(100 / d);
+      const hi = Math.floor((top - 1) / d);
+      if (lo > hi) continue;
+      q = ri(rng, lo, hi);
+      r = rng() < 0.75 ? ri(rng, 1, d - 1) : 0;
+    }
+    const n = d * q + r;
+    if (!divisionAllowed(n, d, tier, { remainder: r > 0 }) || splitOf(n, d).b === 0) continue;
+    return { kind, d, q, r, n };
+  }
+}
+
+// Named mistakes: no two with the same value (the first tag wins), none equal to the answer or not positive.
+const uniqueMisses = (list, answer) => list.filter((m, i) => JSON.stringify(m.value) !== JSON.stringify(answer) && [].concat(m.value)[0] > 0 && list.findIndex((x) => JSON.stringify(x.value) === JSON.stringify(m.value)) === i);
+
+function divide(rng, tier) {
+  const { kind, d, q, r, n } = divisionParts(rng, tier);
+  const { a, b } = splitOf(n, d);
+  const withRemainder = kind.startsWith('rem');
+  const forgot = a / d;
+  const place = a / d / 10 + Math.floor(b / d);
+  const [e1, e2] = examplesFor(kind, n, q);
+  const base = {
+    key: `op-div|${n}|${d}`,
+    show: ltr(`${fmt(n)} : ${d}`),
+    data: { n, d, a, b },
+    hints: [
+      SPLIT_NUDGE + (withRemainder ? REMAINDER_NUDGE : ''),
+      `הכפולות של ${d}: ${multiples(d, q)}. כך מפרקים לפני שמחלקים ב-${d}, על דוגמה אחרת:` + splitFigure(...e1),
+      `דוגמה: ${ltr(`${fmt(e2[0])} : ${e2[1]}`)}<br>${splitLines(...e2)}`,
+    ],
+  };
+  const solution = `<p>${ltr(`${fmt(n)} = ${fmt(a)} + ${fmt(b)}`)}</p><p>${divText(a, d)}<br>${divText(b, d)}</p>`
+    + (withRemainder ? `<p>מנה: ${fmt(q)}, שארית: ${r}.</p><p>בדיקה: ${ltr(`${d} × ${fmt(q)} + ${r} = ${fmt(n)}`)}, והשארית ${r} קטנה מ-${d}.</p>` : `<p>${ltr(`${fmt(a / d)} + ${fmt(b / d)} = ${fmt(q)}`)}</p><p>בדיקה: ${ltr(`${d} × ${fmt(q)} = ${fmt(n)}`)}</p>`);
+  if (!withRemainder) {
+    const misses = uniqueMisses([{ value: forgot, tag: 'ops-split-forgot' }, { value: place, tag: 'ops-split-place' }], q);
     return {
-      key: `op-div|${n}|${d}`, type: 'pair', labels: ['מנה', 'שארית'], answer: [q, r], misses,
-      prompt: 'חשבי בחילוק ארוך. כתבי את המנה ואת השארית (אם אין שארית, כתבי 0).',
-      show: ltr(`${fmt(n)} : ${d}`),
+      ...base, type: 'number', answer: q, misses,
+      prompt: pick(rng, ['חשבי את החילוק. אפשר לפרק את המספר לשני חלקים שקל לחלק.', 'חשבי בפילוג: פרקי את המספר לשני חלקים, חלקי כל חלק וחברי.']),
+      solution,
+    };
+  }
+  const misses = [];
+  if (q > 1) misses.push({ value: [q - 1, r + d], tag: 'ops-rem-big' });
+  if (r > 0 && r !== q) misses.push({ value: [r, q], tag: 'ops-div-swap' });
+  misses.push({ value: [forgot, r], tag: 'ops-split-forgot' }, { value: [place, r], tag: 'ops-split-place' });
+  return {
+    ...base, type: 'pair', labels: ['מנה', 'שארית'], answer: [q, r],
+    misses: uniqueMisses(misses, [q, r]),
+    prompt: 'חשבי את החילוק בפילוג. כתבי את המנה ואת השארית (אם אין שארית, כתבי 0).',
+    solution,
+  };
+}
+
+// ---------- which split suits dividing by d ----------
+// Pools of (dividend, divisor) per tier: always exact, so both parts divide without a remainder.
+function splitQuestionNumbers(rng, tier) {
+  for (;;) {
+    const d = ri(rng, 2, 9);
+    const [lo, hi] = tier === 1 ? [11, Math.floor(99 / d)] : tier === 2 ? [Math.ceil(100 / d), Math.floor(999 / d)] : [Math.ceil(1000 / d), Math.floor(9999 / d)];
+    const q = ri(rng, lo, hi);
+    const n = d * q;
+    if (!divisionAllowed(n, d, tier) || splitOf(n, d).b === 0) continue;
+    return { n, d, q };
+  }
+}
+const label = (x, y) => ltr(`${fmt(x)} + ${fmt(y)}`);
+
+function splitPick(rng, tier) {
+  for (;;) {
+    const { n, d, q } = splitQuestionNumbers(rng, tier);
+    const unit = splitUnit(n, d);
+    const k = ri(rng, 1, Math.floor(n / unit));
+    const a = k * unit;
+    const b = n - a;
+    if (b <= 0) continue;
+    // wrong: the parts add up to n but one of them is not a multiple of d
+    const round = 10 ** Math.max(1, String(n).length - 2);
+    const notMultiple = [];
+    for (let x = round; x < n; x += round) if (x % d !== 0) notMultiple.push(x);
+    // wrong: both parts are multiples of d but they do not add up to n
+    const off = [-2, -1, 1, 2, 10, -10].map((s) => b + s * d).filter((v) => v > 0 && v !== b);
+    if (notMultiple.length < 2 || off.length < 2) continue;
+    const wrongX = shuffle(rng, notMultiple).slice(0, rng() < 0.5 ? 2 : 1).map((x) => ({ label: label(Math.max(x, n - x), Math.min(x, n - x)), tag: 'ops-split-part' }));
+    const wrongY = shuffle(rng, off).slice(0, 3 - wrongX.length).map((v) => ({ label: label(a, v), tag: 'ops-split-sum' }));
+    const wrongs = [...wrongX, ...wrongY].map((w) => w);
+    if (new Set([label(a, b), ...wrongs.map((w) => w.label)]).size !== 4) continue;
+    const { options, answer } = withOptions(rng, { label: label(a, b) }, wrongs);
+    const [e] = examplesFor('two', n, q);
+    const ea = splitOf(...e).a;
+    const eb = e[0] - ea;
+    return {
+      key: `op-split-pick|${n}|${d}`, type: 'choice', options, answer,
+      prompt: `רוצים לחשב ${ltr(`${fmt(n)} : ${d}`)} בפילוג. איזה פירוק של ${num(n)} לשני חלקים מתאים, כך שכל חלק מתחלק ב-${d} בלי שארית ושני החלקים ביחד נותנים ${num(n)}?`, show: '',
+      data: { n, d, a, b },
       hints: [
-        nudge,
-        `הכפולות של ${d}: ${ltr([1, 2, 3, 4, 5, 6, 7, 8, 9].map((k) => fmt(k * d)).join(', '))}. כל ? היא ספרה במנה:` + divLayout(n, d, true),
-        `דוגמה: ${ltr(`${fmt(en)} : ${ed}`)}` + divLayout(en, ed, false) + `<p>המנה ${eq} והשארית ${en - eq * ed}.</p>`,
+        'פילוג טוב צריך שני דברים: כל חלק מתחלק במחלק בלי שארית, ושני החלקים ביחד הם בדיוק המספר שמחלקים.',
+        `הכפולות של ${d}: ${multiples(d)}. חלק שמתחלק ב-${d} בלי שארית הוא כפולה של ${d}, וגם כפולה כזאת כפול 10 או כפול 100.`,
+        `דוגמה: מחלקים ${ltr(`${fmt(e[0])} : ${e[1]}`)}. הפירוק ${label(ea, eb)} מתאים: ${ltr(`${fmt(ea)} : ${e[1]} = ${fmt(ea / e[1])}`)} ו-${ltr(`${fmt(eb)} : ${e[1]} = ${fmt(eb / e[1])}`)}. הפירוק ${label(ea + 1, eb)} לא מתאים כי ביחד הם ${num(e[0] + 1)} ולא ${num(e[0])}.`,
       ],
-      solution: divLayout(n, d, false) + `<p>מנה: ${fmt(q)}, שארית: ${r}.</p><p>בדיקה: ${ltr(`${d} × ${fmt(q)} + ${r} = ${fmt(n)}`)}, והשארית ${r} קטנה מ-${d}.</p>`,
+      solution: `<p>הפירוק ${label(a, b)} מתאים: ${divText(a, d)}<br>${divText(b, d)}</p><p>${ltr(`${fmt(a)} + ${fmt(b)} = ${fmt(n)}`)}, ולכן אפשר לחבר: ${ltr(`${fmt(a / d)} + ${fmt(b / d)} = ${fmt(q)}`)}.</p>`,
     };
   }
 }
+
+// ---------- division by splitting, step by step ----------
+function splitSteps(rng, tier) {
+  const { n, d, q } = splitQuestionNumbers(rng, tier);
+  const { a, b } = splitOf(n, d);
+  const qa = a / d;
+  const qb = b / d;
+  const [, e] = examplesFor(tier === 1 ? 'two' : tier === 2 ? 'three' : 'four', n, q);
+  return {
+    key: `op-split-steps|${n}|${d}`, type: 'steps',
+    steps: [
+      { prompt: `חשבי ${ltr(`${fmt(a)} : ${d}`)}`, type: 'number' },
+      { prompt: `חשבי ${ltr(`${fmt(b)} : ${d}`)}`, type: 'number' },
+      { prompt: `חברי את שתי התוצאות. מה המנה של ${ltr(`${fmt(n)} : ${d}`)}?`, type: 'number' },
+    ],
+    answer: [qa, qb, q],
+    misses: uniqueMisses([{ value: [qa, qb, qa], tag: 'ops-split-forgot' }, { value: [qa / 10, qb, qa / 10 + qb], tag: 'ops-split-place' }], [qa, qb, q]),
+    prompt: `מחשבים ${ltr(`${fmt(n)} : ${d}`)} בפילוג: ${ltr(`${fmt(n)} = ${fmt(a)} + ${fmt(b)}`)}. פתרי בשלושה שלבים.`, show: '',
+    data: { n, d, a, b },
+    hints: [
+      'בפילוג מחלקים כל חלק לחוד: קודם החלק העגול, אחר כך החלק הקטן, ובסוף מחברים את שתי התוצאות.',
+      `הכפולות של ${d}: ${multiples(d)}. הן עוזרות לחלק את החלק הקטן. כך נראה פילוג על דוגמה אחרת:` + splitFigure(...e),
+      `דוגמה: ${ltr(`${fmt(e[0])} : ${e[1]}`)}<br>${splitLines(...e)}`,
+    ],
+    solution: `<p>${divText(a, d)}</p><p>${divText(b, d)}</p><p>${ltr(`${fmt(qa)} + ${fmt(qb)} = ${fmt(q)}`)}</p><p>בדיקה: ${ltr(`${d} × ${fmt(q)} = ${fmt(n)}`)}</p>`,
+  };
+}
+
 
 // ---------- mixed exercises: two steps, the second one adds or subtracts ----------
 function mixed(rng, tier) {
@@ -252,14 +350,17 @@ function mixed(rng, tier) {
       if (first <= 0 || borrowCount(a, b) < 1) continue;
     } else {
       op = ':';
-      const d = tier === 3 ? ri(rng, 12, 49) : ri(rng, 2, 9);
-      const qv = tier === 1 ? ri(rng, 12, 99) : tier === 3 ? ri(rng, 12, Math.floor(9999 / d) - 1) : ri(rng, 100, 999); // a two-digit divisor divides at most 9,999
+      const d = ri(rng, 2, 9);
+      const [lo, hi] = tier === 1 ? [11, Math.floor(99 / d)] : tier === 2 ? [Math.ceil(100 / d), Math.floor(999 / d)] : [Math.ceil(1000 / d), Math.floor(9999 / d)];
+      const qv = ri(rng, lo, hi);
       [a, b, c] = [d * qv, d, tier === 1 ? ri(rng, 20, 900) : ri(rng, 500, 9000)];
       first = qv;
+      if (!divisionAllowed(a, b, tier) || splitOf(a, b).b === 0) continue;
     }
     const answer = sign === '+' ? first + c : first - c;
     const verb = { '×': 'כפל', '−': 'חיסור', ':': 'חילוק' }[op];
-    const layout = op === '×' ? mulLayout(a, b, true) : op === '−' ? subLayout(a, b, true) : divLayout(a, b, true);
+    const [eSplit] = examplesFor(tier === 1 ? 'two' : tier === 2 ? 'three' : 'four', a, first);
+    const aid = op === '×' ? 'כך נראה השלב הראשון, וכל □ היא ספרה:' + mulLayout(a, b, true) : op === '−' ? 'כך נראה השלב הראשון, וכל □ היא ספרה:' + subLayout(a, b, true) : 'את החילוק בשלב הראשון מחשבים בפילוג. כך נראה פילוג על דוגמה אחרת:' + splitFigure(...eSplit);
     return {
       key: `op-mixed|${kind}|${a}|${b}|${c}`, type: 'steps',
       steps: [
@@ -270,9 +371,9 @@ function mixed(rng, tier) {
       prompt: 'זה תרגיל בשני שלבים. פתרי כל שלב בנפרד.',
       show: ltr(`${fmt(a)} ${op} ${fmt(b)} ${sign} ${fmt(c)}`).replace('class="num"', 'class="num form"'), // long: smaller, may wrap
       hints: [
-        `בשלב הראשון מחשבים ${verb} (במאונך אם צריך), ובשלב השני רק ${sign === '+' ? 'מוסיפים' : 'מחסירים'} את ${fmt(c)} לתוצאה.`,
-        'כך נראה השלב הראשון, וכל □ היא ספרה:' + layout,
-        `דוגמה: ${ltr('12 × 3 + 10')}. קודם ${ltr('12 × 3 = 36')}, ואחר כך ${ltr('36 + 10 = 46')}.`,
+        `בשלב הראשון מחשבים ${verb} ${op === ':' ? '(בפילוג אם צריך)' : '(במאונך אם צריך)'}, ובשלב השני רק ${sign === '+' ? 'מוסיפים' : 'מחסירים'} את ${fmt(c)} לתוצאה.`,
+        aid,
+        op === ':' ? `דוגמה: ${ltr('72 : 6 + 10')}. קודם ${ltr('72 : 6 = 12')}, ואחר כך ${ltr('12 + 10 = 22')}.` : `דוגמה: ${ltr('12 × 3 + 10')}. קודם ${ltr('12 × 3 = 36')}, ואחר כך ${ltr('36 + 10 = 46')}.`,
       ],
       solution: `<p>${ltr(`${fmt(a)} ${op} ${fmt(b)} = ${fmt(first)}`)}</p><p>${ltr(`${fmt(first)} ${sign} ${fmt(c)} = ${fmt(answer)}`)}</p>`,
     };
@@ -282,21 +383,27 @@ function mixed(rng, tier) {
 export const learn = {
   text: `<p><b>חיסור במאונך:</b> מתחילים מהיחידות. אם הספרה העליונה קטנה, שואלים 10 מהמקום שמשמאל. כשיש שם 0, השאלה ממשיכה עוד שמאלה, והאפסים שבדרך הופכים ל-9.</p>
     <p><b>כפל במאונך:</b> מכפילים בכל ספרה בנפרד, וכל שורה זזה מקום אחד שמאלה (כותבים 0 בסופה). בסוף מחברים את השורות.</p>
-    <p><b>חילוק ארוך:</b> כמה פעמים נכנס? כופלים, מחסרים, מורידים ספרה. כותבים מנה ושארית. <b>השארית תמיד קטנה מהמחלק</b>, ואפשר לבדוק: ${ltr('מחלק × מנה + שארית = המספר')}.</p>`,
-  figure: () => divLayout(1509, 7, false),
+    <p><b>חילוק בפילוג:</b> מפרקים את המספר שמחלקים לשני חלקים: חלק עגול שהמחלק נכנס בו בקלות, וחלק קטן. מחלקים כל חלק לחוד, ומחברים את שתי התוצאות.</p>
+    <p>למשל ${ltr('96 : 4 = 80 : 4 + 16 : 4 = 20 + 4 = 24')}. כשיש שארית, היא נשארת בחלק הקטן והיא תמיד קטנה מהמחלק.</p>`,
+  figure: () => splitFigure(96, 4),
 };
 
 export const tips = {
   'ops-borrow': 'כשהספרה העליונה קטנה מהתחתונה, שואלים 10 מהמקום שמשמאל, והספרה ששאלנו ממנה קטנה ב-1. כשיש שם 0, שואלים עוד שמאלה, והאפס נהיה 9. לא מחסרים את הקטנה מהגדולה.',
   'ops-noshift': 'בכפל במאונך כל שורה זזה מקום אחד שמאלה (כותבים 0 בסופה), כי הספרה הבאה היא עשרות, אחר כך מאות. בלי ההזזה מחברים שורות שלא באותו מקום.',
-  'ops-div-zero': 'כשאחרי הורדת ספרה המספר עדיין קטן מהמחלק, המחלק נכנס 0 פעמים: כותבים 0 במנה ומורידים עוד ספרה. כל ספרה שמורידים מקבלת ספרה במנה.',
   'ops-rem-big': 'השארית תמיד קטנה מהמחלק. אם יצאה שארית שגדולה או שווה למחלק, הוא עוד נכנס פעם אחת, וצריך להגדיל את המנה.',
+  'ops-split-part': 'כל אחד משני החלקים צריך להתחלק במחלק בלי שארית. כדי לבדוק, חפשי את החלק ברשימת הכפולות של המחלק.',
+  'ops-split-sum': 'שני החלקים ביחד צריכים להיות בדיוק המספר שמחלקים. חברי את שני החלקים ובדקי שמתקבל המספר המקורי.',
+  'ops-split-forgot': 'חילקת רק חלק אחד. בפילוג מחלקים את שני החלקים, ורק אחר כך מחברים את שתי התוצאות.',
+  'ops-split-place': 'שימי לב למקום: כשמחלקים עשרות מקבלים עשרות. שמונה עשרות חלקי 4 הן שתי עשרות, כלומר 20 ולא 2.',
   'ops-div-swap': 'הסדר חשוב: קודם המנה (כמה פעמים נכנס), ואחר כך השארית (מה שנשאר).',
 };
 
 export const generators = [
   { skill: 'op-sub', name: 'חיסור במאונך', tiers: [1, 2, 3], make: subtract },
   { skill: 'op-mul', name: 'כפל במאונך', tiers: [1, 2, 3], make: multiply },
-  { skill: 'op-div', name: 'חילוק ארוך', tiers: [1, 2, 3], make: divide },
+  { skill: 'op-div', name: 'חילוק בפילוג', tiers: [1, 2, 3], make: divide },
+  { skill: 'op-split-pick', name: 'בחירת פירוק לחילוק', tiers: [1, 2, 3], make: splitPick },
+  { skill: 'op-split-steps', name: 'חילוק בפילוג בשלבים', tiers: [1, 2, 3], make: splitSteps },
   { skill: 'op-mixed', name: 'תרגיל משולב', tiers: [1, 2, 3], make: mixed },
 ];

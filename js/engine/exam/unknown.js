@@ -1,5 +1,5 @@
 // Exam station 108, מגדל הנעלם: finding the missing number. The unknown (always a box, never a letter) sits in every position; the way to it is the inverse operation, and the check is substituting.
-import { ri, pick, ltr, num, fmt, withOptions } from './kit.js';
+import { ri, pick, ltr, num, fmt, withOptions, divisionAllowed } from './kit.js';
 
 const BOX = '□';
 const symbolFor = () => BOX;
@@ -32,20 +32,19 @@ function operands(rng, form, tier) {
     if (form === 'sub1') return [q, total];
     return [total, p];
   }
-  // N : □ = y is solved by dividing N by the printed y, so y stays inside the times table, and at most two digits as a challenge.
+  // N : □ = y is solved by dividing N by the printed y, and checked by dividing N by the answer: both are in the times table.
   if (form === 'div2') {
-    const k = ri(rng, 2, tier === 1 ? 9 : 12);
-    const y = tier === 3 ? ri(rng, 12, 99) : ri(rng, 2, tier === 1 ? 9 : 12);
+    const top = tier === 1 ? 9 : 12;
+    const k = ri(rng, 2, top);
+    const y = ri(rng, 2, top);
     return [k * y, y === k ? null : k];
   }
-  const [kLo, kHi, yLo, yHi] = tier === 1 ? [2, 9, 11, 99] : tier === 2 ? [2, 12, 12, 999] : [12, 99, 12, 999];
-  const k = ri(rng, kLo, kHi);
-  // □ × k = N is solved by dividing N by k, and a long division stops at 9,999.
-  const y = ri(rng, yLo, form.startsWith('mul') ? Math.min(yHi, Math.floor(9999 / k)) : yHi);
-  if (k * y >= 1_000_000) return null;
-  if (form.startsWith('mul')) return [k, y];
-  if (form === 'div1') return [k, k * y];
-  return [k * y, y === k ? null : k];
+  // □ × k = N and □ : k = y are solved with N : k, so k is a single digit and N stays inside what the tier allows.
+  const k = ri(rng, 2, 9);
+  const [yLo, yTop] = tier === 1 ? [11, 99] : tier === 2 ? [12, 999] : [12, 9999];
+  if (Math.floor(yTop / k) < yLo) return null;
+  const y = ri(rng, yLo, Math.floor(yTop / k));
+  return form.startsWith('mul') ? [k, y] : [k, k * y];
 }
 
 function pickOperands(rng, form, tier) {
@@ -136,15 +135,16 @@ function twoStep(rng, tier) {
   for (;;) {
     const name = pick(rng, Object.keys(TWO).filter((n) => tier === 3 || !TWO[n].tier3));
     const f = TWO[name];
-    const a = tier === 2 ? ri(rng, 2, 9) : ri(rng, 3, 25);
+    const a = tier === 2 ? ri(rng, 2, 9) : ri(rng, 3, 9);
     const x = tier === 2 ? ri(rng, 2, 60) : ri(rng, 12, 900);
     const b = tier === 2 ? ri(rng, 2, 60) : ri(rng, 10, 2000);
     const xx = name === 'divPlus' ? a * x : name === 'bracketDiv' ? a * x + b : x;
     const c = f.build(a, xx, b);
     if (!isWhole(c) || c >= 1_000_000 || xx >= 1_000_000) continue;
     if (name === 'mulMinus' && a * xx <= b) continue;
-    // The way back ends in a long division wherever the forward way multiplied, and a long division stops at 9,999.
-    if ((name === 'bracketMul' ? c : ['mulPlus', 'mulMinus', 'addTimes'].includes(name) ? a * xx : 0) > 9999) continue;
+    // The way back, or the division written in the equation once the answer is in it, must follow the division rule (kit.js).
+    const dividend = { mulPlus: a * xx, mulMinus: a * xx, addTimes: a * xx, bracketMul: c, divPlus: xx, bracketDiv: xx - b }[name];
+    if (!divisionAllowed(dividend, a, tier)) continue;
     const sym = symbolFor(rng, tier);
     const [ea, eb, ec] = f.ex;
     if (ea === a && eb === b && ec === x) continue;
@@ -184,7 +184,7 @@ function bothSides(rng, tier) {
     const f = BOTH[name];
     const big = tier === 3;
     const times = name === 'mulBoth' || name === 'divLeft';
-    const a = times ? ri(rng, 2, name === 'divLeft' ? 12 : big ? 25 : 12) : big ? ri(rng, 100, 9999) : ri(rng, 5, 99);
+    const a = times ? ri(rng, 2, 9) : big ? ri(rng, 100, 9999) : ri(rng, 5, 99);
     const c = name === 'mulBoth' ? ri(rng, 2, big ? 60 : 12) : name === 'divLeft' ? ri(rng, 100, 999) : big ? ri(rng, 1000, 99_999) : ri(rng, 20, 200);
     const d = name === 'mulBoth' ? ri(rng, 2, big ? 99 : 30) : name === 'divLeft' ? ri(rng, 10, 99) : big ? ri(rng, 10, 999) : ri(rng, 2, 60);
     if (name !== 'mulBoth' && c < d) continue;
@@ -192,6 +192,7 @@ function bothSides(rng, tier) {
     const x = f.x(a, r);
     if (!isWhole(x) || x < 1 || x >= 1_000_000) continue;
     if (name === 'mulBoth' && (x === c || x === d)) continue;
+    if (times && !divisionAllowed(name === 'mulBoth' ? r : x, a, tier)) continue; // r : a to find x, or x : a = r once x is in
     const sym = symbolFor(rng, tier);
     const [ea, ec, ed] = f.ex;
     if (ea === a && ec === c && ed === d) continue;

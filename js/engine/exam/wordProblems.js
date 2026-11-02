@@ -2,7 +2,7 @@
 // the number of step 1, the number of step 2, and the choice of the complete answer sentence.
 // 16 story frames. Every number is built so that both steps come out whole and positive, and every count in
 // the text is at least 2, so no plural noun is ever written after a count of one.
-import { ri, pick, shuffle, ltr, fmt } from './kit.js';
+import { ri, pick, shuffle, ltr, fmt, divisionAllowed } from './kit.js';
 
 export const learn = {
   text: `<p>בבעיה בשני שלבים אי אפשר לענות על השאלה בבת אחת. קודם מוצאים מספר שחסר (שלב 1), ורק איתו עונים על השאלה (שלב 2).</p>
@@ -179,6 +179,9 @@ function build(rng, tier, frame) {
     const s2 = CALC[frame.ops[1]](s1, z);
     if (![s1, s2].every((v) => Number.isInteger(v) && v >= 2) || s1 === s2) continue;
     if (![x, y, z].every((v) => Number.isInteger(v) && v >= 2)) continue;
+    // a story divides only as the division rule allows (kit.js), always without a remainder
+    if (frame.ops[0] === '÷' && !divisionAllowed(x, y, tier)) continue;
+    if (frame.ops[1] === '÷' && !divisionAllowed(s1, z, tier)) continue;
     const used = new Set([s1, s2]);
     let wrongOp = null;
     for (const alt of ALT[frame.ops[1]]) {
