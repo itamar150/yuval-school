@@ -24,7 +24,7 @@ const ARTICLE = { parallelogram: 'במקבילית', rectangle: 'במלבן', rh
 export const learn = {
   text: `<p><b>אלכסון</b> במצולע הוא קטע שמחבר שני קודקודים שאינם על אותה צלע.</p>
     <p>קטע שמחבר שני קודקודים שכנים הוא צלע, לא אלכסון. וקטע שאחד מקצותיו באמצע צלע גם הוא אינו אלכסון.</p>
-    <p>בכל מרובע יש 2 אלכסונים. במקבילית האלכסונים חוצים זה את זה, במלבן הם גם שווים, במעוין הם גם מאונכים, ובריבוע כל אלה יחד. בדלתון אחד האלכסונים חוצה את השני.</p>`,
+    <p>בכל מרובע יש 2 אלכסונים. במקבילית האלכסונים חוצים זה את זה (כל אחד עובר דרך האמצע של השני), במלבן הם גם שווים, במעוין הם גם מאונכים, ובריבוע כל אלה יחד. בדלתון אחד האלכסונים חוצה את השני.</p>`,
   figure: () => exampleFigure(false),
 };
 
@@ -214,27 +214,26 @@ const diagonalSegs = (n, only) => diagonalPairs(n).filter(([i, j]) => only === u
 // The corner whose diagonals are drawn is marked with a blue dot, so the text can say "the blue corner".
 const blueCorner = { at: 0, color: FIG_COLORS.blue, r: 7 };
 function count(rng, tier) {
-  const dart = tier === 3 && rng() < 0.3;
-  const n = dart ? 4 : pick(rng, tier === 1 ? [4, 5] : tier === 2 ? [5, 6] : [6, 7, 8]);
-  const shape = dart ? dartShape() : randomShape(rng, n);
+  // convex shapes only: in a concave one a diagonal can lie outside the shape, and whether it counts is not what this question asks
+  const n = pick(rng, tier === 1 ? [4, 5] : tier === 2 ? [5, 6] : [6, 7, 8]);
+  const shape = randomShape(rng, n);
   const rot = slant(rng, shape.points);
   const fig = polygonFigure({ points: shape.points, rotate: rot, size: 190 });
   const answer = (n * (n - 3)) / 2;
   const misses = [{ value: n, tag: 'count-sides' }, { value: n - 3, tag: 'one-vertex' }];
-  if (dart) misses.unshift({ value: 1, tag: 'concave-one' });
   const named = misses.filter((m, i) => m.value !== (n * (n - 3)) / 2 && misses.findIndex((x) => x.value === m.value) === i);
   const first = polygonFigure({ points: shape.points, rotate: rot, size: 190, segments: diagonalSegs(n, 0), dots: [blueCorner] });
   const all = polygonFigure({ points: shape.points, rotate: rot, size: 190, segments: diagonalSegs(n).map((sg) => ({ ...sg, width: 2.5 })) });
   return {
-    key: `dg-count|${dart ? 'dart' : n}`, type: 'number', answer, misses: named,
+    key: `dg-count|${n}`, type: 'number', answer, misses: named,
     prompt: 'כמה אלכסונים יש במצולע?', show: fig.svg,
-    data: { n, points: fig.points, concave: dart },
+    data: { n, points: fig.points, concave: false },
     hints: [
       'אלכסון מחבר שני קודקודים שאינם שכנים. אפשר לספור אותם קודקוד אחר קודקוד, ולא לספור אותו אלכסון פעמיים.',
       `הנה האלכסונים שיוצאים מהקודקוד הכחול בלבד. אחר כך עוברים לקודקוד הבא, וכך הלאה, בלי לחזור על אלכסון שכבר נספר.${first.svg}`,
-      `${n === 5 ? 'דוגמה על צורה אחרת: במשושה יוצאים 3 אלכסונים מכל קודקוד. ' + ltr('6 × 3 = 18') + ', אבל כל אלכסון נספר פעמיים, פעם מכל קצה שלו, ולכן ' + ltr('18 : 2 = 9') + ' אלכסונים. ' : 'דוגמה: במחומש יוצאים 2 אלכסונים מכל קודקוד. ' + ltr('5 × 2 = 10') + ', אבל כל אלכסון נספר פעמיים, פעם מכל קצה שלו, ולכן ' + ltr('10 : 2 = 5') + ' אלכסונים. '}${dart ? 'גם במרובע קעור יש 2 אלכסונים; אחד מהם יוצא מחוץ לצורה, אבל הוא עדיין אלכסון.' : ''}`,
+      `${n === 5 ? 'דוגמה על צורה אחרת: במשושה יוצאים 3 אלכסונים מכל קודקוד. ' + ltr('6 × 3 = 18') + ', אבל כל אלכסון נספר פעמיים, פעם מכל קצה שלו, ולכן ' + ltr('18 : 2 = 9') + ' אלכסונים. ' : 'דוגמה: במחומש יוצאים 2 אלכסונים מכל קודקוד. ' + ltr('5 × 2 = 10') + ', אבל כל אלכסון נספר פעמיים, פעם מכל קצה שלו, ולכן ' + ltr('10 : 2 = 5') + ' אלכסונים. '}`,
     ],
-    solution: `<p>מכל קודקוד יוצאים ${n - 3} אלכסונים, ויש ${n} קודקודים: ${ltr(`${n} × ${n - 3} = ${n * (n - 3)}`)}. כל אלכסון נספר פעמיים, פעם מכל קצה שלו, ולכן ${ltr(`${n * (n - 3)} : 2 = ${answer}`)}.</p><p>ביחד <b>${answer}</b> אלכסונים.</p>${all.svg}`,
+    solution: `<p>מכל קודקוד ${n - 3 === 1 ? 'יוצא אלכסון אחד' : `יוצאים ${n - 3} אלכסונים`}, ויש ${n} קודקודים: ${ltr(`${n} × ${n - 3} = ${n * (n - 3)}`)}. כל אלכסון נספר פעמיים, פעם מכל קצה שלו, ולכן ${ltr(`${n * (n - 3)} : 2 = ${answer}`)}.</p><p>ביחד <b>${answer}</b> אלכסונים.</p>${all.svg}`,
   };
 }
 
@@ -244,6 +243,7 @@ function fromVertex(rng, tier) {
   const withFigure = n <= 10;
   const shape = withFigure ? randomShape(rng, n) : null;
   const answer = n - 3;
+  const demo = n === 7 ? 11 : 7;
   const rot = withFigure ? slant(rng, shape.points) : 0;
   const fig = withFigure ? polygonFigure({ points: shape.points, rotate: rot, size: 180 }) : null;
   const solved = withFigure ? polygonFigure({ points: shape.points, rotate: rot, size: 180, segments: diagonalSegs(n, 0), dots: [blueCorner] }) : null;
@@ -254,7 +254,7 @@ function fromVertex(rng, tier) {
     data: { n },
     hints: [
       'מקודקוד אחד אפשר לחבר לכל קודקוד אחר, חוץ מעצמו וחוץ משני השכנים שלו, כי אליהם מגיעות צלעות.',
-      `מספר הקודקודים שווה למספר הצלעות. מתוכם מורידים את הקודקוד עצמו ועוד שני שכנים: ${n} − 3.`,
+      `מספר הקודקודים שווה למספר הצלעות. מתוכם מורידים 3: הקודקוד עצמו ועוד שני שכניו. מה שנשאר הוא מספר האלכסונים. למשל במצולע עם ${demo} קודקודים נשארים ${ltr(`${demo} − 3 = ${demo - 3}`)}.`,
       n === 5 ? 'דוגמה על צורה אחרת: במשושה יש 6 קודקודים. מקודקוד אחד לא מחברים אותו לעצמו ולא לשני השכנים שלו, ולכן נשארים 3 קודקודים שאליהם יוצאים אלכסונים: 3 אלכסונים.' : 'דוגמה: במחומש יש 5 קודקודים. מקודקוד אחד לא מחברים אותו לעצמו ולא לשני השכנים שלו, ולכן נשארים 2 קודקודים שאליהם יוצאים אלכסונים: 2 אלכסונים.',
     ],
     solution: `${solved ? `${solved.svg}<p>האלכסונים שיוצאים מהקודקוד הכחול מסומנים באדום.</p>` : ''}<p>${ltr(`${n} − 3 = ${answer}`)}</p>`,
@@ -280,7 +280,14 @@ function sidesFromDiagonals(rng) {
 
 // ---------- properties of the diagonals of quadrilaterals ----------
 const NAME_ORDER = ['parallelogram', 'rectangle', 'rhombus', 'square', 'kite'];
-const propSentence = (shape, prop) => (prop === 'one' ? `${ARTICLE[shape]} אחד האלכסונים חוצה את השני.` : `${ARTICLE[shape]} האלכסונים ${PROP_TEXT[prop]}.`);
+const propSentence = (shape, prop) => (prop === 'one' ? `${ARTICLE[shape]} תמיד אחד האלכסונים חוצה את השני.` : `${ARTICLE[shape]} האלכסונים תמיד ${PROP_TEXT[prop]}.`);
+// How to check a property on a drawing, without saying whether the shape has it.
+const CHECK_TEXT = {
+  bisect: 'איך בודקים: מחפשים את הנקודה שבה האלכסונים נפגשים. אם היא באמצע של כל אחד משניהם, הם חוצים זה את זה. אם היא באמצע של אחד בלבד, לא.',
+  equal: 'איך בודקים: משווים את האורך של שני האלכסונים, בסרגל או לפי הסימונים שבציור שברמז הקודם.',
+  perp: 'איך בודקים: מצמידים פינה של דף לנקודה שבה האלכסונים נפגשים. אם שני האלכסונים נצמדים לשתי צלעות הפינה, הם מאונכים.',
+  one: 'איך בודקים: בנקודה שבה האלכסונים נפגשים בודקים כל אלכסון בנפרד, ושואלים אם היא באמצע שלו.',
+};
 const TRUE_FALSE_TAG = { equal: 'equal-always', perp: 'perp-always', bisect: 'bisect-always' };
 
 // A quadrilateral with both diagonals (the red one and the blue one) and a dot where they meet. Ticks show equal halves.
@@ -312,7 +319,7 @@ function property(rng, tier) {
     hints: [
       'חשבי על הציור של הצורה עם שני האלכסונים. מה קורה בנקודה שבה הם נפגשים, ומה אורכם?',
       `הנה ${QUAD_NAMES[shape]} עם האלכסונים שלו, האדום והכחול. הסימונים הקצרים מראים קטעים שווים:${fig.svg}`,
-      `מה שנכון תמיד ב${QUAD_NAMES[shape]}: ` + (shape === 'kite' ? 'אחד האלכסונים חוצה את השני.' : alwaysOf(shape) + '.'),
+      CHECK_TEXT[prop],
     ],
     solution: `<p>${truth ? 'המשפט נכון.' : 'המשפט אינו נכון.'}</p><p>ב${QUAD_NAMES[shape]}: ` + (shape === 'kite' ? 'אחד האלכסונים חוצה את השני, אבל הם לא חוצים זה את זה, ולא תמיד שווים.' : alwaysOf(shape) + '.') + `</p>${fig.svg}`,
   };
@@ -463,10 +470,10 @@ function drawVertexDiagonals(rng, tier) {
     goal: { kind: 'set', segs: mine, sides }, example: mine,
     hints: (pic) => [
       'מהקודקוד הכחול מחברים לכל קודקוד אחר, חוץ ממנו עצמו וחוץ משני השכנים שלו, כי אליהם מגיעות צלעות.',
-      `מספר האלכסונים שיוצאים מקודקוד אחד הוא מספר הקודקודים פחות 3. כאן ${n} − 3 = ${n - 3}.${pic([])}`,
+      `מספר האלכסונים שיוצאים מקודקוד אחד הוא מספר הקודקודים פחות 3 (הקודקוד עצמו ושני שכניו). למשל במצולע עם 7 קודקודים יוצאים ${ltr('7 − 3 = 4')} אלכסונים מכל קודקוד.${pic([])}`,
       'סמני בעיניים את שני השכנים של הקודקוד הכחול. כל קודקוד אחר חוץ מהם הוא קצה של אלכסון.',
     ],
-    solution: (pic) => `<p>${ltr(`${n} − 3 = ${n - 3}`)} אלכסונים יוצאים מהקודקוד הכחול:</p>${pic(solved(mine))}`,
+    solution: (pic) => `<p>${ltr(`${n} − 3 = ${n - 3}`)}: ${n - 3 === 1 ? 'אלכסון אחד יוצא' : `${n - 3} אלכסונים יוצאים`} מהקודקוד הכחול:</p>${pic(solved(mine))}`,
   });
 }
 

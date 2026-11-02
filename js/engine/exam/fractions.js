@@ -11,7 +11,7 @@ export const learn = {
     <p>המספר שמתחת לקו הוא <b>המכנה</b>: לכמה חלקים שווים חילקו את השלם. המספר שמעל הקו הוא <b>המונה</b>: כמה חלקים לקחנו.</p>
     <p>קוראים את השבר ${frac(3, 8)} כך: שלוש שמיניות. השמות המיוחדים: ${frac(1, 2)} הוא חצי, ${frac(1, 3)} הוא שליש, ${frac(1, 4)} הוא רבע.</p>
     <p>כשהמכנים זהים, גדול יותר השבר שהמונה שלו גדול. כשהמונים זהים, דווקא המכנה <b>הקטן</b> נותן שבר גדול יותר: חצי גדול משליש.</p>
-    <p>כשהמונה והמכנה שווים, מקבלים שלם אחד: ${frac(6, 6)} = 1.</p>`,
+    <p>כשהמונה והמכנה שווים, מקבלים שלם אחד: ${frac(6, 6).slice(0, -'</span>'.length)}<span>= 1</span></span>.</p>`,
   figure: () => fractionCircle(3, 8).svg,
 };
 
@@ -29,7 +29,7 @@ const unitName = (d) => UNIT[d][0];
 
 // ---------- small helpers ----------
 const partsText = (k) => (k === 1 ? 'חלק אחד' : `${k} חלקים`);
-const shadedText = (k) => (k === 1 ? 'חלק אחד צבוע' : `${k} חלקים צבועים`);
+const andShaded = (k) => (k === 1 ? 'וחלק אחד צבוע' : `ו-${k} חלקים צבועים`);
 const box = (svg, label) => `<div style="text-align:center;margin:4px">${svg}<div>${label}</div></div>`;
 const colOf = (items) => `<div style="display:flex;flex-direction:column;align-items:center;gap:6px">${items.join('')}</div>`;
 const rowOf = (items) => `<div style="display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-end;gap:6px">${items.join('')}</div>`;
@@ -88,9 +88,9 @@ function nameFromPicture(rng, tier) {
     hints: [
       'כדי לכתוב שבר בודקים שני דברים: לכמה חלקים שווים חולק השלם, וכמה מהחלקים האלה צבועים.',
       `המונה הוא מספר החלקים הצבועים, והמכנה הוא מספר כל החלקים:${frac('צבועים', 'כל החלקים')}`,
-      `דוגמה: עיגול חולק ל-${e[1]} חלקים שווים, ו-${shadedText(e[0])}. כותבים ${frac(e[0], e[1])}: מתחת לקו כמה חלקים יש בסך הכול, ומעל הקו כמה מהם צבועים.`,
+      `דוגמה: עיגול חולק ל-${e[1]} חלקים שווים, ${andShaded(e[0])}. כותבים ${frac(e[0], e[1])}: מתחת לקו כמה חלקים יש בסך הכול, ומעל הקו כמה מהם צבועים.`,
     ],
-    solution: `${fig.svg}<p>השלם חולק ל-${partsText(d)} שווים, ו-${shadedText(n)}.</p><p>לכן השבר הוא ${frac(n, d)}.</p>`,
+    solution: `${fig.svg}<p>השלם חולק ל-${partsText(d)} שווים, ${andShaded(n)}.</p><p>לכן השבר הוא ${frac(n, d)}.</p>`,
   };
 }
 
@@ -119,7 +119,7 @@ function pictureOfFraction(rng, tier) {
       `כך נראה שלם שחולק ל-${d} חלקים שווים, כשרק חלק אחד צבוע. כמה חלקים צריך לצבוע כדי להגיע לשבר שבשאלה?${box(one.svg, frac(1, d))}`,
       `דוגמה: כדי לצייר ${frac(e[0], e[1])} מחלקים את הציור ל-${e[1]} חלקים שווים וצובעים ${partsText(e[0])}.`,
     ],
-    solution: `<p>${frac(n, d)} פירושו: ${partsText(d)} שווים בשלם, ו-${shadedText(n)}.</p>${draw(shape, n, d, true).svg}<p>זה הציור הנכון.</p>`,
+    solution: `<p>${frac(n, d)} פירושו: ${partsText(d)} שווים בשלם, ${andShaded(n)}.</p>${draw(shape, n, d, true).svg}<p>זה הציור הנכון.</p>`,
   };
 }
 
@@ -168,7 +168,7 @@ function terms(rng, tier) {
   const e = exampleOf(n, d);
   const word = kind.endsWith('num') ? 'המונה' : kind.endsWith('den') ? 'המכנה' : 'המונה';
   const solution = kind === 'left'
-    ? `<p>השלם חולק ל-${partsText(d)}, ו-${n === 1 ? 'אחד מהם נלקח' : `${n} מהם נלקחו`}. מה שנשאר: ${d} − ${n} = ${d - n}.</p><p>השבר של החלק שנשאר הוא ${frac(d - n, d)}, והמונה שלו ${d - n}.</p>`
+    ? `<p>השלם חולק ל-${partsText(d)}, ${n === 1 ? 'ואחד מהם נלקח' : `ו-${n} מהם נלקחו`}. מה שנשאר: ${d} − ${n} = ${d - n}.</p><p>השבר של החלק שנשאר הוא ${frac(d - n, d)}, והמונה שלו ${d - n}.</p>`
     : `<p>${frac(n, d)}: המונה ${n}, המכנה ${d}.</p><p>${word} הוא ${answer}.</p>`;
   return {
     key: `fr-term|${kind}|${n}|${d}`, type: 'number', answer, misses,
@@ -259,7 +259,9 @@ function writeFromWords(rng, tier) {
 
 // ---------- 6. comparing with < = > ----------
 const SIGNS = ['<', '=', '>'];
-const signLabel = { '<': ltr('&lt;'), '=': ltr('='), '>': ltr('&gt;') };
+// The answer buttons show the sign large (css/style.css, .opt .num.sign); in the sentences it is ordinary text size.
+const bigSign = (c) => `<span class="num sign" dir="ltr">${c}</span>`;
+const signLabel = { '<': bigSign('&lt;'), '=': bigSign('='), '>': bigSign('&gt;') };
 const signChar = { '<': '&lt;', '=': '=', '>': '&gt;' };
 const signOf = (l, r) => { const x = l[0] * r[1]; const y = r[0] * l[1]; return x < y ? '<' : x > y ? '>' : '='; };
 
@@ -309,7 +311,7 @@ function againstOne(rng, tier) {
   const dd = [4, 7, 9].find((x) => x !== b);
   const aid = a <= b
     ? colOf([box(fractionRect(a, b).svg, frac(a, b)), box(fractionRect(1, 1).svg, '1')])
-    : colOf([box(fractionRect(b, b).svg, frac(b, b)), box(fractionRect(a - b, b).svg, `${frac(a - b, b)} (${frac(a, b)} = 1 + ${frac(a - b, b)})`)]);
+    : colOf([box(fractionRect(b, b).svg, frac(b, b)), box(fractionRect(a - b, b).svg, `${frac(a - b, b)} <span class="num" dir="ltr">(${frac(a, b)} = 1 + ${frac(a - b, b)})</span>`)]);
   const why = rel === 'eq' ? `<p>כל ${partsText(b)} של השלם צבועים: זה שלם אחד. לכן ${frac(a, b)} שווה ל-1.</p>`
     : rel === 'less' ? `<p>יש ${partsText(a)} מתוך ${b}, ו${b - a === 1 ? 'חסר עוד חלק אחד' : `חסרים עוד ${b - a} חלקים`} כדי להשלים שלם. לכן ${frac(a, b)} קטן מ-1.</p>`
       : `<p>${partsText(b)} הם שלם אחד, ויש ${partsText(a)}: שלם אחד ועוד ${partsText(a - b)}. לכן ${frac(a, b)} גדול מ-1.</p>`;
@@ -370,7 +372,7 @@ function compare(rng, tier) {
   const options = SIGNS.map((s) => ({ label: signLabel[s], ...(c.tags[s] && s !== answerSign ? { tag: c.tags[s] } : {}) }));
   return {
     key: c.key, type: 'choice', options, answer: SIGNS.indexOf(answerSign),
-    prompt: 'מה הסימן הנכון: קטן מ-, שווה ל- או גדול מ-?',
+    prompt: `איזה סימן מתאים: ${ltr('&lt;')}, ${ltr('=')} או ${ltr('&gt;')}?`,
     show: `<div style="font-size:1.5em;text-align:center" dir="ltr">${c.shows[0]} <b>?</b> ${c.shows[1]}</div>`,
     data: { kind: c.key.split('|')[1], l: c.l, r: c.r },
     hints: [c.nudge, c.aid || 'כתבי כל צד כמספר רגיל, ואז השווי בין המספרים.', c.example],

@@ -36,7 +36,7 @@
 import { SKILL_NAMES, MOCK_STATION } from '../../data/stations.js';
 import { pick } from './kit.js';
 import { seenHash } from '../../seenHash.js';
-import { rtlSafeQuestion } from './rtl.js';
+import { rtlSafeQuestion, glueUnits } from './rtl.js';
 import { hintRepeatsQuestion } from './hintCheck.js';
 import { registerExam } from '../generators.js';
 import { TAG_TIPS } from '../diagnose.js';
@@ -81,7 +81,14 @@ for (const t of Object.values(TOPICS)) {
 }
 
 export const isBuilt = (id) => (id === MOCK_STATION ? Object.keys(TOPICS).length > 0 : Boolean(TOPICS[id]));
-export const learnOf = (id) => TOPICS[id]?.learn || null;
+// The reminder card; a number and its word stay on one line, as in the questions.
+const gluedCards = new Map();
+export const learnOf = (id) => {
+  const learn = TOPICS[id]?.learn;
+  if (!learn) return null;
+  if (!gluedCards.has(id)) gluedCards.set(id, { ...learn, text: glueUnits(learn.text) });
+  return gluedCards.get(id);
+};
 export const skillsOf = (id) => (TOPICS[id]?.generators || []).map((g) => g.skill);
 // How many questions a round of this station has.
 export const roundLength = (id) => (id === MOCK_STATION ? Object.keys(TOPICS).length : TIER_PLAN.length);

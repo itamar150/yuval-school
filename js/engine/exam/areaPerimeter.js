@@ -48,6 +48,8 @@ function exampleGrid(...avoid) {
   return { w, h, svg: gridFigure(cells, { cell: 26 }).svg };
 }
 const exampleText = (e) => `דוגמה על מלבן אחר, ${e.w} על ${e.h}: שטח ${ltr(`${e.w} × ${e.h} = ${e.w * e.h}`)} סמ"ר, והיקף ${ltr(`${e.w} + ${e.h} + ${e.w} + ${e.h} = ${2 * (e.w + e.h)}`)} ס"מ.`;
+// Hint 2 for a perimeter question: the walk around another rectangle, every side written once.
+const walkAround = (e) => `הולכים סביב המלבן ועוברים על כל ארבע הצלעות, בלי לדלג על אף אחת. למשל במלבן ${e.w} על ${e.h} כותבים את ארבעת האורכים:${labelledPolygon({ points: rect(e.w, e.h), labels: [{ side: 0, text: e.w }, { side: 1, text: e.h }, { side: 2, text: e.w }, { side: 3, text: e.h }], alt: 'מלבן' }).svg}`;
 const AREA_NUDGE = 'שטח הוא כמה ריבועים של יחידה נכנסים בתוך הצורה. במלבן מחשבים אותו בכפל: אורך × רוחב.';
 const PERI_NUDGE = 'היקף הוא אורך הדרך סביב הצורה. מחברים את האורכים של כל הצלעות, בלי לדלג על אף אחת.';
 
@@ -82,7 +84,7 @@ function rectQuestion(rng, tier) {
     key: `ap-rect|${square ? 'sq' : 'rc'}|${ask[0]}|${square ? w : `${w}x${h}`}|${unit === CM ? 'c' : 'm'}`, type: 'number', answer, misses,
     prompt: `${intro} מה ${what} של ${square ? 'הריבוע' : 'המלבן'}, ב${ask === 'area' ? unit.area : unit.len}? (כתבי את המספר בלבד.)`, show: fig.svg,
     data: { measure: ask, unit: unit === CM ? 'cm' : 'm', figure: figData(fig), square },
-    hints: [ask === 'area' ? AREA_NUDGE : PERI_NUDGE, `כך אפשר לראות מלבן ${ex.w} על ${ex.h}: ${ex.h} שורות של ${ex.w} ריבועים.${ex.svg}`, exampleText(ex)],
+    hints: [ask === 'area' ? AREA_NUDGE : PERI_NUDGE, ask === 'area' ? `כך אפשר לראות מלבן ${ex.w} על ${ex.h}: ${ex.h} שורות של ${ex.w} ריבועים.${ex.svg}` : walkAround(ex), exampleText(ex)],
     solution,
   };
 }
@@ -225,7 +227,8 @@ function uShapeQuestion(rng) {
   const area = W * H - (W - 2 * s) * h;
   const per = 2 * (W + H) + 2 * h;
   // Every length is given or follows from the rectangle: at most one unlabelled horizontal and one unlabelled vertical side.
-  const labels = [{ side: 0, text: W }, { side: 7, text: H }, { side: 2, text: s }, { side: 3, text: h }, { side: 5, text: h }, { side: 6, text: s }];
+  // The depth of the slot is written once, on one wall; the equal-marks show the other wall is as long.
+  const labels = [{ side: 0, text: W }, { side: 7, text: H }, { side: 2, text: s }, { side: 3, text: h, tick: 1 }, { side: 5, text: '', tick: 1 }, { side: 6, text: s }];
   const fig = labelledPolygon({ points: uShape(W, H, s, h), labels, alt: 'צורה מורכבת' });
   const cut = labelledPolygon({ points: uShape(W, H, s, h), labels, segments: [{ from: [s, H - h], to: [W - s, H - h], dash: true }], alt: 'צורה מורכבת מחולקת' });
   const answer = ask === 'area' ? area : per;
@@ -365,7 +368,7 @@ function sameAreaQuestion(rng, tier) {
 
 // ---------- real life ----------
 const CONTEXT = {
-  area: ['מכסים את רצפת החדר בשטיח אחד שלם', 'זורעים דשא בכל החצר', 'צובעים קיר שלם', 'מרצפים את המרפסת באריחים', 'מכסים את שולחן המטבח במפה שלמה', 'שותלים פרחים בכל ערוגה', 'מורחים קרם על כל פני העוגה', 'מכסים את פני המגרש בדשא סינתטי'],
+  area: ['מכסים את רצפת החדר בשטיח אחד שלם', 'זורעים דשא בכל החצר', 'צובעים קיר שלם', 'מרצפים את המרפסת באריחים', 'מכסים את שולחן המטבח במפה שלמה', 'שותלים פרחים על כל האדמה של הערוגה', 'מורחים קרם על כל פני העוגה', 'מכסים את פני המגרש בדשא סינתטי'],
   perimeter: ['מקיפים את החצר בגדר', 'מדביקים סרט נצנצים סביב לוח המודעות', 'תולים שרשרת אורות סביב הגינה', 'מדביקים מסגרת עץ סביב תמונה', 'רצים הקפה אחת סביב המגרש', 'תופרים סרט קישוט בקצה המפה', 'צובעים קו לבן לאורך שפת המגרש', 'פורסים רשת סביב הבריכה'],
 };
 function contextQuestion(rng) {
@@ -377,7 +380,7 @@ function contextQuestion(rng) {
   const ex = exampleGrid(0, 0);
   return {
     key: `ap-ctx|${kind[0]}|${idx}`, type: 'choice', options, answer,
-    prompt: `${CONTEXT[kind][idx]}. מה צריך לחשב כדי לדעת כמה צריך: שטח או היקף?`, show: '',
+    prompt: `${CONTEXT[kind][idx]}. מה מחשבים: שטח או היקף?`, show: '',
     data: { kind, idx },
     hints: [
       'שאלי את עצמך: האם צריך לכסות את כל הפנים של הצורה, או ללכת רק סביב הקצה שלה?',
@@ -413,7 +416,7 @@ function storyQuestion(rng, tier) {
     misses: tidy(s.kind === 'area' ? [{ value: P, tag: 'ap-swap' }, { value: w + h, tag: 'ap-swap' }] : [{ value: A, tag: 'ap-swap' }, { value: w + h, tag: 'ap-two-sides' }], answer),
     prompt: s.text(w, h), show: fig.svg,
     data: { measure: s.kind, unit: s.unit === CM ? 'cm' : 'm', figure: figData(fig) },
-    hints: [s.kind === 'area' ? `קודם החליטי אם צריך שטח או היקף: כאן מכסים את כל הפנים. ${AREA_NUDGE}` : `קודם החליטי אם צריך שטח או היקף: כאן הולכים סביב הצורה. ${PERI_NUDGE}`, `${ex.h} שורות של ${ex.w} ריבועים נותנות מלבן ${ex.w} על ${ex.h}.${ex.svg}`, exampleText(ex)],
+    hints: [s.kind === 'area' ? `קודם החליטי אם צריך שטח או היקף: כאן מכסים את כל הפנים. ${AREA_NUDGE}` : `קודם החליטי אם צריך שטח או היקף: כאן הולכים סביב הצורה. ${PERI_NUDGE}`, s.kind === 'area' ? `${ex.h} שורות של ${ex.w} ריבועים נותנות מלבן ${ex.w} על ${ex.h}.${ex.svg}` : walkAround(ex), exampleText(ex)],
     solution: s.kind === 'area' ? `<p>${times(w, h, A)} ${s.unit.area}</p>` : `<p>${ltr(`${w} + ${h} + ${w} + ${h} = ${P}`)} ${s.unit.len}</p>`,
   };
 }

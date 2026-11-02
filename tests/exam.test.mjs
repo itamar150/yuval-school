@@ -311,7 +311,7 @@ test('110: the red segment is what the question says, judged from the drawing', 
         let reach = 0;
         for (let j = 0; j < n; j++) if (j !== 0 && j !== 1 && j !== n - 1) reach += 1; // corners that are not the corner itself or its two neighbours
         assert.equal(q.answer, reach);
-        assert.ok(q.prompt.includes(`${n} צלעות`));
+        assert.ok(q.prompt.replace(/\u00A0/g, ' ').includes(`${n} צלעות`));
         break;
       }
       case 'dg-sides': {

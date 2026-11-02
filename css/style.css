@@ -178,6 +178,8 @@ main { width: min(100%, 860px); margin: 0 auto; padding: 14px 16px 28px; display
 .dot.now { background: #ffd54a; transform: scale(1.25); }
 .dot.solved, .dot.fixed, .dot.helped { background: var(--good); }
 .dot.missed { background: #f0a35a; }
+.dots.many { gap: 3px; } /* the mock exam's longer round must still fit a phone */
+.dots.many .dot { width: 10px; height: 10px; }
 
 .task { border-top: 8px solid var(--c); }
 .task-count { color: var(--ink-soft); font-size: 0.9rem; margin: 0 0 4px; }
@@ -451,3 +453,7 @@ main { width: min(100%, 860px); margin: 0 auto; padding: 14px 16px 28px; display
 .hint-box .grid-fig, .sheet .grid-fig { max-width: 320px; }
 .hint-box .grid-fig { max-width: min(100%, 320px); }
 .task-show .fig.line-fig, .hint-box .fig.line-fig, .learn-fig .fig.line-fig { max-width: 440px; width: 100%; }
+/* exam world only (classes the first world never uses): pictures with captions, and the place table's column names, big enough to read on a phone */
+.fig.fig-wide, .task-show .fig.fig-wide, .hint-box .fig.fig-wide, .learn-fig .fig.fig-wide { max-width: 330px; width: 100%; }
+.pv-table-exam .pv-name { font-size: 0.75rem; padding: 4px 0; }
+.opt .num.sign { font-size: 2.2rem; line-height: 1; }

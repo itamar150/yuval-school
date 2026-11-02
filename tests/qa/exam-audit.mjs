@@ -66,8 +66,8 @@ for (const c of flat) {
   });
   const S = T(q.solution);
   if (!S) note('2-solution', c, 'empty-solution', '');
-  if (q.type === 'number' && !tokenRe(q.answer).test(S)) note('2-solution', c, 'answer-missing-in-solution', `answer ${q.answer}; solution: ${S.slice(0, 160)}`);
-  if (q.type === 'pair' && !q.answer.every((a) => tokenRe(a).test(S))) note('2-solution', c, 'pair-missing-in-solution', `answer ${q.answer}; solution: ${S.slice(0, 160)}`);
+  if (q.type === 'number' && !tokenRe(q.answer).test(S) && !(q.answer === 1 && /אחד|אחת/.test(S))) note('2-solution', c, 'answer-missing-in-solution', `answer ${q.answer}; solution: ${S.slice(0, 160)}`);
+  if (q.type === 'pair' && !q.answer.every((a) => tokenRe(a).test(S) || (a === 1 && /אחד|אחת/.test(S)))) note('2-solution', c, 'pair-missing-in-solution', `answer ${q.answer}; solution: ${S.slice(0, 160)}`);
   if (q.type === 'choice' && false) { const lab = T(q.options[q.answer].label); if (lab.length > 2 && /\d|[א-ת]{3}/.test(lab) && !S.includes(lab) && !/pic|ציור|קטע|צורה/.test(lab)) note('2-solution', c, 'choice-label-not-in-solution', `label "${lab}"; solution: ${S.slice(0, 140)}`); }
   if (q.type === 'steps') q.steps.forEach((st, k) => { if (st.type === 'number' && !tokenRe(q.answer[k]).test(S)) note('2-solution', c, 'step-answer-missing-in-solution', `step ${k + 1} answer ${q.answer[k]}; solution: ${S.slice(0, 160)}`); });
 }
@@ -181,4 +181,5 @@ console.log('\n=== findings (section | skill | kind : count) ===');
 const order = [...found].sort((a, b) => a[0].localeCompare(b[0]));
 for (const [k, v] of order) { console.log(`${k} : ${v.n}`); v.ex.forEach((e) => console.log('     ' + e)); }
 console.log(`\ntotal distinct finding kinds: ${found.size}`);
+process.exitCode = found.size ? 1 : 0;
 if (process.argv.includes('--templates')) { for (const k of templates.keys()) console.log(k); }

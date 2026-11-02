@@ -161,7 +161,8 @@ function verify(q) {
         'כל המספרים האי-זוגיים הם מספרים ראשוניים.': false, 'למספר ראשוני יש שלושה מחלקים.': false, 'המספר 1 הוא מספר פריק.': false,
         'אין אף מספר ראשוני שהוא זוגי.': false,
       };
-      const truth = (s) => {
+      const truth = (label) => {
+        const s = label.replace(/\u00A0/g, ' '); // a number and its word are joined by a non-breaking space
         if (s in FIXED) return FIXED[s];
         const m = s.match(/^המספר ([\d,]+) הוא מספר (ראשוני|פריק)\.$/);
         assert.ok(m, `known sentence: ${s}`);

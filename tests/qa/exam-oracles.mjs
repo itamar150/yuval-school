@@ -103,7 +103,9 @@ const DG_PROP = {
   'במקבילית האלכסונים חוצים זה את זה.': 1, 'בדלתון האלכסונים חוצים זה את זה.': 0,
 };
 const tf = (table) => (q) => { const s = T(q.show); if (!(s in table)) return 'statement not in oracle table: ' + s; return (opt(q, q.answer) === 'נכון') === (table[s] === 1) || `"${s}" truth=${table[s]} answer="${opt(q, q.answer)}"`; };
-O['pp-tf'] = tf(PP_TF); O['an-tf'] = tf(AN_TF); O['dg-prop'] = tf(DG_PROP);
+O['pp-tf'] = tf(PP_TF); O['an-tf'] = tf(AN_TF);
+// the statements say "תמיד" ("always"); the table is keyed by the statement without it
+O['dg-prop'] = (q) => tf(DG_PROP)({ ...q, show: String(q.show).replace(' תמיד', '') });
 const LIFE = {
   par: ['שתי הצלעות הארוכות של סרגל', 'שני קווי הצד הארוכים במגרש כדורגל', 'שתי הקורות הארוכות של סולם', 'שורות הכתיבה במחברת', 'המדפים בספרייה, אחד מעל השני', 'שני קצוות של מזרן, זה מול זה', 'שני פסי הברזל של מסילת רכבת ישרה', 'שני עמודי הברזל הזקופים של שער'],
   perp: ['שני רחובות שנפגשים בפינה ישרה', 'שתי צלעות סמוכות של לוח שחמט', 'עמוד דגל זקוף והרצפה שהוא עומד עליה', 'פינה של דף נייר מלבני', 'שני קצוות סמוכים של חלון מלבני', 'הקיר והרצפה בפינת החדר'],
@@ -302,12 +304,12 @@ function figure(q) {
 O['ap-poly'] = (q) => {
   const F = figure(q); const p = T(q.prompt); const reg = /כל \d+ הצלעות שוות/.test(p);
   if (reg) { const e = F.eu; if (Math.max(...e) - Math.min(...e) > 0.03 * e[0]) return 'regular polygon is not equilateral in the drawing'; if (F.n !== nums(p)[0]) return `says ${nums(p)[0]} sides, drawing has ${F.n}`; }
-  else for (const [i, t] of F.lab) if (Math.abs(F.eu[i] - t) > 0.06 * Math.max(1, t)) return `side ${i} labelled ${t} but drawn ${F.eu[i].toFixed(2)}`; let per; if (/כל \d+ הצלעות שוות/.test(p)) per = nums(p)[0] * nums(p)[1]; else if (F.lab.size === F.n) per = [...F.lab.values()].reduce((a, b) => a + b, 0); else return `not all sides labelled (${F.lab.size}/${F.n})`;
+  else for (const [i, t] of F.lab) if (t !== '' && Math.abs(F.eu[i] - t) > 0.06 * Math.max(1, t)) return `side ${i} labelled ${t} but drawn ${F.eu[i].toFixed(2)}`; let per; if (/כל \d+ הצלעות שוות/.test(p)) per = nums(p)[0] * nums(p)[1]; else if (F.lab.size === F.n) per = [...F.lab.values()].reduce((a, b) => a + b, 0); else return `not all sides labelled (${F.lab.size}/${F.n})`;
   return per === q.answer || `perimeter ${per} answer=${q.answer}`;
 };
 function rectilinear(q, flag) {
   const F = figure(q);
-  for (const [i, t] of F.lab) if (Math.abs(F.lens[i] - t) > 0.06 * Math.max(1, t)) return `side ${i} labelled ${t} but drawn ${F.lens[i].toFixed(2)}`;
+  for (const [i, t] of F.lab) if (t !== '' && Math.abs(F.lens[i] - t) > 0.06 * Math.max(1, t)) return `side ${i} labelled ${t} but drawn ${F.lens[i].toFixed(2)}`;
   const area = Math.abs(area2(F.pts)) / 2 / F.sc / F.sc; const per = F.lens.reduce((a, b) => a + b, 0); const val = q.data.measure === 'area' ? area : per;
   if (Math.abs(val - q.answer) > 0.5) return `${q.data.measure} from drawing ${val.toFixed(2)} answer=${q.answer}`;
   let uh = 0, uv = 0; F.sd.forEach((v, i) => { if (!F.lab.has(i)) { if (Math.abs(v[1]) < 1e-6) uh++; else uv++; } });

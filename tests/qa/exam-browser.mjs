@@ -50,7 +50,8 @@ const text = (page, sel) => page.$eval(sel, (el) => el.textContent.trim());
 const exists = async (page, sel) => Boolean(await page.$(sel));
 const state = (page) => page.evaluate(() => JSON.parse(JSON.stringify(window.__mq.ctx.state)));
 const curQ = (page) => page.evaluate(() => { const q = window.__mq.question; return q ? { type: q.type, key: q.key, skill: q.skill, answer: q.answer, steps: q.steps?.map((s) => ({ type: s.type, n: s.options?.length })), data: q.data, n: q.options?.length, station: q.station } : null; });
-const noSideScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+// clientWidth, not innerWidth: on a phone innerWidth grows along with the overflow, so it would never show one.
+const noSideScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1);
 
 // ----- drawing with a finger (real touch events) -----
 async function gridGeometry(page) {
@@ -258,6 +259,7 @@ if (want('D')) {
   await openStation(page, 114);
   info('mock exam sheet: ' + (await text(page, '.sheet')).slice(0, 160));
   await page.click('[data-play]'); await page.waitForSelector('.mission');
+  ok(await noSideScroll(page), 'mock exam: its longer row of dots fits a 360px phone');
   ok(!(await exists(page, '#learn:not([hidden])')), 'mock exam shows no reminder card');
   ok((await page.$eval('#hint-btn', (b) => b.hidden || b.disabled || getComputedStyle(b).display === 'none')), 'mock exam: no hint button available');
   const topicsWrong = []; const asked = [];
@@ -378,3 +380,4 @@ if (want('E')) {
 await browser.close(); server.close();
 console.log(`\nbrowser audit: ${passed} checks passed, ${results.filter((r) => r.startsWith('FAIL')).length} failed`);
 results.filter((r) => r.startsWith('FAIL')).forEach((r) => console.log(r));
+process.exitCode = results.some((r) => r.startsWith('FAIL')) ? 1 : 0;

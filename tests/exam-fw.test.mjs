@@ -335,7 +335,7 @@ test('113: each story carries its numbers; both steps and the right sentence are
     assert.doesNotMatch(strip(q.hints[2]), new RegExp(`= ${s2}(\\D|$)`));
     assert.doesNotMatch(strip(q.hints[2]), new RegExp(`= ${s1}(\\D|$)`));
     // solution states both steps and the full sentence
-    assert.ok(q.solution.includes(String(s1).replace(/(\d)(?=(\d{3})+$)/g, '$1,')) && q.solution.includes(strip(opts[q.answer[2]].label)));
+    assert.ok(q.solution.includes(String(s1).replace(/(\d)(?=(\d{3})+$)/g, '$1,')) && q.solution.replace(/\u00A0/g, ' ').includes(strip(opts[q.answer[2]].label)));
     // named mistakes
     assert.equal(check(q, [s1, s2, q.answer[2]]).correct, true);
     assert.equal(check(q, [s1, s1, opts.findIndex((o) => o.tag === 'wp-one-step')]).tag, 'wp-one-step');

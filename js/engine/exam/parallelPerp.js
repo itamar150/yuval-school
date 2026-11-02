@@ -126,7 +126,7 @@ function drawPlain(rng, pts, size = 190) {
 
 // ---------- hints shared by the topic ----------
 const DEFS = 'מקבילות הן צלעות שלא נפגשות אף פעם, גם אם מאריכים אותן. מאונכות הן צלעות שנפגשות בזווית ישרה, של 90°. הסיבוב של הציור והאורך של הצלעות לא משנים את התשובה.';
-const THREE_CASES = 'הנה שלושה מצבים אפשריים: מקבילים, מאונכים, ושניים שאינם מקבילים ואינם מאונכים:';
+const THREE_CASES = 'הנה שלושה מצבים אפשריים: ישרים מקבילים, ישרים מאונכים, וישרים שאינם מקבילים ואינם מאונכים:';
 const hintFigure = () => `${THREE_CASES}${relationsFigure().svg}`;
 const exampleOther = (code) => (code === 'hs'
   ? 'דוגמה בצורה אחרת: במקבילית שתי הצלעות הנגדיות מקבילות, ושתי צלעות סמוכות נפגשות בזווית שאינה ישרה, ולכן הן לא מקבילות ולא מאונכות.'
@@ -200,7 +200,7 @@ function whichQuestion(rng, tier) {
     prompt: `באיזה ציור הצלע האדומה והצלע הכחולה ${names[target]}?`, show: '',
     data: { target, cards: placed.map((c) => ({ code: c.code, rel: c.rel, sides: [c.i, c.j], points: c.fig.points, red: c.fig.segments[0], blue: c.fig.segments[1] })) },
     hints: [DEFS, hintFigure(), 'דוגמה על צורות אחרות: במלבן הצלעות הנגדיות מקבילות ושתי צלעות סמוכות מאונכות. בטרפז רק שתי הצלעות הנקראות בסיסים מקבילות.'],
-    solution: `<p>בציור ${placed.indexOf(right) + 1} הצלעות הצבעוניות ${names[target]}.</p><p>בשאר הציורים היחס בין הצלעות הצבעוניות הוא אחר, גם כשהן נראות באותו אורך או עומדות זקוף.</p>`,
+    solution: `<p>בציור מספר ${placed.indexOf(right) + 1}: הצלעות הצבעוניות ${names[target]}.</p><p>בשאר הציורים היחס בין הצלעות הצבעוניות הוא אחר, גם כשהן נראות באותו אורך או עומדות זקוף.</p>`,
   };
 }
 
@@ -232,9 +232,9 @@ function countQuestion(rng, tier) {
     hints: [
       kind === 'par' ? 'קודם מצאי צלעות שהולכות באותו כיוון ולא ייפגשו לעולם. אחר כך ספרי כל שתי צלעות כזוג אחד, ולא כל צלע בנפרד.' : 'חפשי פינות שנראות כמו פינה של דף, או צלעות שחותכות זו את זו בזווית ישרה. ספרי זוגות של צלעות, לא פינות בלבד.',
       hintFigure(),
-      kind === 'par' ? 'דוגמה בצורה אחרת: בקורה עם שלוש קורות אופקיות במדף יש שלוש צלעות באותו כיוון, והן יוצרות 3 זוגות מקבילים.' : 'דוגמה בצורה אחרת: בדף נייר מלבני כל פינה היא זווית ישרה, והצלעות שיוצרות אותה הן זוג מאונך.',
+      kind === 'par' ? 'דוגמה בצורה אחרת: במדף עם שלוש קורות אופקיות יש שלוש צלעות באותו כיוון, והן יוצרות 3 זוגות מקבילים.' : 'דוגמה בצורה אחרת: בדף נייר מלבני כל פינה היא זווית ישרה, והצלעות שיוצרות אותה הן זוג מאונך.',
     ],
-    solution: `<p>${solved}</p><p>בסך הכול <b>${answer}</b> זוגות.</p>`,
+    solution: `<p>${solved}</p><p>בסך הכול <b>${answer === 1 ? 'זוג אחד' : `${answer} זוגות`}</b>.</p>`,
   };
 }
 
@@ -339,7 +339,8 @@ function stepsText([x1, y1, x2, y2]) {
   const cells = (n) => (n === 1 ? 'משבצת אחת' : `${n} משבצות`);
   const across = dx ? `${cells(dx)} ימינה` : '';
   const vertical = dy > 0 ? `${cells(dy)} למטה` : dy < 0 ? `${cells(-dy)} למעלה` : '';
-  return [across, vertical].filter(Boolean).join(' ו-');
+  // "ו" joins straight onto a word and takes a hyphen before a digit
+  return across && vertical ? `${across} ${/^\d/.test(vertical) ? 'ו-' : 'ו'}${vertical}` : across || vertical;
 }
 
 function redOnGrid(rng, tier) {

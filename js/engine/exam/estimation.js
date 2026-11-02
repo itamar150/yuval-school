@@ -27,10 +27,10 @@ const PLACES = {
 // The two round numbers around x, with the middle tick, and x itself marked: the visual aid for rounding.
 const aroundAid = (x, p) => {
   const lo = Math.floor(x / p) * p;
-  return F.numberLine({ min: lo, max: lo + p, step: p / 2, labelEvery: 1, marks: [{ value: x, label: fmt(x) }], width: 400 }).svg;
+  return F.numberLine({ min: lo, max: lo + p, step: p / 2, labelEvery: 1, marks: [{ value: x, label: fmt(x) }], width: 450 }).svg;
 };
 // All the numbers that round to `target`: the range, drawn.
-const rangeAid = (target, p) => F.numberLine({ min: target - p, max: target + p, step: p / 2, labelEvery: 1, marks: [{ value: target, label: '≈', color: F.FIG_COLORS.green }], width: 400 }).svg;
+const rangeAid = (target, p) => F.numberLine({ min: target - p, max: target + p, step: p / 2, labelEvery: 1, marks: [{ value: target, label: '≈', color: F.FIG_COLORS.green }], width: 450 }).svg;
 
 function missesOf(answer, list) {
   const seen = new Set([answer]);
@@ -114,8 +114,8 @@ function missingDigit(rng, tier) {
     const info = PLACES[p];
     const shown = blank(digits, pos, '□');
     const exText = up
-      ? `דוגמה: ב-${ltr('8,□67')} מעגלים למאות ל-${ltr('8,500')}. ספרת העשרות היא 6, 5 או יותר, אז עלינו. לכן לפני העיגול ספרת המאות הייתה 4, והמספר ${ltr('8,467')}.`
-      : `דוגמה: ב-${ltr('6,□41')} מעגלים למאות ל-${ltr('6,300')}. ספרת העשרות היא 4, פחות מ-5, אז נשארנו באותה ספרת מאות. לכן הספרה החסרה היא 3.`;
+      ? `דוגמה: ב-${ltr('8,□67')} מעגלים למאות ל-${ltr('8,500')}. ספרת העשרות היא 6, וזה 5 או יותר, אז עלינו. לכן לפני העיגול ספרת המאות הייתה 4, והמספר ${ltr('8,467')}.`
+      : `דוגמה: ב-${ltr('6,□41')} מעגלים למאות ל-${ltr('6,300')}. ספרת העשרות היא 4, וזה פחות מ-5, אז נשארנו באותה ספרת מאות. לכן הספרה החסרה היא 3.`;
     return {
       key: `es-digit|${blank(digits, pos, '#')}|${p}|${target}`, type: 'number', answer: h,
       prompt: `המספר ${ltr(shown)} מעוגל ${info.to} ל-${num(target)}. איזו ספרה כתובה במקום ה-□?`, show: '',
@@ -125,7 +125,7 @@ function missingDigit(rng, tier) {
         `כל המספרים שמעוגלים ${info.to} ל-${num(target)} נמצאים סביב ${num(target)}, בטווח של חצי ${fmt(p)} לכל צד. בדקי איזו ספרה במקום ה-□ מכניסה את המספר לטווח הזה.` + rangeAid(target, p),
         exText,
       ],
-      solution: rangeAid(target, p) + `<p>${info.digit} היא ${u}, ${up ? '5 או יותר, ולכן עולים: הספרה במקום ה-□ קטנה ב-1 מהספרה של המספר המעוגל' : '4 או פחות, ולכן נשארים: הספרה במקום ה-□ זהה לספרה של המספר המעוגל'}.</p><p>הספרה החסרה היא <b>${h}</b>: ${ltr(`${fmt(n)} ≈ ${fmt(target)}`)}.</p>`,
+      solution: rangeAid(target, p) + `<p>${info.digit} היא ${u}, ${up ? 'וזה 5 או יותר, ולכן עולים: הספרה במקום ה-□ קטנה ב-1 מהספרה של המספר המעוגל' : 'וזה 4 או פחות, ולכן נשארים: הספרה במקום ה-□ זהה לספרה של המספר המעוגל'}.</p><p>הספרה החסרה היא <b>${h}</b>: ${ltr(`${fmt(n)} ≈ ${fmt(target)}`)}.</p>`,
     };
   }
 }

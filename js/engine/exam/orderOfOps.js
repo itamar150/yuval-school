@@ -91,7 +91,7 @@ function states(tokens) {
 const str = (tokens) => tokens.map((t) => (isNum(t) ? fmt(t) : t)).join(' ').replace(/\( /g, '(').replace(/ \)/g, ')');
 const expr = (tokens) => ltr(str(tokens));
 const keyOf = (tokens) => tokens.join('').replace(/−/g, '-').replace(/×/g, '*').replace(/:/g, '/');
-const stepsHtml = (tokens) => states(tokens).map((s, i) => (i ? '= ' : '') + expr(s)).join('<br>');
+const stepsHtml = (tokens) => states(tokens).map((s, i) => ltr((i ? '= ' : '') + str(s))).join('<br>');
 
 // Index of the operator to do first.
 function firstOp(tokens) {
@@ -270,9 +270,9 @@ function placeBrackets(rng, tier) {
       hints: [
         'סוגריים אומרים "את זה פותרים קודם". נסי מקום אחד לסוגריים, חשבי, והשווי לתוצאה שמבקשים.',
         `בלי סוגריים התרגיל שווה ${num(natural)}, אז הסוגריים צריכים לשנות את התוצאה. כך מחשבים אותו בלי סוגריים:<p>${stepsHtml(plain)}</p>`,
-        `דוגמה: ${ltr('20 − 6 : 2')} = 17, אבל ${ltr('(20 − 6) : 2')} = 7. הסוגריים שינו את התוצאה.`,
+        `דוגמה: ${ltr('20 − 6 : 2 = 17')}, אבל ${ltr('(20 − 6) : 2 = 7')}. הסוגריים שינו את התוצאה.`,
       ],
-      solution: `<p>${expr(target.tokens)} = ${num(target.value)}</p><p>${stepsHtml(target.tokens)}</p>`,
+      solution: `<p>${ltr(str(target.tokens) + " = " + fmt(target.value))}</p><p>${stepsHtml(target.tokens)}</p>`,
       data: { natural, target: target.value },
     };
   }
@@ -312,7 +312,7 @@ function compare(rng, tier) {
       hints: [
         'חשבי כל תרגיל לבד, לפי סדר הפעולות. מה שבסוגריים קודם.',
         `כך מחשבים את תרגיל ${swap ? 'ב' : 'א'}, שבלי סוגריים:<p>${stepsHtml(plain)}</p>`,
-        `דוגמה: ${ltr('20 − 6 : 2')} = 17 ואילו ${ltr('(20 − 6) : 2')} = 7. סוגריים יכולים לשנות את התוצאה, אבל לא תמיד.`,
+        `דוגמה: ${ltr('20 − 6 : 2 = 17')} ואילו ${ltr('(20 − 6) : 2 = 7')}. סוגריים יכולים לשנות את התוצאה, אבל לא תמיד.`,
       ],
       solution: `<p>א. ${stepsHtml(A)}</p><p>ב. ${stepsHtml(B)}</p><p>${['תרגיל א גדול יותר.', 'תרגיל ב גדול יותר.', 'התוצאות שוות.'][idx]}</p>`,
     };
@@ -323,7 +323,7 @@ function compare(rng, tier) {
 export const learn = {
   text: `<p>כשיש בתרגיל כמה פעולות, חשוב הסדר:</p>
     <p>1. קודם מה שבסוגריים.<br>2. אחר כך <b>כפל וחילוק</b>, לפי הסדר שבו הם כתובים (משמאל), כי יש להם אותה חשיבות.<br>3. ובסוף <b>חיבור וחיסור</b>, גם הם לפי הסדר.</p>
-    <p>למשל ${ltr('7 + 3 × 4')} = ${num(19)} ולא ${num(40)}, וגם ${ltr('24 : 6 × 2')} = ${num(8)}, כי מחלקים קודם ואז מכפילים.</p>`,
+    <p>למשל ${ltr('7 + 3 × 4 = 19')} ולא ${num(40)}, וגם ${ltr('24 : 6 × 2 = 8')}, כי מחלקים קודם ואז מכפילים.</p>`,
   figure: () => `<p>${stepsHtml(parse('7 + 3 × 4 − 10 : 2'))}</p>`,
 };
 

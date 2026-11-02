@@ -32,7 +32,7 @@ function mulLayout(a, b, blank) {
   return grid(rows, String(a * b).length);
 }
 
-const MONO = 'font-family:ui-monospace,Consolas,monospace;font-size:1.1rem;line-height:1.35;margin:.4rem auto;text-align:left;display:inline-block';
+const MONO = 'font-family:ui-monospace,Consolas,monospace;font-size:1.1rem;line-height:1.35;margin:.4rem auto;text-align:left;display:block;width:fit-content';
 // The school layout of long division. `blank` shows only the opening: the quotient as "?" and the dividend.
 function divLayout(n, d, blank) {
   const s = String(n);
@@ -74,7 +74,7 @@ function subTrace(a, b) {
     return { i, top, bot, res: top - bot, borrowed, fromZero };
   });
 }
-const subLines = (a, b) => subTrace(a, b).map((c) => `ב${PLACE_NAMES[c.i]}: ${ltr(`${c.top} − ${c.bot} = ${c.res}`)}${c.fromZero ? ' (הספרה 0 שאלה מהבאה אחריה, ונשארו בה 9)' : c.borrowed ? ' (שאלנו 10 מהמקום שמשמאל)' : ''}`).join('<br>');
+const subLines = (a, b) => subTrace(a, b).map((c) => `ב${PLACE_NAMES[c.i]}: ${ltr(`${c.top} − ${c.bot} = ${c.res}`)}${c.fromZero ? ' (מאפס אי אפשר לשאול, לכן שואלים מהספרה הבאה והאפס הופך ל-9)' : c.borrowed ? ' (שאלנו 10 מהמקום שמשמאל)' : ''}`).join('<br>');
 const zeroCrossings = (a, b) => subTrace(a, b).filter((c) => c.fromZero).length;
 const borrowCount = (a, b) => subTrace(a, b).filter((c) => c.borrowed).length;
 
@@ -267,7 +267,7 @@ function mixed(rng, tier) {
         { prompt: `שלב שני: ${sign === '+' ? 'הוסיפי' : 'החסירי'} ${num(c)} ${sign === '+' ? 'לתוצאה' : 'מהתוצאה'} של השלב הראשון`, type: 'number' },
       ],
       answer: [first, answer],
-      prompt: 'התרגיל הזה בשני שלבים. פתרי כל שלב בנפרד.',
+      prompt: 'זה תרגיל בשני שלבים. פתרי כל שלב בנפרד.',
       show: ltr(`${fmt(a)} ${op} ${fmt(b)} ${sign} ${fmt(c)}`).replace('class="num"', 'class="num form"'), // long: smaller, may wrap
       hints: [
         `בשלב הראשון מחשבים ${verb} (במאונך אם צריך), ובשלב השני רק ${sign === '+' ? 'מוסיפים' : 'מחסירים'} את ${fmt(c)} לתוצאה.`,

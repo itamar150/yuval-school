@@ -26,7 +26,7 @@ const FRAMES = [
   {
     id: 'save', skill: 'wp-addsub', ops: ['+', '−r'], unit: 'ש"ח', wrongUnit: 'חודשים',
     nums: (rng, big) => { const x = ri(rng, big ? 60 : 30, big ? 200 : 90); const y = ri(rng, big ? 40 : 20, big ? 150 : 60); return [x, y, x + y + ri(rng, big ? 20 : 10, big ? 90 : 40)]; },
-    story: (x, y, z) => [`אורי חוסך לאופניים שעולים ${z} ש"ח.`, `בקופה שלו יש ${x} ש"ח, וסבתא נתנה לו עוד ${y} ש"ח.`],
+    story: (x, y, z) => [`אורי חוסך לקורקינט שעולה ${z} ש"ח.`, `בקופת החיסכון שלו יש ${x} ש"ח, וסבתא נתנה לו עוד ${y} ש"ח.`],
     ask: 'כמה ש"ח עוד חסרים לו?', q1: 'כמה כסף יש לאורי עכשיו?',
     say: (n, u) => `לאורי חסרים עוד ${n} ${u}.`, extra: (v) => `אורי הולך לחוג ${v} ימים בשבוע.`, range: [2, 5],
   },
@@ -96,7 +96,7 @@ const FRAMES = [
   {
     id: 'sport', skill: 'wp-div', ops: ['×', '÷'], unit: 'חדרי הלבשה', wrongUnit: 'קבוצות',
     nums: (rng, big) => { const x = ri(rng, big ? 4 : 3, big ? 12 : 8); const y = ri(rng, big ? 8 : 5, big ? 15 : 12); return [x, y, pick(rng, divisorsOf(x * y, 2, 12).filter((k) => x * y / k >= 2))]; },
-    story: (x, y, z) => [`בטורניר כדורסל השתתפו ${x} קבוצות, ובכל קבוצה ${y} שחקניות.`, `את כל השחקניות חילקו לחדרי הלבשה, ${z} שחקניות בכל חדר.`],
+    story: (x, y, z) => [`בטורניר כדורסל השתתפו ${x} קבוצות, ובכל קבוצה ${y} שחקניות.`, `את כל השחקניות חילקו לחדרי הלבשה בלי להתחשב בקבוצות: בכל חדר בדיוק ${z} שחקניות.`],
     ask: 'כמה חדרי הלבשה נדרשו?', q1: 'כמה שחקניות השתתפו בטורניר?',
     say: (n, u) => `נדרשו ${n} ${u}.`, extra: (v) => `הטורניר נמשך ${v} ימים.`, range: [2, 5],
   },
@@ -129,6 +129,21 @@ const FRAMES = [
     say: (n, u) => `נשארו ${n} ${u}.`, extra: (v) => `בחנות עובדים ${v} אנשים.`, range: [3, 6],
   },
 ];
+
+// What to look for in the story at each step, by the kind of operation (no numbers: the sum is hers to do).
+const LOOK1 = {
+  '+': 'בשלב הראשון מצרפים: חפשי בסיפור שתי כמויות שמצטרפות לכמות אחת.',
+  '−': 'בשלב הראשון מורידים: חפשי בסיפור כמות, ומה שלוקחים ממנה.',
+  '×': 'בשלב הראשון חוזרים על אותו מספר: חפשי בסיפור כמה קבוצות שוות יש, וכמה יש בכל קבוצה.',
+  '÷': 'בשלב הראשון מחלקים: חפשי בסיפור כמות שארוזה או מחולקת לקבוצות שוות, וכמה יש בכל קבוצה.',
+};
+const LOOK2 = {
+  '+': 'בשלב השני מצרפים אליה כמות נוספת מהסיפור.',
+  '−': 'בשלב השני מורידים ממנה כמות מהסיפור.',
+  '−r': 'בשלב השני בודקים כמה חסר: חפשי בסיפור לאיזו כמות רוצים להגיע, ומשווים אותה למה שכבר יש.',
+  '×': 'בשלב השני חוזרים עליה כמה פעמים שווים: חפשי בסיפור כמה פעמים.',
+  '÷': 'בשלב השני מחלקים אותה שווה בשווה: חפשי בסיפור לכמה חלקים, או כמה בכל חלק.',
+};
 
 // One worked example per pair of operations, on numbers that belong to no story.
 const EXAMPLES = {
@@ -208,7 +223,6 @@ function makeFor(skill) {
       misses.push({ value: [s1, o.value, j], tag: o.tag });
       if (o.value !== s2) misses.push({ value: [s1, s2, j], tag: 'wp-sentence' });
     });
-    const flow = `<div style="display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center"><div><b>שלב 1:</b> ${f.q1}</div><div>↓</div><div><b>שלב 2:</b> ${f.ask}</div><div>↓</div><div><b>שלב 3:</b> משפט תשובה מלא, עם המספר ועם היחידה</div></div>`;
     return {
       key: `${skill}|${f.id}|${x}|${y}|${z}${extraValue !== null ? `|${extraValue}` : ''}`,
       type: 'steps',
@@ -222,8 +236,8 @@ function makeFor(skill) {
       show: `<p>${sentences.join(' ')}</p><p><b>${f.ask}</b></p>`,
       data: { frame: f.id, nums: [x, y, z], extra: extraValue, unit: f.unit, wrongUnit: f.wrongUnit },
       hints: [
-        `כדי לענות על השאלה צריך קודם למצוא מספר אחד שחסר בסיפור. מהו? זה שלב 1.${tier === 3 ? ' ושימי לב: לא בטוח שכל המספרים שבסיפור נחוצים.' : ''}`,
-        `הנה הדרך, שלב אחרי שלב:${flow}`,
+        `לפני שעונים על השאלה, צריך לדעת כמות אחת שהסיפור לא אומר ישירות. ${LOOK1[f.ops[0]]}${tier === 3 ? ' ושימי לב: לא בטוח שכל המספרים שבסיפור נחוצים.' : ''}`,
+        `התוצאה של השלב הראשון נכנסת לחישוב של השלב השני. ${LOOK2[f.ops[1]]} אחרי שני החישובים כותבים משפט שעונה על מה ששאלו, עם היחידה הנכונה.`,
         exampleText(f, s1, s2),
       ],
       solution: `<p>שלב 1: ${f.q1}<br>${ltr(expr1(f, x, y, s1))}</p><p>שלב 2: ${f.ask}<br>${ltr(expr2(f, s1, z, s2))}</p>${extraValue !== null ? `<p>המספר ${extraValue} שבסיפור לא היה נחוץ לפתרון.</p>` : ''}<p>משפט תשובה מלא: <b>${right}</b></p>`,

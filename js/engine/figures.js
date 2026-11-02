@@ -153,8 +153,16 @@ function angleMark(verts, i, kind) {
 // ---------- number line ----------
 // A line from `min` to `max` with a tick every `step`; every `labelEvery`-th tick shows its number
 // (a value listed in `hide` shows "?" instead). `marks`: [{ value, label, color }] are dots above the line.
+// Text in the exam pictures is sized for a picture drawn about 300px wide (the narrowest place one is shown on a phone),
+// so it is never under 12px on screen: the font sizes below are in picture units, scaled with the picture's width.
+const PHONE_FIG_WIDTH = 300;
+export const numberLineMetrics = (width = 320) => {
+  const u = width / PHONE_FIG_WIDTH;
+  const tick = r2(13 * u);
+  return { tick, mark: r2(14 * u), padX: r2(width / 10), digit: 0.556 * tick, comma: 0.278 * tick };
+};
 export function numberLine({ min, max, step, labelEvery = 1, marks = [], hide = [], width = 320 }) {
-  const padX = 26;
+  const { tick: tickFont, mark: markFont, padX } = numberLineMetrics(width);
   const height = 78;
   const y = 44;
   const at = (v) => padX + ((v - min) / (max - min)) * (width - 2 * padX);
@@ -163,13 +171,13 @@ export function numberLine({ min, max, step, labelEvery = 1, marks = [], hide = 
   const parts = [`<line x1="${padX - 12}" y1="${y}" x2="${width - padX + 12}" y2="${y}" stroke="${FIG_COLORS.line}" stroke-width="3" stroke-linecap="round"/>`];
   for (const t of tickList) {
     parts.push(`<line x1="${t.x}" y1="${y - (t.labelled ? 9 : 5)}" x2="${t.x}" y2="${y + (t.labelled ? 9 : 5)}" stroke="${FIG_COLORS.line}" stroke-width="2.5"/>`);
-    if (t.labelled) parts.push(`<text x="${t.x}" y="${y + 28}" text-anchor="middle" font-size="12" font-weight="600" fill="${FIG_COLORS.line}" font-family="Arial, sans-serif">${hide.includes(t.value) ? '?' : fmt(t.value)}</text>`);
+    if (t.labelled) parts.push(`<text x="${t.x}" y="${y + 28}" text-anchor="middle" font-size="${tickFont}" font-weight="600" fill="${FIG_COLORS.line}" font-family="Arial, sans-serif">${hide.includes(t.value) ? '?' : fmt(t.value)}</text>`);
   }
   const placed = marks.map((m) => {
     const x = r2(at(m.value));
     const color = m.color || FIG_COLORS.red;
     parts.push(`<circle cx="${x}" cy="${y}" r="6" fill="${color}" stroke="#fff" stroke-width="2"/>`);
-    if (m.label) parts.push(`<text x="${x}" y="${y - 16}" text-anchor="middle" font-size="15" font-weight="700" fill="${color}" font-family="Arial, sans-serif">${m.label}</text>`);
+    if (m.label) parts.push(`<text x="${x}" y="${y - 16}" text-anchor="middle" font-size="${markFont}" font-weight="700" fill="${color}" font-family="Arial, sans-serif">${m.label}</text>`);
     return { value: m.value, x };
   });
   return {
@@ -250,7 +258,7 @@ export function relationsFigure() {
     parts.push(line(geoAdd(m, u1, -44), geoAdd(m, u1, 44), i ? FIG_COLORS.blue : FIG_COLORS.red, 4.5));
     parts.push(`<path d="M ${r2(m[0] - u1[0] * 7 + n1[0] * 6)} ${r2(m[1] - u1[1] * 7 + n1[1] * 6)} L ${r2(m[0] + u1[0] * 3)} ${r2(m[1] + u1[1] * 3)} L ${r2(m[0] - u1[0] * 7 - n1[0] * 6)} ${r2(m[1] - u1[1] * 7 - n1[1] * 6)}" fill="none" stroke="${FIG_COLORS.green}" stroke-width="2.5"/>`);
   });
-  parts.push(geoText(62, 112, 'מקבילים', { size: 14 }));
+  parts.push(geoText(62, 110, 'מקבילים', { size: 16 }));
   const c2 = [180, 50];
   const a2 = geoDir(28);
   const b2 = geoDir(118);
@@ -259,11 +267,11 @@ export function relationsFigure() {
   const s2 = geoAdd(s1, b2, 12);
   const s3 = geoAdd(c2, b2, 12);
   parts.push(`<path d="M ${r2(s1[0])} ${r2(s1[1])} L ${r2(s2[0])} ${r2(s2[1])} L ${r2(s3[0])} ${r2(s3[1])}" fill="none" stroke="${FIG_COLORS.green}" stroke-width="2.5"/>`);
-  parts.push(geoText(180, 112, 'מאונכים', { size: 14 }));
+  parts.push(geoText(180, 110, 'מאונכים', { size: 16 }));
   const c3 = [298, 50];
   parts.push(line(geoAdd(c3, geoDir(14), -46), geoAdd(c3, geoDir(14), 46), FIG_COLORS.red, 4.5), line(geoAdd(c3, geoDir(68), -42), geoAdd(c3, geoDir(68), 42), FIG_COLORS.blue, 4.5));
-  parts.push(geoText(298, 106, 'לא מקבילים', { size: 13 }), geoText(298, 122, 'ולא מאונכים', { size: 13 }));
-  return { svg: `<svg class="fig" viewBox="0 0 360 128" role="img" aria-label="ישרים מקבילים, ישרים מאונכים, וישרים שאינם מקבילים ואינם מאונכים" direction="ltr">${parts.join('')}</svg>` };
+  parts.push(geoText(298, 106, 'לא מקבילים', { size: 15 }), geoText(298, 124, 'ולא מאונכים', { size: 15 }));
+  return { svg: `<svg class="fig fig-wide" viewBox="0 0 360 132" role="img" aria-label="ישרים מקבילים, ישרים מאונכים, וישרים שאינם מקבילים ואינם מאונכים" direction="ltr">${parts.join('')}</svg>` };
 }
 
 // One angle: two arms from a corner. `degrees` is the opening between them (1 to 180), `arm1`/`arm2` their lengths,
@@ -315,10 +323,11 @@ export function anglesLegend() {
     { deg: 180, text: 'שטוחה', note: '180°', rot: 0 },
   ];
   kinds.forEach((kd, i) => {
-    const ox = 62 + i * 124;
+    const ox = 75 + (i % 2) * 150;
+    const oy = 58 + Math.floor(i / 2) * 124;
     const d1 = geoDir(kd.rot);
     const d2 = geoDir(kd.rot + kd.deg);
-    const v = [ox, 62];
+    const v = [ox, oy];
     const len = kd.deg === 180 ? 44 : 46;
     parts.push(geoLine(v, geoAdd(v, d1, len), FIG_COLORS.line, 4), geoLine(v, geoAdd(v, d2, len), FIG_COLORS.line, 4));
     if (kd.deg === 90) {
@@ -331,9 +340,9 @@ export function anglesLegend() {
       const q = geoAdd(v, d2, 17);
       parts.push(`<path d="M ${r2(p[0])} ${r2(p[1])} A 17 17 0 0 0 ${r2(q[0])} ${r2(q[1])}" fill="none" stroke="${FIG_COLORS.red}" stroke-width="3"/>`);
     }
-    parts.push(`<circle cx="${v[0]}" cy="${v[1]}" r="4" fill="${FIG_COLORS.line}"/>`, geoText(ox, 112, kd.text, { size: 15 }), geoText(ox, 130, kd.note, { size: 11, weight: 600 }));
+    parts.push(`<circle cx="${v[0]}" cy="${v[1]}" r="4" fill="${FIG_COLORS.line}"/>`, geoText(ox, oy + 32, kd.text, { size: 16 }), geoText(ox, oy + 52, kd.note, { size: 13.5, weight: 600 }));
   });
-  return { svg: `<svg class="fig" viewBox="0 0 500 138" role="img" aria-label="זווית חדה, ישרה, קהה ושטוחה" direction="ltr">${parts.join('')}</svg>` };
+  return { svg: `<svg class="fig fig-wide" viewBox="0 0 300 250" role="img" aria-label="זווית חדה, ישרה, קהה ושטוחה" direction="ltr">${parts.join('')}</svg>` };
 }
 
 // A compass rose with 8 spokes, clockwise from north (north is spoke 0, 45 degrees apart).
@@ -348,8 +357,8 @@ export function compassRose({ highlight = [], size = 290 } = {}) {
     const hot = highlight.includes(i);
     const tip = tipOf(i);
     parts.push(geoLine([c, c], tip, hot ? FIG_COLORS.red : i % 2 === 0 ? FIG_COLORS.line : FIG_COLORS.soft, hot ? 5 : i % 2 === 0 ? 3 : 2.5));
-    const lab = tipOf(i, R + (i % 2 === 0 ? 17 : 24));
-    parts.push(geoText(lab[0], lab[1] + 5, name, { size: i % 2 === 0 ? 15 : 11, fill: hot ? FIG_COLORS.red : FIG_COLORS.line }));
+    const lab = tipOf(i, R + (i === 2 || i === 6 ? 30 : i % 2 === 0 ? 17 : 24)); // east and west words are wide, so they stand further out
+    parts.push(geoText(lab[0], lab[1] + 5, name, { size: i % 2 === 0 ? 15 : 13, fill: hot ? FIG_COLORS.red : FIG_COLORS.line }));
     return { name, number: i, deg: i * 45, tip: pt(tip) };
   });
   if (highlight.length === 2) {
@@ -360,8 +369,26 @@ export function compassRose({ highlight = [], size = 290 } = {}) {
     parts.push(`<path d="M ${r2(p[0])} ${r2(p[1])} A 36 36 0 0 ${gap <= 4 ? 1 : 0} ${r2(q[0])} ${r2(q[1])}" fill="none" stroke="${FIG_COLORS.red}" stroke-width="3"/>`);
   }
   parts.push(`<circle cx="${c}" cy="${c}" r="5" fill="${FIG_COLORS.line}"/>`);
-  return { svg: `<svg class="fig" viewBox="0 0 ${size} ${size}" role="img" aria-label="שושנת רוחות" direction="ltr">${parts.join('')}</svg>`, spokes, center: pt([c, c]) };
+  return { svg: `<svg class="fig fig-wide" viewBox="0 0 ${size} ${size}" role="img" aria-label="שושנת רוחות" direction="ltr">${parts.join('')}</svg>`, spokes, center: pt([c, c]) };
 }
+
+// The room a written length takes: the text is SIDE_FONT high and about 0.56 of that wide per character.
+export const SIDE_FONT = 16;
+export const textBox = (x, baseline, text, size = SIDE_FONT) => {
+  const w = String(text).length * 0.58 * size + 2;
+  return { x0: x - w / 2, x1: x + w / 2, y0: baseline - 0.8 * size, y1: baseline + 0.25 * size };
+};
+export const boxesTouch = (p, q) => p.x0 < q.x1 && q.x0 < p.x1 && p.y0 < q.y1 && q.y0 < p.y1;
+// Does the line a-b pass within `margin` of a text box? Walks along the line in small steps.
+export const segmentNearBox = (a, b, box, margin) => {
+  const steps = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2) || 1;
+  for (let i = 0; i <= steps; i++) {
+    const x = a[0] + ((b[0] - a[0]) * i) / steps;
+    const y = a[1] + ((b[1] - a[1]) * i) / steps;
+    if (x > box.x0 - margin && x < box.x1 + margin && y > box.y0 - margin && y < box.y1 + margin) return true;
+  }
+  return false;
+};
 
 // A shape drawn from coordinates in real units (y up, no turning) with the lengths written on its sides.
 // labels: [{ side, text, tick, color }]  side i joins corner i to corner i+1.
@@ -381,11 +408,16 @@ export function labelledPolygon({ points, labels = [], segments = [], rights = [
   const area2 = px.reduce((s, p, i) => s + p[0] * px[(i + 1) % n][1] - px[(i + 1) % n][0] * p[1], 0);
   const sgn = area2 > 0 ? 1 : -1;
   const parts = [`<polygon points="${px.map((p) => p.map(r2).join(',')).join(' ')}" fill="${fill}" stroke="${FIG_COLORS.line}" stroke-width="2.5" stroke-linejoin="round"/>`];
+  const taken = []; // the room every written length already uses, so two lengths never sit on top of each other
   const segOut = segments.map((sg) => {
     const a = P(sg.from);
     const b = P(sg.to);
     parts.push(geoLine(a, b, sg.color || FIG_COLORS.blue, 3, sg.dash ? ' stroke-dasharray="6 5"' : ''));
-    if (sg.text !== undefined) parts.push(geoText((a[0] + b[0]) / 2 + 15, (a[1] + b[1]) / 2 + 5, sg.text, { size: 15, fill: sg.color || FIG_COLORS.blue }));
+    if (sg.text !== undefined) {
+      const at = [(a[0] + b[0]) / 2 + 15, (a[1] + b[1]) / 2 + 5];
+      taken.push(textBox(at[0], at[1], sg.text));
+      parts.push(geoText(at[0], at[1], sg.text, { size: SIDE_FONT, fill: sg.color || FIG_COLORS.blue }));
+    }
     return { a: pt(a), b: pt(b), text: sg.text };
   });
   for (const rm of rights) {
@@ -407,8 +439,22 @@ export function labelledPolygon({ points, labels = [], segments = [], rights = [
     const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
     const color = lb.color || (lb.text === '?' ? FIG_COLORS.red : FIG_COLORS.line);
     if (lb.tick) parts.push(ticks(a, b, lb.tick, FIG_COLORS.blue));
-    if (lb.text !== undefined && lb.text !== '') parts.push(geoText(m[0] + nx * 17, m[1] + ny * 17 + 5, lb.text, { size: 15, fill: color }));
-    return { side: lb.side, text: lb.text, a: pt(a), b: pt(b) };
+    let at = null;
+    if (lb.text !== undefined && lb.text !== '') {
+      // beside the side first; in a narrow notch the other side of the line, then a step along it
+      const tx = (b[0] - a[0]) / len;
+      const ty = (b[1] - a[1]) / len;
+      const along = Math.min(len / 4, 16);
+      const tries = [[17, 0], [-17, 0], [17, along], [17, -along], [-17, along], [-17, -along], [27, 0], [-27, 0]];
+      const place = ([d, s]) => [m[0] + nx * d + tx * s, m[1] + ny * d + ty * s + 5];
+      const fits = (p) => { const bx = textBox(p[0], p[1], lb.text); return bx.x0 >= 2 && bx.x1 <= size - 2 && bx.y0 >= 2 && bx.y1 <= size - 2 && !taken.some((t) => boxesTouch(bx, t)); };
+      // a length that sits against another side reads as that side's length, so prefer a place clear of all the others
+      const clear = (p) => { const bx = textBox(p[0], p[1], lb.text); return px.every((q, i) => i === lb.side || !segmentNearBox(q, px[(i + 1) % n], bx, 4)); };
+      at = place(tries.find((t) => fits(place(t)) && clear(place(t))) || tries.find((t) => fits(place(t))) || tries[0]);
+      taken.push(textBox(at[0], at[1], lb.text));
+      parts.push(geoText(at[0], at[1], lb.text, { size: SIDE_FONT, fill: color }));
+    }
+    return { side: lb.side, text: lb.text, a: pt(a), b: pt(b), ...(at ? { at: pt(at) } : {}) };
   });
   return { svg: `<svg class="fig" viewBox="0 0 ${size} ${size}" role="img" aria-label="${alt}" direction="ltr">${parts.join('')}</svg>`, points: px.map(pt), scale: k, sides, segments: segOut };
 }

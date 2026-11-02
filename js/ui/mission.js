@@ -43,7 +43,7 @@ export function missionScreen(root, ctx, { stationId, resume = false, run = fals
       <header class="topbar">
         <button class="icon-btn" id="exit" aria-label="חזרה למפה">✕</button>
         <h1 class="mission-title">${station.name}</h1>
-        <div class="dots" id="dots" aria-hidden="true"></div>
+        <div class="dots${round.length > 8 ? ' many' : ''}" id="dots" aria-hidden="true"></div>
       </header>
       <section class="card learn" id="learn" hidden>
         <p class="task-count">תזכורת קצרה לפני שמתחילים</p>

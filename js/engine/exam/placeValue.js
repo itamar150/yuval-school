@@ -4,12 +4,15 @@
 import * as V from '../visuals.js';
 import { ri, pick, sample, shuffle, ltr, num, fmt, withOptions, exampleFor, PLACE_OF } from './kit.js';
 
+// The place table of the first world, with a class of its own so the exam world can make its column names readable (css/style.css).
+const placeTable = (n, hiPos) => V.placeTable(n, hiPos).replace('class="pv-table"', 'class="pv-table pv-table-exam"');
+
 export const learn = {
   text: `<p>כל ספרה במספר עומדת במקום, והמקום קובע את הערך שלה: יחידות, עשרות, מאות, אלפים, עשרות אלפים, מאות אלפים.</p>
     <p>כל 10 יחידות עוברות למקום העשרות, כל 10 עשרות עוברות למקום המאות, כל 10 מאות עוברות למקום האלפים, וכך הלאה.</p>
     <p>כשאין כלום במקום מסוים כותבים שם <b>0</b>. למשל ${ltr('40,000 + 300 + 7 = 40,307')}.</p>
     <p><b>ספרת המאות</b> היא רק הספרה שבמקום המאות. <b>מספר המאות</b> הוא כמה מאות שלמות יש בכל המספר.</p>`,
-  figure: () => V.placeTable(40307),
+  figure: () => placeTable(40307),
 };
 
 const PLACE_COUNT = ['יחידות', 'עשרות', 'מאות', 'אלפים', 'עשרות אלפים', 'מאות אלפים'];
@@ -41,7 +44,7 @@ function gapTable(n) {
     const pos = ds.length - 1 - i;
     return `<div class="pv-col${d === '0' ? ' hi' : ''}"><div class="pv-name">${V.PLACE_NAMES[pos]}</div><div class="pv-digit">${d === '0' ? '?' : d}</div></div>`;
   });
-  return `<div class="pv-table" dir="ltr">${cols.join('')}</div>`;
+  return `<div class="pv-table pv-table-exam" dir="ltr">${cols.join('')}</div>`;
 }
 
 const ZERO_EXAMPLES = [
@@ -70,7 +73,7 @@ function compose(rng, tier) {
       'הנה המקומות. הסימן ? מראה מקום שאין בו חלק בפירוק. מה כותבים שם?' + gapTable(n),
       zeroExample(n),
     ],
-    solution: V.placeTable(n) + `<p>${ltr(shown.map(fmt).join(' + '))} = ${num(n)}. המקומות שבהם אין חלק מקבלים 0.</p>`,
+    solution: placeTable(n) + `<p>${ltr(shown.map(fmt).join(' + '))} = ${num(n)}. המקומות שבהם אין חלק מקבלים 0.</p>`,
   };
 }
 
@@ -102,10 +105,10 @@ function pickForm(rng, tier) {
     prompt: `איזה פירוק מתאים למספר ${num(n)}?`, show: '',
     hints: [
       'בפירוק כל ספרה מוכפלת בערך של המקום שלה. בדקי כל אפשרות: האם הסכום שלה הוא המספר?',
-      'הנה המקומות של המספר. כל ספרה שאינה 0 נותנת חלק אחד בפירוק:' + V.placeTable(n),
+      'הנה המקומות של המספר. כל ספרה שאינה 0 נותנת חלק אחד בפירוק:' + placeTable(n),
       zeroExample(n),
     ],
-    solution: V.placeTable(n) + `<p>הפירוק הנכון: ${rightLabel}</p>`,
+    solution: placeTable(n) + `<p>הפירוק הנכון: ${rightLabel}</p>`,
   };
 }
 
@@ -143,6 +146,11 @@ function regroup(rng, tier) {
 }
 
 // ---------- how many whole hundreds are in 34,200? ----------
+// "6318 | 4": the digits from a place leftwards, a bar, and what is to the right of that place.
+const splitOf = (n, pos) => {
+  const cut = String(n).length - pos;
+  return `<p class="num" dir="ltr">${String(n).slice(0, cut)} | ${String(n).slice(cut) || '–'}</p>`;
+};
 const WHOLE = { 1: ['עשרות שלמות', 'העשרות', 'השלמות'], 2: ['מאות שלמות', 'המאות', 'השלמות'], 3: ['אלפים שלמים', 'האלפים', 'השלמים'] };
 function wholes(rng, tier) {
   const pos = tier === 1 ? 2 : pick(rng, tier === 2 ? [1, 2, 3] : [1, 2, 3]);
@@ -157,14 +165,15 @@ function wholes(rng, tier) {
     const misses = [{ value: digit, tag: 'digit-vs-count' }];
     if (rest > 0) misses.push({ value: answer + 1, tag: 'round-up' });
     const [what, name, whole] = WHOLE[pos];
-    const cut = String(n).length - pos;
-    const split = `<p class="num" dir="ltr">${String(n).slice(0, cut)} | ${String(n).slice(cut) || '–'}</p>`;
+    const split = splitOf(n, pos);
+    // the method is shown on another number, never on the question's own
+    const sample0 = [63_184, 25_907].find((s) => s !== n && Math.floor(s / unit(pos)) !== answer);
     return {
       key: `pv-wholes|${pos}|${n}`, type: 'number', answer, misses,
       prompt: `כמה ${what} יש במספר ${num(n)}?`, show: '',
       hints: [
         `מספר ${name} הוא כמה פעמים ${num(unit(pos))} נכנס במספר. את מה שנשאר לא סופרים, כי מבקשים רק שלמים.`,
-        `אפשר להפריד את הספרות שמשמאל לספרת ${name} ואת ספרת ${name} עצמה מהספרות שמימין לה. מה שבצד שמאל הוא מספר ${name}:` + split,
+        `מפרידים בקו את ספרת ${name} ואת הספרות שמשמאלה מהספרות שמימין לה. מה שבצד שמאל הוא מספר ${what}. למשל ב-${fmt(sample0)}:` + splitOf(sample0, pos),
         exampleFor([
           { of: [7450, 74], text: `דוגמה: ב-${fmt(7450)} יש 74 מאות שלמות (${fmt(7400)}), ונשארו 50. ספרת המאות היא 4, אבל מספר המאות הוא 74.` },
           { of: [52380, 523], text: `דוגמה: ב-${fmt(52380)} יש 523 מאות שלמות (${fmt(52300)}), ונשארו 80. ספרת המאות היא 3, אבל מספר המאות הוא 523.` },
@@ -195,13 +204,13 @@ function change(rng, tier) {
       prompt: `במספר ${num(n)} החליפי את הספרה <b>${d}</b> שבמקום ${PLACE_OF[pos]} בספרה <b>${e}</b>. בכמה ${grow ? 'גדל' : 'קטן'} המספר?`, show: '',
       hints: [
         'ספרה שמחליפים משנה את המספר לפי הערך של המקום שלה, לא לפי הספרה עצמה.',
-        'הנה המקומות. מה הערך של הספרה הישנה במקום המסומן, ומה הערך של הספרה החדשה?' + V.placeTable(n, pos),
+        'הנה המקומות. מה הערך של הספרה הישנה במקום המסומן, ומה הערך של הספרה החדשה?' + placeTable(n, pos),
         exampleFor([
           { of: [3562, 300], text: `דוגמה: במספר ${num(3562)} מחליפים 5 ב-8 במקום המאות. הערך החדש הוא ${num(800)}, הישן ${num(500)}, וההפרש הוא ${num(300)} — לא 3.` },
           { of: [47190, 6000], text: `דוגמה: במספר ${num(47190)} מחליפים 7 ב-1 במקום האלפים. הערך החדש הוא ${num(1000)}, הישן ${num(7000)}, וההפרש הוא ${num(6000)} — לא 6.` },
         ], [n, answer]),
       ],
-      solution: V.placeTable(n, pos) + `<p>הערך הישן: ${num(d * unit(pos))}. הערך החדש: ${num(e * unit(pos))}.</p><p>${ltr(`${fmt(Math.max(d, e) * unit(pos))} − ${fmt(Math.min(d, e) * unit(pos))} = ${fmt(answer)}`)}</p>`,
+      solution: placeTable(n, pos) + `<p>הערך הישן: ${num(d * unit(pos))}. הערך החדש: ${num(e * unit(pos))}.</p><p>${ltr(`${fmt(Math.max(d, e) * unit(pos))} − ${fmt(Math.min(d, e) * unit(pos))} = ${fmt(answer)}`)}</p>`,
     };
   }
 }
@@ -245,7 +254,7 @@ function forms(rng, tier) {
       key: `pv-forms|${n}`, type: 'multi',
       options: all.map((o) => (o.ok ? { label: o.text } : { label: o.text, tag: 'regroup' })),
       answer: all.map((o, i) => (o.ok ? i : -1)).filter((i) => i >= 0),
-      prompt: `אילו מהכתובים שווים למספר ${num(n)}? סמני את כולם.`, show: '',
+      prompt: `אילו מהביטויים שווים למספר ${num(n)}? סמני את כולם.`, show: '',
       hints: [
         'כל ביטוי אפשר לחשב: כמה שווה כל חלק? ביחד, האם יוצא בדיוק המספר?',
         'המירי חלקים גדולים לערך שלהם. למשל 12 מאות הן 1,200.',
@@ -258,8 +267,8 @@ function forms(rng, tier) {
 
 // ---------- packing: whole boxes and what is left over (two answers) ----------
 const THINGS = [
-  { thing: 'חרוזים', them: 'אותם', box: 'שקיות', full: 'מלאות', each: 'אחת' }, { thing: 'כרטיסים', them: 'אותם', box: 'קופסאות', full: 'מלאות', each: 'אחת' },
-  { thing: 'מדבקות', them: 'אותן', box: 'מעטפות', full: 'מלאות', each: 'אחת' }, { thing: 'ספרים', them: 'אותם', box: 'ארגזים', full: 'מלאים', each: 'אחד' },
+  { thing: 'חרוזים', one: 'חרוז אחד', them: 'אותם', box: 'שקיות', full: 'מלאות', each: 'אחת' }, { thing: 'כרטיסים', one: 'כרטיס אחד', them: 'אותם', box: 'קופסאות', full: 'מלאות', each: 'אחת' },
+  { thing: 'מדבקות', one: 'מדבקה אחת', them: 'אותן', box: 'מעטפות', full: 'מלאות', each: 'אחת' }, { thing: 'ספרים', one: 'ספר אחד', them: 'אותם', box: 'ארגזים', full: 'מלאים', each: 'אחד' },
 ];
 function pack(rng, tier) {
   const t = pick(rng, THINGS);
@@ -270,19 +279,20 @@ function pack(rng, tier) {
     const r = n % size;
     if (r === 0) continue;
     const top = String(q % 10);
+    const demo = [38_172, 26_405].find((d) => d !== n);
     return {
       key: `pv-pack|${size}|${n}`, type: 'pair', labels: [`${t.box} ${t.full}`, `${t.thing} שנשארו`], answer: [q, r],
       misses: [{ value: [r, q], tag: 'swap-pair' }, { value: [Number(top), r], tag: 'digit-vs-count' }],
       prompt: `יש ${fmt(n)} ${t.thing}. אורזים ${t.them} ב${t.box} של ${fmt(size)} ${t.thing} בכל ${t.each}. כמה ${t.box} ${t.full} יהיו, וכמה ${t.thing} יישארו?`, show: '',
       hints: [
         `כל אחת מהאריזות מכילה ${fmt(size)}. שואלים כמה פעמים ${fmt(size)} נכנס ב-${fmt(n)}, ומה נשאר.`,
-        `הספרות שמשמאל למקום ה${size === 10 ? 'עשרות' : size === 100 ? 'מאות' : 'אלפים'} הן מספר האריזות המלאות. מה שמימין הוא השארית:` + `<p class="num" dir="ltr">${String(n).slice(0, String(n).length - Math.log10(size))} | ${String(n).slice(String(n).length - Math.log10(size))}</p>`,
+        `הספרות שמשמאל למקום ה${size === 10 ? 'עשרות' : size === 100 ? 'מאות' : 'אלפים'} הן מספר האריזות המלאות, ומה שמימין הוא השארית. למשל אם ארזו ${fmt(demo)} בקבוצות של ${fmt(size)}:` + `<p class="num" dir="ltr">${String(demo).slice(0, String(demo).length - Math.log10(size))} | ${String(demo).slice(String(demo).length - Math.log10(size))}</p>`,
         exampleFor([
           { of: [7450, 74], text: 'דוגמה: 7,450 חרוזים ב-100 בכל שקית: 74 שקיות מלאות ו-50 חרוזים נשארים.' },
           { of: [32650, 326], text: 'דוגמה: 32,650 חרוזים ב-100 בכל שקית: 326 שקיות מלאות ו-50 חרוזים נשארים.' },
         ], [n, q]),
       ],
-      solution: `<p class="num" dir="ltr">${String(n).slice(0, String(n).length - Math.log10(size))} | ${String(n).slice(String(n).length - Math.log10(size))}</p><p>${q} ${t.box} ${t.full}, ונשארו ${r} ${t.thing}.</p>`,
+      solution: `<p class="num" dir="ltr">${String(n).slice(0, String(n).length - Math.log10(size))} | ${String(n).slice(String(n).length - Math.log10(size))}</p><p>${q} ${t.box} ${t.full}, ${r === 1 ? `${t.one.endsWith('אחת') ? 'ונשארה' : 'ונשאר'} ${t.one}` : `ונשארו ${r} ${t.thing}`}.</p>`,
     };
   }
 }

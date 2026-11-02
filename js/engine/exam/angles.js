@@ -8,7 +8,8 @@ import { drawQuestion as makeDrawQuestion, line, solved, guide, SYMMETRIES } fro
 import { ri, pick, sample, shuffle, ltr, withOptions } from './kit.js';
 
 export const learn = {
-  text: `<p><b>זווית חדה</b> קטנה מ-90°. <b>זווית ישרה</b> היא 90°, ושתי הזרועות שלה מאונכות. <b>זווית קהה</b> גדולה מ-90° וקטנה מ-180°. <b>זווית שטוחה</b> היא 180°, ושתי הזרועות שלה על ישר אחד.</p>
+  text: `<p>זווית נוצרת משני קווים שיוצאים מאותה נקודה, הקודקוד. שני הקווים האלה הם ה<b>זרועות</b> של הזווית.</p>
+    <p><b>זווית חדה</b> קטנה מ-90°. <b>זווית ישרה</b> היא 90°, ושתי הזרועות שלה מאונכות. <b>זווית קהה</b> גדולה מ-90° וקטנה מ-180°. <b>זווית שטוחה</b> היא 180°, ושתי הזרועות שלה על ישר אחד.</p>
     <p>גודל הזווית הוא הפתיחה בין הזרועות. אורך הזרועות לא משנה, כי אפשר להאריך אותן, וגם הסיבוב של הציור לא משנה.</p>
     <p>במרובע, <b>זוויות נגדיות</b> הן זוויות שהקודקודים שלהן לא על אותה צלע, ו<b>זוויות סמוכות</b> הן זוויות שהקודקודים שלהן על אותה צלע.</p>`,
   figure: () => anglesLegend().svg,
@@ -209,7 +210,7 @@ function countQuestion(rng, tier) {
       prompt: `כמה זוויות ${PLURAL[ask]} יש בצורה?`, show: fig.svg,
       data: { ask, kinds, points: fig.points },
       hints: [
-        `עברי על הקודקודים לפי הסדר, ואל תדלגי על אף אחד. בכל קודקוד השווי את הזווית לפינה של דף: ${ask === 'right' ? 'ישרה שווה לפינה' : ask === 'acute' ? 'חדה צרה מפינה' : 'קהה רחבה מפינה'}.`,
+        `עברי על הקודקודים לפי הסדר, ואל תדלגי על אף אחד. בכל קודקוד השווי את הזווית לפינה של דף. ${ask === 'right' ? 'זווית ישרה שווה לפינה של דף' : ask === 'acute' ? 'זווית חדה צרה יותר מפינה של דף' : 'זווית קהה רחבה יותר מפינה של דף'}.`,
         `הנה אותה צורה, עם סימון בכל זווית. ריבוע קטן פירושו זווית ישרה:${solved.svg}`,
         kinds.length === 4 && kinds.every((k) => k === 'right') ? 'דוגמה על צורה אחרת: במשולש שיש בו זווית אחת ישרה, שתי הזוויות האחרות חדות.' : 'דוגמה על צורה אחרת: במלבן כל ארבע הזוויות ישרות, ולכן יש בו 4 זוויות ישרות ו-0 חדות או קהות.',
       ],
@@ -239,11 +240,13 @@ const colorKey = (colors) => colors.map((c) => c[0]).join('');
 const adjective = (c) => 'ה' + COLOR_WORDS[c].f; // "האדומה"
 const angleName = (c) => 'הזווית ' + adjective(c); // "הזווית האדומה"
 // A fixed rectangle with red, blue, green and orange corners in order, for the worked example in the hints.
-const EXAMPLE_QUAD = () => polygonFigure({ points: [[0, 0], [7, 0], [7, 4], [0, 4]], rotate: 20, size: 150, dots: cornerDots(QUAD_COLORS) }).svg;
-const SUB = (fig) => [
+const EXAMPLE_QUAD = (segments = []) => polygonFigure({ points: [[0, 0], [7, 0], [7, 4], [0, 4]], rotate: 20, size: 150, dots: cornerDots(QUAD_COLORS), segments }).svg;
+// the two sides that leave the red corner of the example rectangle, drawn thick
+const EXAMPLE_SIDES = [{ from: 0, to: 1, color: '#7a4fd6', width: 6 }, { from: 0, to: 3, color: '#7a4fd6', width: 6 }];
+const SUB = () => [
   'זוויות נגדיות: הקודקודים שלהן לא על אותה צלע. זוויות סמוכות: הקודקודים שלהן על אותה צלע, כלומר הן שכנות.',
-  `בציור יש מרובע, ובכל קודקוד שלו נקודה בצבע אחר. כל קודקוד נמצא על שתי צלעות, ולכן יש לו שני שכנים: מגיעים אליהם בצעד אחד לאורך צלע. הקודקוד הרביעי, שאין צלע שמחברת אליו, הוא הנגדי.${fig.svg}`,
-  `דוגמה על מרובע אחר: במלבן שבציור, הזווית האדומה והזווית הכחולה סמוכות כי הקודקודים שלהן על אותה צלע. הזווית האדומה והזווית הירוקה נגדיות כי אין צלע שמחברת את הקודקודים שלהן.${EXAMPLE_QUAD()}`,
+  `מכל קודקוד יוצאות שתי צלעות. הקודקודים שבקצה שלהן הם השכנים שלו, והזוויות שלהם סמוכות לזווית שלו. הקודקוד הרביעי, שאין אליו צלע מהקודקוד הזה, הוא הנגדי. בדוגמה על מלבן, הצלעות העבות יוצאות מהקודקוד האדום, ובקצה שלהן הקודקוד הכחול והקודקוד הכתום:${EXAMPLE_QUAD(EXAMPLE_SIDES)}`,
+  `דוגמה על מרובע אחר: במלבן שבציור, הזווית האדומה והזווית הכחולה סמוכות כי הקודקודים שלהן על אותה צלע. הזווית האדומה והזווית הירוקה נגדיות כי אין צלע שמחברת את הקודקודים שלהן.`,
 ];
 
 function oppQuestion(rng) {
@@ -258,7 +261,7 @@ function oppQuestion(rng) {
     key: `an-opp|${i}|${colorKey(c)}`, type: 'choice', options, answer,
     prompt: `במרובע שבציור, איזו זווית נגדית לזווית ${adjective(c[i])}?`, show: fig.svg,
     data: { ask: i, right, points: fig.points, colors: c },
-    hints: SUB(fig),
+    hints: SUB(),
     solution: `<p>${angleName(c[right])} נגדית לזווית ${adjective(c[i])}, כי הקודקודים שלהן לא נמצאים על אותה צלע.</p><p>שתי הזוויות האחרות יושבות על צלעות משותפות עם ${angleName(c[i])}, ולכן הן סמוכות.</p>`,
   };
 }
@@ -275,7 +278,7 @@ function adjQuestion(rng) {
     answer: others.map((x, k) => (adj.includes(x) ? k : -1)).filter((k) => k >= 0),
     prompt: `במרובע שבציור, בחרי את כל הזוויות הסמוכות לזווית ${adjective(c[i])}.`, show: fig.svg,
     data: { ask: i, adj, points: fig.points, colors: c },
-    hints: SUB(fig),
+    hints: SUB(),
     solution: `<p>הקודקוד של ${angleName(c[i])} נמצא על שתי צלעות, וכל אחת מהן מגיעה לקודקוד אחר. לכן הזוויות הסמוכות לה הן ${angleName(c[adj[0]])} ו${angleName(c[adj[1]])}.</p>`,
   };
 }
@@ -290,7 +293,7 @@ function pairKindQuestion(rng) {
     key: `an-pairkind|${i}${j}|${colorKey(c)}`, type: 'choice', options, answer,
     prompt: `במרובע שבציור, ${angleName(c[i])} ו${angleName(c[j])} הן זוויות...`, show: fig.svg,
     data: { pair: [i, j], opposite, points: fig.points, colors: c },
-    hints: SUB(fig),
+    hints: SUB(),
     solution: opposite ? `<p>הקודקודים של ${angleName(c[i])} ו${angleName(c[j])} לא נמצאים על אותה צלע, ולכן הזוויות נגדיות.</p>` : `<p>הקודקודים של ${angleName(c[i])} ו${angleName(c[j])} נמצאים על אותה צלע, ולכן הזוויות סמוכות.</p>`,
   };
 }
@@ -305,7 +308,7 @@ function pairCountQuestion(rng) {
     misses: [{ value: 6, tag: 'an-pair-all' }, { value: adjacent ? 2 : 4, tag: 'an-adj-opp' }],
     prompt: `כמה זוגות של זוויות ${adjacent ? 'סמוכות' : 'נגדיות'} יש במרובע?`, show: fig.svg,
     data: { adjacent, points: fig.points, colors: spec.colors },
-    hints: SUB(fig),
+    hints: SUB(),
     solution: adjacent
       ? '<p>זוג של זוויות סמוכות הוא זוג שהקודקודים שלו על אותה צלע. לכל אחת מ-4 הצלעות יש זוג כזה בשני קצותיה, ולכן יש 4 זוגות.</p>'
       : `<p>זוג של זוויות נגדיות הוא זוג שהקודקודים שלו לא על אותה צלע. אלה שני הקצוות של כל אחד מהאלכסונים: יש 2 זוגות כאלה.</p>${diagonals.svg}`,
@@ -336,6 +339,11 @@ function compassQuestion(rng) {
     solution: `<p>בין ${COMPASS[i]} לבין ${COMPASS[j]} יש ${steps} ${steps === 1 ? 'צעד' : 'צעדים'} של 45°.</p><p>${ltr(`${steps} × 45 = ${answer}`)}°</p>`,
   };
 }
+// Worked examples for hint 3; the one shown is never the question itself.
+const TURN_EXAMPLES = [
+  { start: 4, clockwise: true, t: 90, text: 'דוגמה על כיוון אחר: מי שפונה לדרום ומסתובבת 90° בכיוון השעון פונה למערב.' },
+  { start: 0, clockwise: true, t: 90, text: 'דוגמה על כיוון אחר: מי שפונה לצפון ומסתובבת 90° בכיוון השעון פונה למזרח.' },
+];
 function turnQuestion(rng) {
   const start = ri(rng, 0, 7);
   const clockwise = rng() < 0.5;
@@ -354,7 +362,7 @@ function turnQuestion(rng) {
     hints: [
       `כל צעד של 45° מזיז לכיוון הבא בשושנת הרוחות. הסיבוב הזה הוא ${k} ${k === 1 ? 'צעד' : 'צעדים'}.`,
       `בכיוון השעון הולכים צפון, צפון-מזרח, מזרח, דרום-מזרח, דרום, דרום-מערב, מערב, צפון-מערב. נגד כיוון השעון הולכים הפוך:${rose.svg}`,
-      start === 4 && clockwise && t === 90 ? 'דוגמה על כיוון אחר: מי שפונה לצפון ומסתובבת 90° בכיוון השעון פונה למזרח.' : 'דוגמה על כיוון אחר: מי שפונה לדרום ומסתובבת 90° בכיוון השעון פונה למערב.',
+      TURN_EXAMPLES.find((e) => e.start !== start || e.clockwise !== clockwise || e.t !== t).text,
     ],
     solution: `<p>מתחילים ב${COMPASS[start]} וזזים ${k} ${k === 1 ? 'צעד' : 'צעדים'} ${clockwise ? 'בכיוון השעון' : 'נגד כיוון השעון'}.</p><p>מגיעים ל<b>${COMPASS[end]}</b>.</p>`,
   };
@@ -384,7 +392,7 @@ const TF = [
   { id: '179-obtuse', text: 'זווית של 179° היא זווית קהה.', truth: true, tiers: [2, 3], why: '179° גדולה מ-90° וקטנה מ-180°, ולכן היא קהה.' },
   { id: '180-line', text: 'זווית של 180° היא זווית ששתי זרועותיה על ישר אחד.', truth: true, tiers: [1, 2], why: 'זאת ההגדרה של זווית שטוחה.' },
   { id: '91-acute', text: 'זווית של 91° היא זווית חדה.', truth: false, tag: 'an-acute-obtuse', tiers: [2, 3], why: '91° גדולה מ-90°, ולכן היא קהה. חדה חייבת להיות קטנה מ-90°.' },
-  { id: 'two-rights', text: 'שתי זוויות ישרות שמחברים יחד יוצרות זווית שטוחה.', truth: true, tiers: [2, 3], why: '90° + 90° = 180°, וזאת זווית שטוחה.' },
+  { id: 'two-rights', text: 'שתי זוויות ישרות שמחברים יחד יוצרות זווית שטוחה.', truth: true, tiers: [2, 3], why: '<span class="num" dir="ltr">90° + 90° = 180°</span>, וזאת זווית שטוחה.' },
   { id: 'acute-bigger-obtuse', text: 'זווית חדה יכולה להיות גדולה מזווית קהה.', truth: false, tag: 'an-acute-obtuse', tiers: [1, 2, 3], why: 'כל זווית חדה קטנה מ-90°, וכל זווית קהה גדולה מ-90°. לכן החדה תמיד קטנה יותר.' },
   { id: 'right-perp', text: 'בזווית ישרה הזרועות מאונכות זו לזו.', truth: true, tiers: [1, 2], why: 'זאת ההגדרה של זווית ישרה.' },
   { id: 'rect-angles', text: 'בכל מלבן כל הזוויות ישרות.', truth: true, tiers: [1, 2, 3], why: 'זאת התכונה של מלבן: ארבע זוויות ישרות.' },
