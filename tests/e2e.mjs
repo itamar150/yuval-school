@@ -82,7 +82,12 @@ async function playStep() {
 }
 
 await shot('map-start');
-for (let s = 1; s <= 4; s++) {
+// כל התחנות והמבחן פתוחים מההתחלה: מתחילים מהמבחן ומשחקים בסדר מעורבב
+if ((await page.$$('.node')).length !== 5 || (await page.$('.node:disabled'))) problems.push('not all nodes are open at start');
+await page.click('.node[data-route="exam"]');
+await page.waitForSelector('#exam-go');
+await page.goto(url, { waitUntil: 'networkidle2' });
+for (const s of [3, 1, 4, 2]) {
   await page.click(`.node[data-route="s${s}"]`);
   await page.waitForSelector(".station");
   const steps = [];

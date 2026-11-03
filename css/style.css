@@ -39,7 +39,6 @@ b { font-weight: 700; }
 .node.odd { margin-inline-start: 18%; }
 .node:not(.locked):hover { transform: scale(1.02); }
 .node.done { border-color: var(--good); box-shadow: 0 4px 0 #1f6f40; }
-.node.locked { opacity: .55; cursor: not-allowed; }
 .node-icon { font-size: 2rem; }
 .node-text { flex: 1; display: flex; flex-direction: column; }
 .node-text small { opacity: .75; }

@@ -101,8 +101,6 @@ const STATIONS = [
 ];
 
 const starsFor = (m) => (m <= 2 ? 3 : m <= 6 ? 2 : 1);
-const unlocked = (id) => id === 1 || !!state.stars[id - 1];
-const examOpen = () => STATIONS.every((s) => state.stars[s.id]);
 
 // ---------- מסכים ----------
 function topBar(back) {
@@ -113,14 +111,14 @@ function topBar(back) {
 
 function mapScreen() {
   const total = Object.values(state.stars).reduce((a, b) => a + b, 0);
-  const nodes = [...STATIONS.map((s) => ({ ...s, open: unlocked(s.id), stars: state.stars[s.id] || 0, route: `s${s.id}` })),
-    { id: 5, icon: '📝', title: 'מבחן ניסיון', sub: state.exam ? `ציון אחרון: ${state.exam.score}` : 'פתוח אחרי 4 התחנות', open: examOpen(), stars: 0, route: 'exam' }];
+  const nodes = [...STATIONS.map((s) => ({ ...s, stars: state.stars[s.id] || 0, route: `s${s.id}` })),
+    { id: 5, icon: '📝', title: 'מבחן ניסיון', sub: state.exam ? `ציון אחרון: ${state.exam.score}` : '16 שאלות מכל הנושאים', stars: 0, route: 'exam' }];
   app.replaceChildren(topBar(false), h('div', { class: 'map-screen' },
     h('h1', {}, 'מסע במדבר'), h('p', { class: 'subtitle' }, 'חזרה למבחן בתורה · פרשת במדבר'),
     h('div', { class: 'total' }, `⭐ ${total} / 12`),
-    h('div', { class: 'path' }, nodes.map((n, i) => h('button', { class: `node ${n.open ? '' : 'locked'} ${n.stars ? 'done' : ''} ${i % 2 ? 'odd' : ''}`, type: 'button', 'data-route': n.route, disabled: !n.open,
+    h('div', { class: 'path' }, nodes.map((n, i) => h('button', { class: `node ${n.stars ? 'done' : ''} ${i % 2 ? 'odd' : ''}`, type: 'button', 'data-route': n.route,
       onclick: () => { sfx('tap'); go(n.route); } },
-      h('span', { class: 'node-icon' }, n.open ? n.icon : '🔒'),
+      h('span', { class: 'node-icon' }, n.icon),
       h('span', { class: 'node-text' }, h('b', {}, `${n.id}. ${n.title}`), h('small', {}, n.sub)),
       n.id < 5 ? h('span', { class: 'node-stars' }, '★'.repeat(n.stars) + '☆'.repeat(3 - n.stars)) : ''))),
     h('div', { class: 'map-foot' },
@@ -213,8 +211,8 @@ function go(route) { location.hash = route; }
 function render() {
   const r = location.hash.slice(1);
   const st = STATIONS.find((s) => `s${s.id}` === r);
-  if (st && unlocked(st.id)) stationScreen(st);
-  else if (r === 'exam' && examOpen()) examScreen();
+  if (st) stationScreen(st);
+  else if (r === 'exam') examScreen();
   else if (r === 'summary') summaryScreen();
   else mapScreen();
   window.scrollTo({ top: 0 });
