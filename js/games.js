@@ -176,7 +176,8 @@ export function quiz({ title, questions, onDone, onAnswer }) {
       return;
     }
     const item = queue.shift();
-    const opts = shuffle([item.a, ...item.w]);
+    // w הוא מאגר של תשובות שגויות; בכל הצגה (גם בשאלה חוזרת) נבחרות 3 אחרות באקראי
+    const opts = shuffle([item.a, ...shuffle(item.w).slice(0, 3)]);
     window.__tq && (window.__tq.current = { type: 'mc', answer: item.a });
     const feedback = h('div', { class: 'feedback' });
     const optEls = opts.map((o) => h('button', { class: 'opt', type: 'button', 'data-opt': o, onclick: () => pick(o) }, o));
