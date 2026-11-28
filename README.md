@@ -14,7 +14,7 @@ docs/specs/       מסמכי אפיון
 
 ## הוספת מקצוע
 1. תיקייה `subjects/<name>/` עם `index.html` ונתיבים **יחסיים בלבד** (בלי `/` בהתחלה).
-2. `tests/e2e.mjs` ו-`tools/serve.mjs` על פורט ייחודי (math 5173, tora 5179).
+2. `tests/e2e.mjs` ו-`tools/serve.mjs` על פורט ייחודי (e2e: math 5199, tora 5179; `npm start` של math: 5173).
 3. script ב-`package.json` של המקצוע, ו-script מקביל בשורש (`e2e:<name>`) שנכנס ל-`test`.
 4. כרטיס ברכזת (`index.html` בשורש).
 5. מפתחות localStorage עם קידומת ייחודית למקצוע.
