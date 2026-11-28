@@ -1,0 +1,19 @@
+rules_version = '2';
+// One document per journey, named by its 4-digit code. Nobody can list the codes.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /journeys/{code} {
+      function validCode() { return code.matches('^[0-9]{4}$'); }
+      function validData() {
+        return request.resource.data.keys().hasOnly(['data', 'updatedAt'])
+          && request.resource.data.data is string
+          && request.resource.data.data.size() < 60000
+          && request.resource.data.data.matches('[{].*')
+          && request.resource.data.updatedAt is int;
+      }
+      allow get: if validCode();
+      allow list, delete: if false;
+      allow create, update: if validCode() && validData();
+    }
+  }
+}
