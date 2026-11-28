@@ -5,8 +5,5 @@
   "scripts": {
     "start": "node tools/serve.mjs",
     "e2e": "node tests/e2e.mjs"
-  },
-  "devDependencies": {
-    "puppeteer-core": "^25.13.0"
   }
 }

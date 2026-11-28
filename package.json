@@ -1,0 +1,14 @@
+{
+  "name": "yuval-school",
+  "private": true,
+  "devDependencies": {
+    "puppeteer-core": "^25.13.0"
+  },
+  "scripts": {
+    "test:math": "npm run test --prefix subjects/math",
+    "e2e:math": "npm run e2e --prefix subjects/math",
+    "e2e:tora": "npm run e2e --prefix subjects/tora",
+    "test": "npm run test:math && npm run e2e:math && npm run e2e:tora",
+    "live:math": "node subjects/math/tests/live.mjs https://itamar150.github.io/yuval-school/subjects/math/"
+  }
+}
