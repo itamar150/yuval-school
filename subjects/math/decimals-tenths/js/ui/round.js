@@ -68,7 +68,7 @@ export function runRound({ items, mode, root, onFinish, onExit }) {
     if (mode === 'mock' && item.section) labelParts.push(SECTION[item.section]);
     clear(card);
     card.append(
-      labelParts.length ? h('div', { class: 'q-label', id: 'q-label' }, labelParts.join(' · ')) : null,
+      ...(labelParts.length ? [h('div', { class: 'q-label', id: 'q-label' }, labelParts.join(' · '))] : []),
       h('h2', { class: 'instruction', id: 'instruction', 'data-type': item.type, html: safeSigns(item.instruction) }),
       widget.el,
       h('div', { id: 'feedback', role: 'status', 'aria-live': 'polite' }),

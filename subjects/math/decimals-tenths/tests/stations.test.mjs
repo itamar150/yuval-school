@@ -191,18 +191,20 @@ test('hints: exact strings after substituting the numbers (one per kind)', () =>
   const pid = { type: 'pic-id', shape: 'strip', t: 4 };
   assert.equal(T(hint(pid, '5')), 'ספרי כמה חלקים צבועים. כל חלק הוא עשירית, כי השלם מחולק ל-10 חלקים שווים.');
   assert.equal(T(explain(pid)), 'צבועים 4 חלקים: 4 עשיריות = 0.4.');
-  assert.equal(T(explain({ type: 'pic-id', shape: 'strip', t: 1 })), 'צבועים חלק אחד: עשירית אחת = 0.1.');
+  assert.equal(T(explain({ type: 'pic-id', shape: 'strip', t: 1 })), 'צבוע חלק אחד: עשירית אחת = 0.1.');
   assert.equal(T(explain({ type: 'pic-id', shape: 'strip', t: 10 })), 'כל 10 החלקים צבועים: 10 עשיריות הן שלם אחד = 1.');
   assert.equal(T(hint({ type: 'pic-id', shape: 'two', t: 13 }, '2')), 'רצועה שצבועה כולה היא שלם אחד. כמה עשיריות צבועות ברצועה השנייה?');
   assert.equal(T(explain({ type: 'pic-id', shape: 'two', t: 13 })), 'רצועה שלמה היא שלם אחד, ועוד 3 עשיריות: 1.3.');
   const pc = { type: 'pic-color', t: 6, strips: 1 };
-  assert.equal(T(hint(pc, [true, true, false, false, false, false, false, false, false, false])), '0.6 זה 6 עשיריות, אז צריך לצבוע 6 חלקים. צבעת 2 חלקים.');
+  assert.equal(T(hint(pc, [true, true, false, false, false, false, false, false, false, false])), 'כל חלק בציור הוא עשירית. כמה עשיריות יש ב-0.6? צבעי כמה חלקים.');
+  assert.equal(T(explain(pc, [true, true, false, false, false, false, false, false, false, false])), '0.6 זה 6 עשיריות, אז צריך לצבוע 6 חלקים. צבעת 2 חלקים.');
   const pc2 = { type: 'pic-color', t: 15, strips: 2 };
-  assert.equal(T(hint(pc2, new Array(20).fill(false))), '1.5 זה שלם אחד ו-5 עשיריות: צבעי רצועה שלמה ועוד 5 חלקים ברצועה השנייה.');
-  assert.equal(T(hint({ type: 'pic-color', t: 20, strips: 2 }, new Array(20).fill(false))), '2 זה 2 שלמים: צבעי את שתי הרצועות.');
+  assert.equal(T(hint(pc2, new Array(20).fill(false))), 'רצועה שלמה היא שלם אחד, וכל חלק ברצועה השנייה הוא עשירית. כמה עשיריות יש ב-1.5 מעבר לשלם?');
+  assert.ok(!/d חלקים/.test(T(hint(pc, []))) && !/d חלקים/.test(T(hint(pc2, [])))); // the first hint never gives the count
+  assert.equal(T(hint({ type: 'pic-color', t: 20, strips: 2 }, new Array(20).fill(false))), '2 זה שני שלמים. כל רצועה היא שלם אחד.');
   const lp = { type: 'lp', t: 14 };
-  assert.equal(T(explain(lp)), '1.4 זה שלם אחד ו-4 עשיריות: מתחילים ב-1 וסופרים 4 שנתות ימינה.');
-  assert.equal(T(explain({ type: 'lp', t: 1 })), '0.1 זה עשירית אחת: מתחילים ב-0 וסופרים שנתה אחת ימינה.');
+  assert.equal(T(explain(lp)), '1.4 זה שלם אחד ו-4 עשיריות: מתחילים ב-1 וסופרים 4 שנתות ימינה. (שנתה היא קו קטן על הישר.)');
+  assert.equal(T(explain({ type: 'lp', t: 1 })), '0.1 זה עשירית אחת: מתחילים ב-0 וסופרים שנתה אחת ימינה. (שנתה היא קו קטן על הישר.)');
   assert.equal(T(hint({ type: 'd2f', d: 3 }, '4')), 'הספרה שמימין לנקודה אומרת כמה עשיריות יש. כמה עשיריות יש ב-0.3?');
   assert.equal(T(explain({ type: 'd2f', d: 3 })), '0.3 זה 3 עשיריות, ובשבר פשוט: 3/10.');
   assert.equal(T(hint({ type: 'f2d', d: 7 }, '1')), '7/10 זה 7 עשיריות. העשיריות נכתבות מימין לנקודה.');
@@ -211,7 +213,7 @@ test('hints: exact strings after substituting the numbers (one per kind)', () =>
   assert.equal(T(hint(c([19, '1.9'], [24, '2.4']), '>')), 'קודם משווים את השלמים — הספרה שמשמאל לנקודה.');
   assert.equal(T(hint(c([2, '0.2'], [7, '0.7']), '>')), 'השלמים שווים. עכשיו משווים את העשיריות — הספרה שמימין לנקודה.');
   assert.equal(T(hint(c([20, '2'], [15, '1.5']), '<')), 'מספר שלם אפשר לכתוב עם 0 עשיריות: 2 = 2.0. עכשיו השווי.');
-  assert.equal(T(hint(c([30, '3'], [30, '3.0']), '<')), '3.0 זה 3 שלמים ו-0 עשיריות.'.replace('3 שלמים', '3 שלמים'));
+  assert.equal(T(hint(c([30, '3'], [30, '3.0']), '<')), '3.0 זה 3 שלמים ו-0 עשיריות.');
   assert.equal(T(hint(c([10, '1'], [10, '1.0']), '<')), '1.0 זה שלם אחד ו-0 עשיריות.');
   assert.equal(T(hint(c([6, '0.6'], [6, '0.6']), '<')), 'הסתכלי טוב על שני המספרים: יש ביניהם הבדל?');
   assert.equal(T(explain(c([19, '1.9'], [24, '2.4']))), '1.9 < 2.4. ב-2.4 יש יותר שלמים, ולכן 2.4 גדול מ-1.9. הצד הפתוח של הסימן פונה אל המספר הגדול.');
@@ -253,4 +255,40 @@ test('stars: 60% / 80% / 100%', () => {
 test('typed numbers: 1 and 1.0 are the same answer, and fmt/parse never produce float noise', () => {
   assert.equal(parse('1').t, parse('1.0').t);
   assert.equal(fmt(parse('2.9').t), '2.9');
+});
+
+test('every explanation/description puts a whole expression in ONE ltr span (no per-token spans)', () => {
+  const c = (a, b) => ({ type: 'cmp', a: { t: a[0], text: a[1] }, b: { t: b[0], text: b[1] } });
+  const item = c([20, '2'], [15, '1.5']);
+  const whole = (html, text) => assert.ok(html.includes(`<span class="num" dir="ltr">${text}</span>`), `${text} in ${html}`);
+  whole(explain(item), '2 &gt; 1.5');
+  whole(describeItem(item), '2 ◯ 1.5');
+  whole(describeAnswer(item, '<'), '2 &lt; 1.5');
+  whole(describeCorrect(item), '2 &gt; 1.5');
+  const b = { type: 'between', a: 13, b: 9, phases: 1 };
+  whole(describeItem(b), '1.3 &lt; □ &lt; 0.9');
+  const p = buildItem({ type: 'problem', tpl: 3, a: 7, b: 3 }, mulberry32(1));
+  whole(describeAnswer(p, { n1: 7, op: '-', n2: 3, res: '0.4' }, 0), '0.7 − 0.3 = 0.4');
+  whole(describeCorrect(p, 0), '0.7 − 0.3 = 0.4');
+  // no expression is split in several adjacent spans
+  for (const html of [explain(item), describeItem(item), describeAnswer(item, '='), describeItem(b), describeCorrect(p, 0)]) assert.ok(!/<[/]span> <span class="num" dir="ltr">[<>=&◯□+−]/.test(html), html);
+});
+
+test('singular wording: one painted part, one valid value; cmp key does not depend on order', () => {
+  assert.equal(textOf(explain({ type: 'between', a: 22, b: 24 })), 'סופרים עשיריות מ-2.2: המספר 2.3 מתאים.');
+  assert.equal(textOf(describeItem({ type: 'pic-id', shape: 'strip', t: 1 })), 'ציור (רצועה): חלק אחד צבוע');
+  const c = (a, b) => ({ type: 'cmp', a: { t: a[0], text: a[1] }, b: { t: b[0], text: b[1] } });
+  assert.equal(buildItem(c([2, '0.2'], [7, '0.7']), mulberry32(1)).key, buildItem(c([7, '0.7'], [2, '0.2']), mulberry32(1)).key);
+});
+
+test('no card text anywhere contains "null" or "undefined" (items, instructions, texts)', () => {
+  for (let seed = 1; seed <= 200; seed += 1) for (const st of STATIONS) for (const it of practiceRound(st.id, seed)) {
+    for (const t of [it.instruction, describeItem(it), describeCorrect(it)]) assert.ok(!/null|undefined/.test(textOf(t)), t);
+  }
+});
+
+test('d2f accepts only a single digit', () => {
+  const it = { type: 'd2f', d: 3 };
+  assert.equal(evaluate(it, '3').status, 'correct');
+  for (const bad of ['03', '3.', ' 3', '', '33']) assert.equal(evaluate(it, bad).status, 'wrong', bad);
 });

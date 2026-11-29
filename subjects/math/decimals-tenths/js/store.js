@@ -51,10 +51,5 @@ export function createStore(storage) {
       return d.mock;
     },
   };
-  // a broken or foreign value is overwritten (only this key) the first time the page loads
-  try {
-    const raw = storage.getItem(KEY);
-    if (raw !== null && raw !== undefined && JSON.stringify(normalize(raw)) !== raw) { /* normalised on the next save */ }
-  } catch { persistent = false; }
   return store;
 }

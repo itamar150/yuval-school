@@ -128,6 +128,8 @@ const layoutProblems = (item) => page.evaluate((type) => {
 }, item.type);
 
 async function checkScreen(label, item) {
+  const cardText = await page.evaluate(() => (document.getElementById('app')?.innerText || ''));
+  ok(!/null|undefined|NaN/.test(cardText), `${label}: card text contains null/undefined/NaN`);
   const lp = await layoutProblems(item ?? { type: '' });
   ok(lp.length === 0, `${label}: layout ${lp.join('; ')}`);
   const bp = await bidiProblems();
@@ -306,6 +308,34 @@ console.log('a deliberate mistake in every kind of question: hint, then the answ
     await go('#/');
     await page.waitForSelector('.stations');
   }
+}
+
+console.log('explanation of 2 vs 1.5 reads left to right (2 > 1.5), word-problem row stays on one line');
+{
+  await page.goto(BASE, { waitUntil: 'networkidle2' });
+  await startStation('compare', '#start-sheet');
+  await click('.sign-btn[data-sign="<"]'); // answer to item 1 (0.2 < 0.7): correct, move on
+  await click('#check'); await page.waitForSelector('.fb.good'); await click('#next');
+  await click('.sign-btn[data-sign="<"]'); await click('#check'); await page.waitForSelector('.fb.hint');
+  await click('.sign-btn[data-sign="="]'); await click('#check'); await page.waitForSelector('.fb.reveal');
+  const order = await page.evaluate(() => {
+    const span = [...document.querySelectorAll('.fb.reveal .num')].find((e) => e.textContent.replace(/s+/g, ' ').trim() === '2 > 1.5');
+    if (!span) return { found: false, texts: [...document.querySelectorAll('.fb.reveal .num')].map((e) => e.textContent) };
+    const xOf = (needle) => {
+      const w = document.createTreeWalker(span, NodeFilter.SHOW_TEXT); const n = w.nextNode();
+      const i = n.nodeValue.indexOf(needle); const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + needle.length);
+      return r.getBoundingClientRect().x;
+    };
+    return { found: true, dir: span.getAttribute('dir'), two: xOf('2'), sign: xOf('>'), onefive: xOf('1.5') };
+  });
+  ok(order.found, 'explanation has one span "2 > 1.5": ' + JSON.stringify(order));
+  if (order.found) ok(order.dir === 'ltr' && order.two < order.sign && order.sign < order.onefive, 'x-order 2 < > < 1.5 on screen: ' + JSON.stringify(order));
+  await page.goto(BASE, { waitUntil: 'networkidle2' });
+  await startStation('problems', '#start-sheet');
+  const rowY = await page.$eval('.eq', (e) => [...e.children].map((c) => Math.round(c.getBoundingClientRect().y + c.getBoundingClientRect().height / 2)));
+  ok(new Set(rowY).size === 1, 'equation row is on one line at 390px: ' + JSON.stringify(rowY));
+  const w = await page.evaluate(() => document.querySelector('.eq').scrollWidth <= document.querySelector('.eq').clientWidth + 1);
+  ok(w, 'equation row does not overflow');
 }
 
 console.log('rotation keeps the colouring; two strips side by side only when wide');

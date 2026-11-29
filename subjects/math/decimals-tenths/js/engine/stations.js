@@ -2,7 +2,7 @@
 // No DOM here. Every number is a whole count of tenths (see tenths.js).
 import { fmt, parse, signOf, FORMAT_NOTES } from './tenths.js';
 import { mulberry32 } from './rng.js';
-import { N, F, tc, vtc, wc, parts, ticks, nbsp } from './text.js';
+import { N, EX, F, tc, vtc, wc, parts, ticks, nbsp } from './text.js';
 import { wordsOf, phrase, makeTiles, diagnoseWords, isReversal } from './words.js';
 import { WORKSHEET, INSTR, PROBLEM_TEXT } from './worksheet.js';
 
@@ -75,7 +75,7 @@ export const keyOf = (s) => {
     case 'lr': return `lr:${s.t}`;
     case 'd2f': return `d2f:${s.d}`;
     case 'f2d': return `f2d:${s.d}`;
-    case 'cmp': return `cmp:${s.a.text}:${s.b.text}`;
+    case 'cmp': return `cmp:${[s.a.text, s.b.text].sort().join(':')}`;
     case 'between': return `bt:${s.a}:${s.b}`;
     case 'problem': return `pr:${s.tpl}:${s.a}:${s.b}`;
     default: throw new Error(`unknown type ${s.type}`);
@@ -295,7 +295,7 @@ export function evaluate(item, answer, phase = 0) {
       return p.t === item.t ? yes : no(isReversal(item.t, p.t) ? 'reversal' : 'value');
     }
     case 'f2d': { const p = typed(answer); if (!p.ok) return p; return p.t === item.d ? yes : no('value'); }
-    case 'd2f': return Number(answer) === item.d && answer !== '' ? yes : no('value');
+    case 'd2f': return /^[0-9]$/.test(answer) && Number(answer) === item.d ? yes : no('value');
     case 'n2w': { const d = diagnoseWords(item.t, answer); return d.ok ? yes : no(d.reason); }
     case 'pic-color': {
       const k = answer.filter(Boolean).length;
@@ -348,7 +348,7 @@ export function hint(item, answer, phase = 0) {
       return item.shape === 'two'
         ? 'רצועה שצבועה כולה היא שלם אחד. כמה עשיריות צבועות ברצועה השנייה?'
         : 'ספרי כמה חלקים צבועים. כל חלק הוא עשירית, כי השלם מחולק ל-10 חלקים שווים.';
-    case 'pic-color': return colorText(item, answer.filter(Boolean).length);
+    case 'pic-color': return colorHint(item);
     case 'lp': case 'lr': return 'בין 0 ל-1 יש 10 רווחים שווים, וכל רווח הוא עשירית. התחילי מהשלם הנכון וספרי עשיריות ימינה.';
     case 'd2f': return `הספרה שמימין לנקודה אומרת כמה עשיריות יש. כמה עשיריות יש ב-${N(fmt(item.d))}?`;
     case 'f2d': return `${F(item.d)} זה ${tc(item.d)}. העשיריות נכתבות מימין לנקודה.`;
@@ -379,6 +379,12 @@ export function hint(item, answer, phase = 0) {
   }
 }
 
+function colorHint(item) {
+  const x = xOf(item);
+  if (item.t <= 10) return `כל חלק בציור הוא עשירית. כמה עשיריות יש ב-${x}? צבעי כמה חלקים.`;
+  if (item.t === 20) return `${N('2')} זה שני שלמים. כל רצועה היא שלם אחד.`;
+  return `רצועה שלמה היא שלם אחד, וכל חלק ברצועה השנייה הוא עשירית. כמה עשיריות יש ב-${x} מעבר לשלם?`;
+}
 function colorText(item, k) {
   const x = xOf(item);
   if (item.t <= 10) return `${x} זה ${tc(item.t)}, אז צריך לצבוע ${parts(item.t)}. צבעת ${parts(k)}.`;
@@ -398,14 +404,15 @@ export function explain(item, answer, phase = 0) {
         if (item.t === 20) return `שתי הרצועות צבועות כולן: שלם אחד ועוד שלם אחד = ${N('2')}.`;
         return `רצועה שלמה היא שלם אחד, ועוד ${tc(item.t - 10)}: ${x}.`;
       }
-      return `צבועים ${parts(item.t)}: ${tc(item.t)} = ${x}.`;
+      return `${item.t === 1 ? 'צבוע' : 'צבועים'} ${parts(item.t)}: ${tc(item.t)} = ${x}.`;
     }
     case 'pic-color': return colorText(item, answer.filter(Boolean).length);
     case 'lp': case 'lr': {
       const W = WHOLE(item.t); const d = item.t % 10;
-      return W === 0
+      const gloss = ' (שנתה היא קו קטן על הישר.)';
+      return (W === 0
         ? `${x} זה ${tc(d)}: מתחילים ב-${N('0')} וסופרים ${ticks(d)} ימינה.`
-        : `${x} זה שלם אחד ${vtc(d)}: מתחילים ב-${N('1')} וסופרים ${ticks(d)} ימינה.`;
+        : `${x} זה שלם אחד ${vtc(d)}: מתחילים ב-${N('1')} וסופרים ${ticks(d)} ימינה.`) + gloss;
     }
     case 'd2f': return `${x} זה ${tc(item.d)}, ובשבר פשוט: ${F(item.d)}.`;
     case 'f2d': return `${F(item.d)} = ${tc(item.d)} = ${x}. אין שלמים, ולכן כותבים 0 לפני הנקודה.`;
@@ -414,7 +421,7 @@ export function explain(item, answer, phase = 0) {
       const kind = compareKind(item);
       const big = item.a.t > item.b.t ? item.a : item.b;
       const small = big === item.a ? item.b : item.a;
-      const head = `${N(item.a.text)} ${N(s === '<' ? '&lt;' : s === '>' ? '&gt;' : '=')} ${N(item.b.text)}`;
+      const head = EX(item.a.text, s, item.b.text);
       let why;
       if (s === '=') why = 'הם אותו מספר, ולכן הם שווים.';
       else if (kind === 'whole-same') why = `יש להם אותו מספר שלמים, וב-${N(big.text)} יש יותר עשיריות, ולכן ${N(big.text)} גדול מ-${N(small.text)}.`;
@@ -432,7 +439,7 @@ export function explain(item, answer, phase = 0) {
     case 'between': {
       const vals = [];
       for (let t = item.a + 1; t < item.b; t += 1) vals.push(t % 10 === 0 ? `${N(fmt(t))} (או ${N(fmt(t, true))})` : N(fmt(t)));
-      return `סופרים עשיריות מ-${N(fmt(item.a))}: כל אחד מהמספרים ${vals.join(', ')} מתאים.`;
+      return `סופרים עשיריות מ-${N(fmt(item.a))}: ` + (vals.length === 1 ? `המספר ${vals[0]} מתאים.` : `כל אחד מהמספרים ${vals.join(', ')} מתאים.`);
     }
     case 'problem': {
       if (phase === 1) return item.options.find((o) => o.kind === 'correct').html;
@@ -449,14 +456,14 @@ export function describeItem(item) {
   switch (item.type) {
     case 'w2n': return `קראו: ${phrase(item.t)}`;
     case 'n2w': return `כתבו במילים: ${num(item.t)}`;
-    case 'pic-id': return `ציור (${SHAPE[item.shape]}): ${parts(item.t)} צבועים`;
+    case 'pic-id': return `ציור (${SHAPE[item.shape]}): ${parts(item.t)} ${item.t === 1 ? 'צבוע' : 'צבועים'}`;
     case 'pic-color': return `צבעו את החלק של ${num(item.t)}`;
     case 'lp': return `מקמו את ${num(item.t)} על ישר המספרים`;
     case 'lr': return 'איזה מספר מסומן בחץ על ישר המספרים?';
     case 'd2f': return `הפכו לשבר פשוט שהמכנה שלו 10: ${num(item.d)}`;
     case 'f2d': return `הפכו למספר עשרוני: ${F(item.d)}`;
-    case 'cmp': return `${N(item.a.text)} ${N('◯')} ${N(item.b.text)}`;
-    case 'between': return `${N(fmt(item.a))} ${N('&lt;')} ${N('□')} ${N('&lt;')} ${N(fmt(item.b))}`;
+    case 'cmp': return EX(item.a.text, '◯', item.b.text);
+    case 'between': return EX(fmt(item.a), '<', '□', '<', fmt(item.b));
     case 'problem': return withNumbers(item.tpl, item.a, item.b);
     default: return '';
   }
@@ -469,9 +476,9 @@ export function describeAnswer(item, answer, phase = 0) {
     case 'pic-color': return `צבעת ${parts(answer.filter(Boolean).length)}`;
     case 'lp': return N(fmt(answer));
     case 'd2f': return F(answer);
-    case 'cmp': return `${N(item.a.text)} ${N(answer === '<' ? '&lt;' : answer === '>' ? '&gt;' : '=')} ${N(item.b.text)}`;
+    case 'cmp': return EX(item.a.text, answer, item.b.text);
     case 'problem':
-      return phase === 1 ? item.options[answer].html : `${N(fmt(answer.n1))} ${N(answer.op === '+' ? '+' : '−')} ${N(fmt(answer.n2))} = ${N(answer.res)}`;
+      return phase === 1 ? item.options[answer].html : EX(fmt(answer.n1), answer.op === '+' ? '+' : '−', fmt(answer.n2), '=', answer.res);
     default: return '';
   }
 }
@@ -483,9 +490,9 @@ export function describeCorrect(item, phase = 0) {
     case 'lp': return N(fmt(item.t));
     case 'd2f': return F(item.d);
     case 'f2d': return N(fmt(item.d));
-    case 'cmp': return `${N(item.a.text)} ${N(signOf(item.a.t, item.b.t) === '<' ? '&lt;' : signOf(item.a.t, item.b.t) === '>' ? '&gt;' : '=')} ${N(item.b.text)}`;
+    case 'cmp': return EX(item.a.text, signOf(item.a.t, item.b.t), item.b.text);
     case 'between': return `למשל ${N(fmt(item.a + 1))}`;
-    case 'problem': return phase === 1 ? item.options.find((o) => o.kind === 'correct').html : `${N(fmt(item.a))} ${N(item.op === '+' ? '+' : '−')} ${N(fmt(item.b))} = ${N(fmt(item.r))}`;
+    case 'problem': return phase === 1 ? item.options.find((o) => o.kind === 'correct').html : EX(fmt(item.a), item.op === '+' ? '+' : '−', fmt(item.b), '=', fmt(item.r));
     default: return '';
   }
 }

@@ -1,6 +1,9 @@
 // Text helpers. Every number or math sign goes inside an isolated left-to-right span (".num").
 export const N = (x) => `<span class="num" dir="ltr">${x}</span>`;
 
+/** A whole math expression in ONE left-to-right span: EX('2', '>', '1.5'). Signs are escaped. Keeps the order on screen. */
+export const EX = (...parts) => N(parts.map((p) => String(p).replace(/</g, '&lt;').replace(/>/g, '&gt;')).join(' '));
+
 /** Stacked fraction n/d (numerator over the line, denominator below). */
 export const F = (n, d = 10) =>
   `<span class="num" dir="ltr"><span class="frac-wrap" data-plain="${n}/${d}"><span class="frac"><span class="frac-n">${n}</span><span class="frac-d">${d}</span></span></span></span>`;
