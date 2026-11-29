@@ -101,6 +101,39 @@ const rem = await page.$eval('#reminder', (e) => e.innerText.startsWith('תזכ�
 if (!rem) problems.push('teacher reminder missing inside the details');
 steps.push('intro: reminder inside the details, how button ' + (await page.$('#how-btn') ? 'present' : 'MISSING'));
 
+// every other station shows ITS OWN lesson on a fresh profile; one touch unlocks "next"; the direct link survives a real reload
+const OWN = {
+  words: ['נגעי בספרה משמאל לנקודה.', '.wd-digit[data-role="w"]'],
+  line: [null, '.arrow-btn[data-dir="right"]'],
+  fractions: ['נגעי בקוביות וראי את שני השמות.', '.ls-stage button.cell'],
+  compare: ['נגעי בשוקולד שיש בו יותר.', '.choco-btn[data-v="7"]'],
+  between: ['מה מסתתר בין 0.2 ל-0.5?', '#lesson-zoom'],
+  problems: [null, '.sign-btn[data-op="+"]'],
+};
+for (const [id, [say, act]] of Object.entries(OWN)) {
+  await page.evaluate(() => localStorage.removeItem('tenths.v1'));
+  await page.evaluate(() => { location.hash = '#/'; });
+  await page.waitForSelector('.stations', { timeout: 10000 });
+  await page.evaluate((h) => { location.hash = h; }, `#/s/${id}`);
+  await page.waitForSelector('#lesson-skip', { timeout: 10000 });
+  if ((await page.evaluate(() => location.hash)) !== `#/s/${id}/learn`) problems.push(`${id}: not at its own /learn route`);
+  const said = await page.$eval('.ls-say', (e) => e.textContent.replace(/ /g, ' ').trim());
+  if (say && said !== say) problems.push(`${id}: first sentence "${said}"`);
+  if (!(await page.$eval('#lesson-next', (e) => e.disabled))) problems.push(`${id}: next is not locked before the action`);
+  await click(act);
+  if (await page.$eval('#lesson-next', (e) => e.disabled)) problems.push(`${id}: next is still locked after the action`);
+  if (/null|undefined|NaN/.test(await page.evaluate(() => document.getElementById('app').innerText))) problems.push(`${id}: null/undefined/NaN on the lesson screen`);
+  if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) problems.push(`${id}: horizontal scroll on the lesson`);
+  await page.goto(url + `#/s/${id}/learn`, { waitUntil: 'networkidle2' });
+  await page.reload({ waitUntil: 'networkidle2' });
+  await page.waitForSelector('#lesson');
+  const dots = await page.$eval('.ls-dots', (e) => e.getAttribute('aria-label'));
+  if (!/^שלב 1 מתוך/.test(dots)) problems.push(`${id}: direct link does not start at step 1 (${dots})`);
+  await click('#lesson-skip'); await page.waitForSelector('#start-sheet');
+  if (!(await page.$('#how-btn'))) problems.push(`${id}: no "how" button on the intro`);
+  steps.push(`${id} lesson: own lesson shown first, ${dots}, one touch unlocks next, direct link ok, skip -> intro with the how button`);
+}
+
 // one full short round: the word problems of the worksheet (3 items)
 await openStation('problems');
 await click('#start-sheet');

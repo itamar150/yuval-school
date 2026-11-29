@@ -3,9 +3,15 @@
 // mount() draws the stage of the step and keeps its own state in the closure of the lesson (so going back and forth keeps it).
 import { h } from './dom.js';
 import { picturesSteps } from './lessonPictures.js';
+import { wordsSteps } from './lessonWords.js';
+import { lineSteps } from './lessonLine.js';
+import { fractionsSteps } from './lessonFractions.js';
+import { compareSteps } from './lessonCompare.js';
+import { betweenSteps } from './lessonBetween.js';
+import { problemsSteps } from './lessonProblems.js';
 
-/** stations that have a lesson (the rest keep the plain intro for now) */
-export const LESSONS = { pictures: picturesSteps };
+/** every station has its own lesson (the id is the station id) */
+export const LESSONS = { words: wordsSteps, pictures: picturesSteps, line: lineSteps, fractions: fractionsSteps, compare: compareSteps, between: betweenSteps, problems: problemsSteps };
 export const hasLesson = (id) => Object.hasOwn(LESSONS, id);
 
 export function runLesson(root, { title, steps, markSeen, onExit }) {

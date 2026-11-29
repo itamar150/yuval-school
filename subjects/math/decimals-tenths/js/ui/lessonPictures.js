@@ -5,24 +5,7 @@ import { createPicture } from './strips.js';
 import { fmt } from '../engine/tenths.js';
 import { phrase, TE } from '../engine/words.js';
 import { N, parts } from '../engine/text.js';
-
-const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
-/** a chocolate: 2x5 cells, grooves, selected cell = gold with a white ring. Interactive cells are buttons "קובייה N" with aria-pressed. */
-function chocolate({ cells, interactive, onChange, label = 'שוקולד עם 10 קוביות', hidden = false }) {
-  const pic = createPicture({ shape: 'rect', cells, interactive, onChange, label: 'קובייה', pressed: true });
-  pic.cells.forEach((c, k) => { c.dataset.n = k + 1; });
-  if (interactive && !reduced()) {
-    pic.cells.forEach((c) => c.addEventListener('click', () => {
-      if (!c.classList.contains('on')) return;
-      c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop');
-      c.addEventListener('animationend', () => c.classList.remove('pop'), { once: true });
-    }));
-  }
-  const box = h('div', { class: 'choco' }, pic.el);
-  const wrap = h('div', { class: 'choco-wrap', role: hidden ? null : 'group', 'aria-label': hidden ? null : label, 'aria-hidden': hidden ? 'true' : null }, box);
-  return { pic, box, wrap };
-}
+import { chocolate } from './lessonKit.js';
 
 export function picturesSteps() {
   let split = false; // step 1: the chocolate has been divided

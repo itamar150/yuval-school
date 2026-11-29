@@ -194,10 +194,16 @@ button.cell { cursor: pointer; }
 .ls-choco { flex: 1; }
 @container (min-width: 700px) { .ls-two { flex-direction: row; } }
 
-/* the chocolate: the whole bar = 1, a cell = one tenth, a yellow cell = the number we talk about */
+/* the chocolate: the whole bar = 1, a cell = one tenth, a yellow cell = the number we talk about.
+   No overflow clip and no negative margins: every cell is the same box (a 1px rim each, so the groove between two cells is 2px),
+   the four corner cells carry the rounding, and a tapped cell pops above its neighbours instead of being cut by the bar. */
 .choco-wrap { position: relative; width: 100%; max-width: 340px; margin: 0 auto; border-radius: 14px; }
-.choco .rect { max-width: 340px; border-radius: 12px; overflow: hidden; }
-.choco .rect .cell { height: auto; min-height: 64px; background: var(--note); border: 2px solid var(--note-soft); transition: border-color 0.2s; display: grid; place-items: center; }
+.choco .rect { max-width: 340px; margin: 0 auto; }
+.choco .rect .cell { position: relative; margin: 0; height: auto; min-height: 64px; background: var(--note); border: 1px solid var(--note-soft); transition: border-color 0.2s; display: grid; place-items: center; }
+.choco .rect .cell:nth-child(1) { border-top-right-radius: 12px; }
+.choco .rect .cell:nth-child(5) { border-top-left-radius: 12px; }
+.choco .rect .cell:nth-child(6) { border-bottom-right-radius: 12px; }
+.choco .rect .cell:nth-child(10) { border-bottom-left-radius: 12px; }
 .choco.whole .rect .cell { border-color: var(--note); }
 .choco .cell.on { background: var(--gold); box-shadow: inset 0 0 0 3px #fff; }
 .choco .cell:focus-visible { outline-offset: -5px; }
@@ -205,9 +211,99 @@ button.cell { cursor: pointer; }
 .choco-hit { position: absolute; inset: 0; width: 100%; border: 0; padding: 0; background: transparent; border-radius: 12px; cursor: pointer; }
 .choco-hit:focus-visible { outline: 4px solid #ffd54a; outline-offset: 2px; }
 .choco-wrap.invite { outline: 3px dashed var(--gold); outline-offset: 4px; animation: invite 1.2s ease-in-out infinite; }
-.cell.pop { animation: pop 0.15s; }
+.cell.pop { animation: pop 0.15s; z-index: 2; }
 @keyframes invite { 50% { outline-offset: 7px; } }
 @keyframes pop { 50% { transform: scale(1.08); } }
+.choco.mini .rect .cell, .choco.small .rect .cell { min-width: 0; }
+.choco.mini .rect .cell { min-height: 14px; }
+.choco.small .rect .cell { min-height: 22px; }
+.choco.mini .cell.on, .choco.small .cell.on { box-shadow: none; }
+.choco.mini .rect .cell:nth-child(n) { border-radius: 0; }
+.choco.fade .cell { transition: background-color 0.25s; }
+.choco .cell.added { outline: 3px dashed #fff; outline-offset: -6px; }
+
+/* lesson: the written number in words (digits as buttons) */
+.wd-row { direction: ltr; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px 6px; align-items: start; }
+.wd-col { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+.wd-dot { width: 16px; height: 16px; border-radius: 50%; background: var(--ink); margin-top: 36px; }
+.wd-digit { min-width: 80px; min-height: 88px; padding: 0 10px; border: 0; border-radius: 16px; background: #fff; font-family: var(--font-head); font-weight: 600; font-size: 3.2rem; line-height: 1; display: grid; place-items: center; box-shadow: 0 3px 0 #c5d2ea; color: var(--ink); }
+.wd-digit.on-w { background: var(--c-soft); }
+.wd-digit.on-t { background: var(--note-soft); }
+.wd-digit.invite { outline: 3px dashed var(--gold); outline-offset: 4px; animation: invite 1.2s ease-in-out infinite; }
+.wd-lab { direction: rtl; min-height: 2.9em; font-size: 1.15rem; font-weight: 700; text-align: center; }
+.wd-lab.w { color: var(--c-deep); }
+.wd-lab.t { color: var(--note); }
+.mini-set { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.mini-set .choco-wrap { width: 100px; margin: 0; }
+.wd-read { text-align: center; font-weight: 700; font-size: 1.2rem; min-height: 2.9em; margin-top: 10px; }
+.wd-w { color: var(--c-deep); }
+.wd-t { color: var(--note); }
+.vav { text-decoration: underline; font-weight: 800; }
+.chip.sel { outline: 3px solid var(--c); }
+.opt.wrong { border-color: var(--note); }
+
+/* lesson: number line with the frog */
+.ls-count { margin-top: 10px; text-align: center; }
+.tick.hl { stroke: var(--good); stroke-width: 5; }
+.seg { stroke: var(--c); stroke-width: 8; stroke-linecap: round; }
+.seg-lab { font-family: var(--font-head); font-weight: 600; font-size: 17px; fill: var(--c-deep); }
+.frog-box { fill: none; stroke: none; }
+.frog-box.ok { fill: var(--good-soft); stroke: var(--good); stroke-width: 3; }
+.lesson-go { display: block; margin: 12px auto 0; min-width: 140px; }
+
+/* lesson: fraction and decimal side by side */
+.fr-row { direction: ltr; display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: nowrap; font-size: clamp(1.7rem, 9vw, 2.2rem); margin: 8px 0 12px; }
+.fr-eq { font-family: var(--font-head); font-weight: 600; }
+.fr-side { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+.fr-grp { display: flex; align-items: stretch; gap: 8px; }
+.fr-body { font-family: var(--font-head); font-weight: 600; line-height: 1.25; }
+.fr-lab { direction: rtl; font-family: var(--font-body); font-size: 0.85rem; font-weight: 500; color: var(--ink-soft); text-align: center; }
+.fr-labs { direction: rtl; display: flex; flex-direction: column; justify-content: space-between; font-family: var(--font-body); font-size: 0.85rem; font-weight: 700; text-align: start; }
+.fr-labs .n { color: var(--note); }
+.fr-labs .d { color: var(--ink-soft); font-weight: 500; }
+.fr-pop { animation: pop 0.15s; }
+.fr-row.hl .frac-n, .fr-row.hl .d-t { background: var(--note-soft); box-shadow: 0 0 0 2px var(--note); border-radius: 6px; }
+.fr-support { max-width: 160px; margin: 6px auto; }
+
+/* lesson: bigger or smaller (the crocodile) */
+.cr-row { direction: ltr; display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: nowrap; margin: 10px 0; }
+.cr-side { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.cr-num { font-size: clamp(1.4rem, 7vw, 2rem); }
+.cr-slot { flex: none; width: 72px; height: 72px; border: 3px solid var(--ink); border-radius: 50%; display: grid; place-items: center; font-family: var(--font-head); font-weight: 700; font-size: 2rem; background: #fff; }
+.cr-slot.good { border-color: var(--good); background: var(--good-soft); }
+.croc { width: 62px; height: 62px; display: block; transition: transform 0.25s; }
+.croc.flip { transform: scaleX(-1); }
+.choco-btn { width: 100%; max-width: 130px; padding: 6px; border: 3px solid transparent; border-radius: 16px; background: transparent; }
+.choco-btn.good { border-color: var(--good); background: var(--good-soft); }
+.choco-btn:focus-visible, .cr-numbtn:focus-visible, .zq:focus-visible, .wd-digit:focus-visible { outline: 4px solid #ffd54a; outline-offset: 2px; }
+.choco-btn .choco-wrap { max-width: none; }
+.cr-numbtn { min-width: 64px; min-height: 56px; padding: 4px 8px; border: 3px solid var(--line); border-radius: 16px; background: #fff; font-family: var(--font-head); font-weight: 600; font-size: clamp(1.4rem, 7vw, 2rem); color: var(--ink); }
+.cr-numbtn.good { border-color: var(--good); background: var(--good-soft); }
+.nw { background: var(--c-soft); border-radius: 6px; padding: 0 3px; }
+.nt { color: var(--ink-soft); }
+.cr-read { direction: rtl; text-align: center; font-weight: 700; font-size: 1.15rem; margin: 8px 0; min-height: 1.6em; }
+.cr-sw { display: block; margin: 8px auto 0; }
+
+/* lesson: what hides between two numbers */
+.mag { display: flex; justify-content: center; margin-top: 12px; }
+.mag .btn { display: inline-flex; align-items: center; gap: 8px; }
+.zoom { direction: ltr; position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 10px 0; }
+.zoom::before { content: ''; position: absolute; left: 0; right: 0; top: 17px; height: 3px; background: var(--ink); border-radius: 2px; }
+.zoom.in { animation: zin 0.3s; }
+.zoom-col { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding-top: 30px; }
+.zoom-col::before { content: ''; position: absolute; top: 7px; width: 3px; height: 22px; background: var(--ink); border-radius: 2px; }
+.zq { width: 56px; height: 56px; border: 0; border-radius: 50%; background: var(--c-soft); color: var(--c-deep); font-family: var(--font-head); font-weight: 700; font-size: 1.6rem; display: grid; place-items: center; padding: 0; }
+.zq.shown { background: transparent; color: var(--good); }
+.zq-num.shown { color: var(--good); }
+.zq-num { min-height: 56px; display: grid; place-items: center; font-size: 1.6rem; }
+@keyframes zin { from { transform: scale(0.4); opacity: 0; } }
+.ex-lines { text-align: center; font-size: 1.5rem; margin: 6px 0; }
+.ex-lines div { margin: 2px 0; }
+
+/* lesson: word problems */
+.pb-ex { direction: ltr; text-align: center; font-size: 1.8rem; min-height: 2.6rem; margin: 8px 0; }
+.pb-story { margin-bottom: 8px; background: #fff; border: 2px solid var(--line); border-radius: 16px; padding: 10px 14px; font-weight: 400; }
+.pb-story b { color: var(--c-deep); }
 
 /* summary */
 .big-score { font-family: var(--font-head); font-size: 1.8rem; text-align: center; }
@@ -232,6 +328,6 @@ button.cell { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   .pad-input.shake { animation: none; }
   .btn { transition: none; }
-  .choco-wrap.invite, .cell.pop { animation: none; }
-  .choco .rect .cell { transition: none; }
+  .choco-wrap.invite, .cell.pop, .wd-digit.invite, .fr-pop, .zoom.in { animation: none; }
+  .choco .rect .cell, .choco.fade .cell, .croc { transition: none; }
 }
