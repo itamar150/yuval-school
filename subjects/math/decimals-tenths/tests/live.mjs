@@ -87,10 +87,14 @@ await page.waitForFunction(() => document.querySelector('.ls-fb')?.textContent.t
 await click('#lesson-next');
 await page.waitForSelector('.ls-stage button.cell');
 await click('.ls-stage button.cell');
-const live = await page.$eval('.ls-live', (e) => e.textContent.replace(/\s+/g, ' ').trim());
+const live = await page.$eval('.ls-live', (e) => `${e.querySelector('.ls-num').textContent.trim()} ${e.querySelector('.ls-words').textContent.trim()}`);
 if (live !== '0.1 עשירית אחת') problems.push(`lesson live reading: "${live}"`);
 if (/null|undefined|NaN/.test(await page.evaluate(() => document.body.innerText))) problems.push('null/undefined/NaN on the lesson screen');
 steps.push(`pictures lesson renders and reacts: "${live}"`);
+await page.goto(url + '#/s/pictures/learn', { waitUntil: 'networkidle2' });
+await page.reload({ waitUntil: 'networkidle2' }); // a real load of the lesson link
+await page.waitForSelector('#lesson');
+steps.push(`direct link #/s/pictures/learn renders: ${await page.$eval('.ls-say', (e) => e.textContent)}`);
 await click('#lesson-skip'); await page.waitForSelector('#start-sheet');
 await click('#reminder-wrap summary');
 const rem = await page.$eval('#reminder', (e) => e.innerText.startsWith('תזכורת קצרה'));
