@@ -1,0 +1,106 @@
+// Routing (#/ , #/s/<station> , #/play) and the round lifecycle.
+import { createStore } from './store.js';
+import { STATIONS, MOCK, practiceRound, worksheetRound, mockRound, starsFor } from './engine/stations.js';
+import { homeScreen, introScreen, summaryScreen, mistakeRows } from './ui/screens.js';
+import { runRound } from './ui/round.js';
+import { closeModal } from './ui/modal.js';
+
+const root = document.getElementById('app');
+let storage = null;
+try { storage = window.localStorage; } catch { storage = null; }
+const store = createStore(storage || { getItem() { throw new Error('no storage'); }, setItem() { throw new Error('no storage'); } });
+
+let current = null; // { id: station id or 'mock', mode: 'sheet' | 'practice' | 'mock' }
+let active = null; // running round
+let seedCounter = 0;
+
+const seedFrom = () => {
+  const q = new URLSearchParams(location.search).get('seed');
+  if (q !== null && /^\d+$/.test(q)) return Number(q) + seedCounter++;
+  return (Math.random() * 2 ** 31) >>> 0;
+};
+const stationIds = new Set([...STATIONS.map((s) => s.id), MOCK.id]);
+
+function confetti() {
+  if (typeof window.confetti !== 'function') return;
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  window.confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 } });
+}
+
+function teardown() {
+  active?.destroy();
+  active = null;
+  closeModal();
+}
+
+function route() {
+  teardown();
+  const hash = location.hash || '#/';
+  let m;
+  if ((m = /^#\/s\/([a-z]+)$/.exec(hash)) && stationIds.has(m[1])) {
+    introScreen(root, store, m[1], {
+      onSheet: () => start(m[1], 'sheet'),
+      onPractice: () => start(m[1], 'practice'),
+      onMock: () => start('mock', 'mock'),
+    });
+  } else if (hash === '#/play' && current) {
+    play();
+  } else {
+    if (hash !== '#/') { history.replaceState(null, '', location.pathname + location.search + '#/'); }
+    current = null;
+    homeScreen(root, store);
+  }
+  window.scrollTo(0, 0);
+}
+
+function start(id, mode) {
+  current = { id, mode };
+  if (location.hash === '#/play') route(); else location.hash = '#/play';
+}
+
+function play() {
+  const { id, mode } = current;
+  const items = mode === 'sheet' ? worksheetRound(id) : mode === 'mock' ? mockRound(seedFrom()) : practiceRound(id, seedFrom());
+  active = runRound({
+    items,
+    mode: mode === 'mock' ? 'mock' : 'practice',
+    root,
+    onExit: () => { location.hash = '#/'; },
+    onFinish: (results) => { active = null; finish(results); },
+  });
+}
+
+function finish(results) {
+  const { id, mode } = current;
+  if (mode === 'mock') {
+    const regular = results.filter((r) => !r.item.bonus);
+    const bonus = results.find((r) => r.item.bonus);
+    const score = regular.filter((r) => r.correct).length;
+    const stars = starsFor(score, 20);
+    const saved = store.saveMock(score, stars);
+    if (score >= 16) confetti();
+    summaryScreen(root, store, {
+      title: MOCK.name, correct: score, total: 20, stars, bonus: Boolean(bonus?.correct), mock: true,
+      best: `שיא: ${saved.best} מתוך 20`,
+      mistakes: mistakeRows(results),
+      onAgain: () => start('mock', 'mock'),
+      onHome: () => { location.hash = '#/'; },
+    });
+    return;
+  }
+  const station = STATIONS.find((s) => s.id === id);
+  const correct = results.filter((r) => r.firstTry).length;
+  const total = results.length;
+  const stars = starsFor(correct, total);
+  const saved = store.saveStation(id, stars, (correct * 100) / total);
+  if (stars === 3) confetti();
+  summaryScreen(root, store, {
+    title: station.name, correct, total, stars, mistakes: [],
+    best: `שיא: ${saved.stars ? '★'.repeat(saved.stars) : 'עוד אין כוכבים'} (${saved.bestPct}%)`,
+    onAgain: () => start(id, 'practice'),
+    onHome: () => { location.hash = '#/'; },
+  });
+}
+
+window.addEventListener('hashchange', route);
+route();

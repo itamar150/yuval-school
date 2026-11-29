@@ -6,9 +6,12 @@
   },
   "scripts": {
     "test:math": "npm run test --prefix subjects/math",
+    "test:tenths": "npm run test --prefix subjects/math/decimals-tenths",
     "e2e:math": "npm run e2e --prefix subjects/math",
+    "e2e:tenths": "npm run e2e --prefix subjects/math/decimals-tenths",
     "e2e:tora": "npm run e2e --prefix subjects/tora",
-    "test": "npm run test:math && npm run e2e:math && npm run e2e:tora",
-    "live:math": "node subjects/math/tests/live.mjs https://itamar150.github.io/yuval-school/subjects/math/"
+    "test": "npm run test:math && npm run test:tenths && npm run e2e:math && npm run e2e:tenths && npm run e2e:tora",
+    "live:math": "node subjects/math/tests/live.mjs https://itamar150.github.io/yuval-school/subjects/math/",
+    "live:tenths": "node subjects/math/decimals-tenths/tests/live.mjs https://itamar150.github.io/yuval-school/subjects/math/decimals-tenths/"
   }
 }
