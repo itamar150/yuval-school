@@ -1,0 +1,15 @@
+/* Hub and subject pages of the school site. Games have their own css. */
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 24px;
+  font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif; background: #f4f1ff; color: #2b2350;
+}
+h1 { margin: 0; font-size: 2rem; text-align: center; }
+nav { display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: 420px; }
+a.card { display: block; padding: 36px 20px; border-radius: 24px; text-align: center; font-size: 2rem; font-weight: 700; text-decoration: none; color: #fff; box-shadow: 0 6px 16px rgba(0, 0, 0, .18); }
+a.card:active { transform: scale(.98); }
+a.unit { padding: 26px 20px; font-size: 1.6rem; }
+.unit-title { display: block; }
+.unit-date { display: block; margin-top: 6px; font-size: 1.05rem; font-weight: 500; opacity: .92; }
+a.back { align-self: flex-start; display: inline-block; padding: 10px 18px; border-radius: 999px; background: #fff; color: #2b2350; text-decoration: none; font-weight: 700; box-shadow: 0 3px 8px rgba(0, 0, 0, .12); }
+.empty { font-size: 1.3rem; text-align: center; margin: 0; }

@@ -31,6 +31,8 @@
 
 ## 4. זרימה — שלבים לביצוע
 
+> **שונה ב-QUIZ-001, 29.11:** נתיב math → `subjects/math/exam-nov/`, נתיב tora → `subjects/tora/midbar/`. שלבים 12–13 וקריטריונים 8, 11, 12 מעודכנים בהתאם. ההחלטות עצמן לא השתנו. שלבים 1–10 תיארו את המצב שנוצר אז (`subjects/math/`, `subjects/tora/`) ולא עודכנו.
+
 **שלב 0 — בדיקה מקדימה (קריאה בלבד).**
 - בשני ריפואי המקור: `git status` נקי, ענף `main`. ב-math-quest: `git rev-parse main` = `ecbea43...`. ב-tora-quest: לרשום את ה-hash של `main` (ייקרא להלן `TORA_HEAD`).
 - להריץ ב-math-quest `npm test` ולרשום את מספר הטסטים שעברו (`N_MATH`) — בסיס להשוואה.
@@ -68,18 +70,18 @@
 
 **שלב 11 — 🛑 נקודת עצירה: המשתמש בודק את האתר החדש ומאשר במפורש.** בלי אישור — לא ממשיכים לשלבים 12–14.
 
-**שלב 12 — tora הישן.** בריפו `tora-quest`: `index.html` מוחלף בדף הפניה (`<meta http-equiv="refresh" content="0; url=...">` + `location.replace(...)` + קישור גלוי "המשך לאתר החדש") אל `https://itamar150.github.io/yuval-school/subjects/tora/`. commit + push. לאמת שההפניה עובדת, ואז לארכב את הריפו ולאמת **שוב** שההפניה עדיין עובדת אחרי הארכוב (לא אומת שארכוב משאיר Pages פעיל).
+**שלב 12 — tora הישן.** בריפו `tora-quest`: `index.html` מוחלף בדף הפניה (`<meta http-equiv="refresh" content="0; url=...">` + `location.replace(...)` + קישור גלוי "המשך לאתר החדש") אל `https://itamar150.github.io/yuval-school/subjects/tora/midbar/` (שונה ב-QUIZ-001, 29.11: נתיב tora → midbar). commit + push. לאמת שההפניה עובדת, ואז לארכב את הריפו ולאמת **שוב** שההפניה עדיין עובדת אחרי הארכוב (לא אומת שארכוב משאיר Pages פעיל).
 - הערה: אותו origin (`itamar150.github.io`), לכן `tq-v1` כבר זמין בכתובת החדשה — אין צורך להעביר נתונים.
 
 **שלב 13 — math הישן (Firebase Hosting `masa-hamisparim-b4vcv.web.app`).**
-- ב-`subjects/math/` (בריפו החדש): תיקייה `firebase-redirect/` עם `index.html` יחיד. `firebase.json`: `hosting.public: "firebase-redirect"`, rewrite `"**" → "/index.html"` (כל נתיב ישן נוחת על דף ההפניה), header `Cache-Control: no-cache` נשמר, בלוק `firestore.rules` נשאר כמו שהוא. `.firebaserc` ו-`firestore.rules` לא משתנים.
+- ב-`subjects/math/exam-nov/` (בריפו החדש) (שונה ב-QUIZ-001, 29.11: נתיב math → exam-nov): תיקייה `firebase-redirect/` עם `index.html` יחיד. `firebase.json`: `hosting.public: "firebase-redirect"`, rewrite `"**" → "/index.html"` (כל נתיב ישן נוחת על דף ההפניה), header `Cache-Control: no-cache` נשמר, בלוק `firestore.rules` נשאר כמו שהוא. `.firebaserc` ו-`firestore.rules` לא משתנים.
 - התנהגות דף ההפניה (עברית, RTL, טלפון):
   - קורא `localStorage['mathquest.save']` (JSON; הקוד בשדה העליון `code`, מחרוזת `^\d{4}$` או `null` — אומת מול `js/state.js`). **קורא בלבד — לא מוחק ולא כותב.**
-  - **יש קוד תקין** ⇒ אין הפניה אוטומטית. מוצג: "עברנו לאתר חדש!", הקוד בגדול, הנחיה "באתר החדש הקלידי את הקוד בשדה הצטרפות עם קוד במסך הפתיחה" (נוסח השדה יועתק מה-UI של math), וכפתור גדול "המשך לאתר החדש" → `https://itamar150.github.io/yuval-school/subjects/math/`.
+  - **יש קוד תקין** ⇒ אין הפניה אוטומטית. מוצג: "עברנו לאתר חדש!", הקוד בגדול, הנחיה "באתר החדש הקלידי את הקוד בשדה הצטרפות עם קוד במסך הפתיחה" (נוסח השדה יועתק מה-UI של math), וכפתור גדול "המשך לאתר החדש" → `https://itamar150.github.io/yuval-school/subjects/math/exam-nov/` (ישר למשחק, כי שם מקלידים את הקוד).
   - **יש save אבל אין קוד / JSON פגום / שגיאת קריאה** ⇒ אין הפניה אוטומטית. מוצג: "עברנו לאתר חדש" + "לא נמצא קוד מסע במכשיר הזה" + אותו כפתור.
   - **אין מפתח בכלל (`null`)** ⇒ הפניה אוטומטית מיידית (`location.replace`) לכתובת החדשה.
-- `firebase deploy --only hosting` מתוך `subjects/math`. commit + push לריפו החדש. אחרי אימות — ארכוב ריפו `math-quest`.
-- הערה: הדף ייחשף גם ב-GitHub Pages תחת `subjects/math/firebase-redirect/` — לא מזיק (שם הוא קורא את ה-save של האתר החדש).
+- `firebase deploy --only hosting` מתוך `subjects/math/exam-nov`. commit + push לריפו החדש. אחרי אימות — ארכוב ריפו `math-quest`.
+- הערה: הדף ייחשף גם ב-GitHub Pages תחת `subjects/math/exam-nov/firebase-redirect/` — לא מזיק (שם הוא קורא את ה-save של האתר החדש).
 
 **שלב 14 — אימות סופי** (קריטריונים 11–14).
 
@@ -108,13 +110,13 @@
 **אתר חי (`https://itamar150.github.io/yuval-school/`), viewport טלפון 390×800:**
 6. הרכזת: HTTP 200, `dir="rtl"`, שני כרטיסים "מתמטיקה" ו"תורה", אפס שגיאות קונסול ואפס תגובות 4xx/5xx.
 7. לחיצה על כל כרטיס פותחת את מסך הפתיחה של המקצוע, ואפשר לשחק שאלה/פעולה אחת — אפס `pageerror` ואפס 4xx/5xx (חוץ מהחריג הקיים ב-`live.mjs` ל-`/assets/island-`).
-8. `npm run live:math` (מול הכתובת החדשה) exit 0 — כולל יצירת קוד מסע והצטרפות בקוד ממכשיר שני ב-origin של github.io. אם `live.mjs` לא עובר רק בגלל ה-URL — מתאימים אותו; אחרת לא נוגעים בו.
+8. `npm run live:math` (מול הכתובת החדשה `.../subjects/math/exam-nov/`; שונה ב-QUIZ-001, 29.11) exit 0 — כולל יצירת קוד מסע והצטרפות בקוד ממכשיר שני ב-origin של github.io. אם `live.mjs` לא עובר רק בגלל ה-URL — מתאימים אותו; אחרת לא נוגעים בו.
 9. tora: התקדמות אחרי פעולה אחת נשמרת אחרי רענון (`tq-v1`). התקדמות שקיימת בדפדפן מ-`itamar150.github.io/tora-quest/` מופיעה בכתובת החדשה באותו דפדפן.
 10. האתרים הישנים עדיין מגישים את המשחקים הישנים, בלי שינוי (נבדק מיד לפני נקודת העצירה).
 
 **אחרי נקודת העצירה:**
-11. `itamar150.github.io/tora-quest/` מגיע ל-`.../yuval-school/subjects/tora/` תוך פחות משנייה מטעינת הדף — לפני ואחרי ארכוב.
-12. `masa-hamisparim-b4vcv.web.app` (וגם נתיב שרירותי, למשל `/x`): עם save שיש בו קוד — הקוד מוצג ואין הפניה אוטומטית; לחיצה על הכפתור פותחת את math החדש; הזנת הקוד שם משחזרת את ההתקדמות. בלי save — הפניה אוטומטית. save בלי קוד — הודעת "לא נמצא קוד". `mathquest.save` לא השתנה אחרי ביקור בדף.
+11. `itamar150.github.io/tora-quest/` מגיע ל-`.../yuval-school/subjects/tora/midbar/` (שונה ב-QUIZ-001, 29.11) תוך פחות משנייה מטעינת הדף — לפני ואחרי ארכוב.
+12. `masa-hamisparim-b4vcv.web.app` (וגם נתיב שרירותי, למשל `/x`): עם save שיש בו קוד — הקוד מוצג ואין הפניה אוטומטית; לחיצה על הכפתור פותחת את math החדש (`.../subjects/math/exam-nov/`; שונה ב-QUIZ-001, 29.11); הזנת הקוד שם משחזרת את ההתקדמות. בלי save — הפניה אוטומטית. save בלי קוד — הודעת "לא נמצא קוד". `mathquest.save` לא השתנה אחרי ביקור בדף.
 13. ה-deploy של hosting העלה קובץ אחד בלבד (`index.html`); `firebase.json` עדיין מכיל את `firestore.rules`.
 14. שני הריפואים הישנים בסטטוס archived.
 

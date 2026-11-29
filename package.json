@@ -1,17 +1,21 @@
 {
   "name": "yuval-school",
   "private": true,
+  "type": "module",
   "devDependencies": {
     "puppeteer-core": "^25.13.0"
   },
   "scripts": {
-    "test:math": "npm run test --prefix subjects/math",
+    "test:math": "npm run test --prefix subjects/math/exam-nov",
     "test:tenths": "npm run test --prefix subjects/math/decimals-tenths",
-    "e2e:math": "npm run e2e --prefix subjects/math",
+    "test:site": "node --test tests/catalog.test.mjs",
+    "e2e:math": "npm run e2e --prefix subjects/math/exam-nov",
     "e2e:tenths": "npm run e2e --prefix subjects/math/decimals-tenths",
     "e2e:tora": "npm run e2e --prefix subjects/tora",
-    "test": "npm run test:math && npm run test:tenths && npm run e2e:math && npm run e2e:tenths && npm run e2e:tora",
-    "live:math": "node subjects/math/tests/live.mjs https://itamar150.github.io/yuval-school/subjects/math/",
-    "live:tenths": "node subjects/math/decimals-tenths/tests/live.mjs https://itamar150.github.io/yuval-school/subjects/math/decimals-tenths/"
+    "e2e:site": "node tests/site.e2e.mjs",
+    "test": "npm run test:math && npm run test:tenths && npm run test:site && npm run e2e:math && npm run e2e:tenths && npm run e2e:tora && npm run e2e:site",
+    "live:math": "node subjects/math/exam-nov/tests/live.mjs https://itamar150.github.io/yuval-school/subjects/math/exam-nov/",
+    "live:tenths": "node subjects/math/decimals-tenths/tests/live.mjs https://itamar150.github.io/yuval-school/subjects/math/decimals-tenths/",
+    "live:site": "node tests/site.e2e.mjs https://itamar150.github.io/yuval-school/"
   }
 }

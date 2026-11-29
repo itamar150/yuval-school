@@ -1,8 +1,8 @@
 node_modules/
-subjects/math/exmples/
-subjects/math/shots/
-subjects/math/.firebase/
-subjects/math/math-quest/
+subjects/math/exam-nov/exmples/
+subjects/math/exam-nov/shots/
+subjects/math/exam-nov/.firebase/
+subjects/math/exam-nov/math-quest/
 subjects/tora/stuff/
 subjects/tora/tests/shots/
 subjects/math/decimals-tenths/shots/
