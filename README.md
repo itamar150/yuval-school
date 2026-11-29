@@ -12,7 +12,7 @@ subjects/<מקצוע>/index.html     דף מקצוע (מעטפת קטנה עם d
 subjects/<מקצוע>/<יחידה>/       משחק אחד = יחידה אחת (בוחן / מבחן)
 subjects/math/exam-nov/         מבחן נובמבר (כולל קונפיג Firebase: firebase.json, .firebaserc, firestore.rules)
 subjects/math/decimals-tenths/  בוחן 3.12 – שברים עשרוניים
-subjects/tora/                  משחק התורה
+subjects/tora/midbar/            מסע במדבר (משחק התורה)
 tools/serve.mjs                 שרת סטטי לשורש הריפו
 tests/                          טסטי הקטלוג והרכזת
 docs/specs/                     מסמכי אפיון

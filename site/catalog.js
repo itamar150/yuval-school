@@ -7,6 +7,7 @@ export const SUBJECTS = [
     { id: 'decimals-tenths', title: 'בוחן 3.12 – שברים עשרוניים', date: '2026-12-03', path: 'decimals-tenths/' },
     { id: 'exam-nov', title: 'מבחן נובמבר', date: null, path: 'exam-nov/' },
   ] },
-  // units are added in QUIZ-001 step 7, when the tora game moves into subjects/tora/midbar/ (until then the card opens the game directly)
-  { id: 'tora', title: 'תורה', color: '#8b5cf6', units: [] },
+  { id: 'tora', title: 'תורה', color: '#8b5cf6', units: [
+    { id: 'midbar', title: 'מסע במדבר', date: null, path: 'midbar/' },
+  ] },
 ];

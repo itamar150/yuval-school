@@ -72,6 +72,28 @@ await page.waitForSelector('#subjects a.card');
 await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle2' }), page.click('a[data-subject="math"]')]);
 ok(page.url().endsWith('/subjects/math/'), 'hub card opens the math page');
 
+// ---- tora page
+console.log('tora page');
+await page.goto(base + 'subjects/tora/', { waitUntil: 'networkidle2' });
+await page.waitForSelector('#units a.unit');
+eq(await page.title(), 'תורה – בית הספר של יובל', 'tora page title');
+eq(await texts('h1'), ['תורה'], 'tora h1');
+eq(await texts('#units .unit-title'), ['מסע במדבר'], 'tora has one card');
+eq(await page.$$eval('#units .unit-date', (a) => a.length), 0, 'tora card has no date line');
+eq(await page.$eval('#units a.unit', (a) => a.getAttribute('href')), 'midbar/', 'tora card href');
+eq(await page.$eval('#all-subjects', (a) => a.getAttribute('href')), '../../', 'tora back link');
+await noScroll('tora page');
+await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle2' }), page.click('a.unit[data-unit="midbar"]')]);
+ok(page.url().endsWith('/subjects/tora/midbar/'), 'midbar card goes to ' + page.url());
+await page.waitForSelector('#app *', { timeout: 15000 });
+ok(true, 'midbar game rendered');
+await page.goto(base + 'subjects/tora/', { waitUntil: 'networkidle2' });
+await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle2' }), page.click('#all-subjects')]);
+eq(page.url(), base, 'tora back goes to the hub');
+await page.waitForSelector('#subjects a.card');
+await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle2' }), page.click('a[data-subject="tora"]')]);
+ok(page.url().endsWith('/subjects/tora/'), 'hub card opens the tora page');
+
 // ---- unknown subject and empty subject, through the same render function
 console.log('not found and empty');
 await page.goto(base + 'subjects/math/', { waitUntil: 'networkidle2' });
