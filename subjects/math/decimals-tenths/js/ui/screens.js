@@ -28,7 +28,7 @@ export function homeScreen(root, store) {
     h('div', { class: 'stations' }, cards, mock)));
 }
 
-export function introScreen(root, store, id, { onSheet, onPractice, onMock }) {
+export function introScreen(root, store, id, { onSheet, onPractice, onMock, onHow }) {
   const top = h('div', { class: 'top' }, h('a', { class: 'back', href: '#/', id: 'to-home' }, '→ לתחנות'));
   if (id === 'mock') {
     root.replaceChildren(h('main', null, banner(store), top,
@@ -42,12 +42,16 @@ export function introScreen(root, store, id, { onSheet, onPractice, onMock }) {
   const n = worksheetCount(id);
   root.replaceChildren(h('main', null, banner(store), top,
     h('h1', { id: 'station-title' }, st.name),
-    h('div', { class: 'reminder', id: 'reminder', html: reminderHtml() }),
+    onHow ? h('div', { class: 'how-row' }, h('button', { class: 'btn small', id: 'how-btn', type: 'button', onclick: onHow },
+      h('span', { class: 'q-circle', 'aria-hidden': 'true' }, '?'), 'איך עושים את זה?')) : null,
     h('div', { class: 'choices' },
       h('button', { class: 'btn primary big', id: 'start-sheet', type: 'button', onclick: onSheet },
         'דף העבודה של המורה', h('span', { class: 'sub' }, `${n} שאלות מהדף, לפי הסדר`)),
       h('button', { class: 'btn big', id: 'start-practice', type: 'button', onclick: onPractice },
         'תרגול נוסף', h('span', { class: 'sub' }, `${ROUND_SIZE[id]} שאלות חדשות בכל סבב`))),
+    h('details', { class: 'reminder-wrap', id: 'reminder-wrap' },
+      h('summary', { class: 'hint-text' }, 'התזכורת של המורה'),
+      h('div', { class: 'reminder', id: 'reminder', html: reminderHtml() })),
     h('p', { class: 'hint-text' }, `${SHEET_TITLE}. ${SHEET_SUBTITLE}`)));
 }
 

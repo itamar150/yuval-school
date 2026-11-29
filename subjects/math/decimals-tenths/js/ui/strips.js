@@ -2,19 +2,21 @@
 import { h } from './dom.js';
 
 /** shape: 'strip' | 'rect' | 'two' | 'one' (one = a single strip to colour). cells: array of booleans. */
-export function createPicture({ shape, cells, interactive = false, onChange = () => {} }) {
+export function createPicture({ shape, cells, interactive = false, onChange = () => {}, label = 'תא', pressed = false }) {
   const total = shape === 'two' ? 20 : 10;
   const state = Array.from({ length: total }, (_, i) => Boolean(cells?.[i]));
   const els = [];
   const make = (i) => {
     const c = h(interactive ? 'button' : 'span', {
       class: 'cell' + (state[i] ? ' on' : ''), 'data-i': i, type: interactive ? 'button' : null,
-      'aria-label': interactive ? `תא ${i + 1}` : null,
+      'aria-label': interactive ? `${label} ${i + 1}` : null,
+      'aria-pressed': interactive && pressed ? String(state[i]) : null,
     });
     if (interactive) {
       c.addEventListener('click', () => {
         state[i] = !state[i];
         c.classList.toggle('on', state[i]);
+        if (pressed) c.setAttribute('aria-pressed', String(state[i]));
         onChange();
       });
     }
@@ -33,6 +35,14 @@ export function createPicture({ shape, cells, interactive = false, onChange = ()
     get() { return state.slice(); },
     count() { return state.filter(Boolean).length; },
     clear() { state.fill(false); els.forEach((c) => c.classList.remove('on')); onChange(); },
+    /** draws a programmed state (does not call onChange) */
+    set(next) {
+      els.forEach((c, i) => {
+        state[i] = Boolean(next?.[i]);
+        c.classList.toggle('on', state[i]);
+        if (interactive && pressed) c.setAttribute('aria-pressed', String(state[i]));
+      });
+    },
     lock(b) { els.forEach((c) => { c.disabled = b; }); },
     /** marks the cells that should have been coloured (first t cells of each strip, in reading order) */
     markSolution(t) {

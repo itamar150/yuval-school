@@ -136,8 +136,17 @@ async function checkScreen(label, item) {
   ok(bp.length === 0, `${label}: < or > outside dir=ltr: ${bp.join(' | ')}`);
 }
 
+/** opens a station; if its lesson is shown automatically (first visit) skips it, then waits for the intro */
+async function openIntro(id) {
+  const name = STATIONS.find((s) => s.id === id).name;
+  await go(`#/s/${id}`);
+  await page.waitForFunction((n, sid) => (document.querySelector('#lesson-skip') && location.hash === `#/s/${sid}/learn`)
+    || (document.querySelector('#station-title')?.textContent === n && location.hash === `#/s/${sid}`), { timeout: 5000 }, name, id);
+  if (await has('#lesson-skip')) await click('#lesson-skip');
+  await page.waitForFunction((n) => document.querySelector('#station-title')?.textContent === n, { timeout: 5000 }, name);
+}
 async function startStation(id, button) {
-  await go(`#/s/${id}`, button);
+  await openIntro(id);
   await click(button);
   await page.waitForSelector('#instruction');
 }
@@ -194,12 +203,322 @@ for (const bad of ['#/s/xyz', '#/play', '#/foo']) {
 
 console.log('intro with the teacher reminder');
 await go('#/s/words', '#reminder');
+ok(await page.$eval('#reminder-wrap', (e) => e.tagName === 'DETAILS' && !e.open), 'reminder is a collapsed details');
+eq(await text('#reminder-wrap summary'), 'התזכורת של המורה', 'reminder summary text');
+ok(!(await has('#how-btn')), 'a station without a lesson has no "how" button');
+await click('#reminder-wrap summary');
+ok(await page.$eval('#reminder-wrap', (e) => e.open), 'reminder opens');
 eq(await plainOf('#reminder'), REMINDER_PLAIN, 'reminder text');
 ok(await page.$eval('#reminder .frac-n', (e) => e.getBoundingClientRect().y) < await page.$eval('#reminder .frac-d', (e) => e.getBoundingClientRect().y), 'reminder fraction is stacked');
 await checkScreen('intro');
 await shot('intro');
 ok((await text('#start-sheet')).startsWith('דף העבודה של המורה'), 'sheet button');
 ok((await text('#start-practice')).startsWith('תרגול נוסף'), 'practice button');
+
+// ------------------------------------------------------------------ LESSONS-001: the "pictures" lesson
+const ls = {
+  say: () => text('.ls-say'),
+  num: () => page.$eval('.ls-num', (e) => e.textContent.trim()),
+  words: () => text('.ls-words'),
+  fb: () => page.$eval('.ls-fb', (e) => e.textContent.trim()),
+  hasFb: () => has('.ls-fb .fb'),
+  nextOff: () => page.$eval('#lesson-next', (e) => e.disabled),
+  dots: () => page.$eval('.ls-dots', (e) => e.getAttribute('aria-label')),
+  liveHidden: () => page.$eval('.ls-live', (e) => getComputedStyle(e).display === 'none'),
+  cell: (i) => click(`.ls-stage button.cell[data-i="${i}"]`),
+  pressed: () => page.$$eval('.ls-stage button.cell', (a) => a.map((c) => c.getAttribute('aria-pressed'))),
+  seen: () => page.evaluate(() => JSON.parse(localStorage.getItem('tenths.v1') || '{}').lessons || {}),
+  next: async () => { await click('#lesson-next'); await pause(130); },
+  prev: async () => { await click('#lesson-prev'); await pause(130); },
+};
+const digitsOutsideNum = () => page.evaluate(() => {
+  const out = [];
+  const w = document.createTreeWalker(document.getElementById('lesson'), NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode()) {
+    if (/\d/.test(n.nodeValue) && !n.parentElement.closest('.num')) out.push(n.nodeValue.trim());
+  }
+  document.querySelectorAll('#lesson .num').forEach((e) => {
+    if (e.getAttribute('dir') !== 'ltr' || getComputedStyle(e).unicodeBidi !== 'isolate') out.push('not an ltr isolate: ' + e.textContent);
+  });
+  return out;
+});
+/** layout rules of a lesson screen: no horizontal scroll, every tap target at least 44x44 */
+const lessonProblems = () => page.evaluate(() => {
+  const out = [];
+  if (document.documentElement.scrollWidth > innerWidth) out.push(`horizontal scroll ${document.documentElement.scrollWidth}>${innerWidth}`);
+  document.querySelectorAll('#lesson button, #lesson-skip').forEach((b) => {
+    const r = b.getBoundingClientRect();
+    if (r.width && (r.width < 43.5 || r.height < 43.5)) out.push(`${b.id || b.className} too small ${Math.round(r.width)}x${Math.round(r.height)}`);
+  });
+  return out;
+});
+async function lessonCheck(label) {
+  await checkScreen(label);
+  const lp = await lessonProblems();
+  ok(lp.length === 0, `${label}: ${lp.join('; ')}`);
+  const d = await digitsOutsideNum();
+  ok(d.length === 0, `${label}: numbers outside an ltr island: ${d.join(' | ')}`);
+}
+/** plays the whole lesson with the minimum needed to unlock each step, checking every screen */
+async function lessonWalk(label) {
+  await lessonCheck(`${label} step 1 before`);
+  await click('.choco-hit'); await pause(300);
+  await lessonCheck(`${label} step 1`);
+  await ls.next();
+  await ls.cell(0); await lessonCheck(`${label} step 2`);
+  await ls.next();
+  for (let i = 1; i < 10; i += 1) await ls.cell(i);
+  await lessonCheck(`${label} step 3`);
+  await ls.next();
+  for (let i = 0; i < 10; i += 1) await ls.cell(i);
+  await lessonCheck(`${label} step 4 full`);
+  await ls.next();
+  for (let i = 0; i < 4; i += 1) await ls.cell(i);
+  await lessonCheck(`${label} step 5`);
+}
+
+console.log('pictures lesson: first visit shows it once, every step reacts, gate, skip, reopen, seen flag');
+{
+  const hist0 = await page.evaluate(() => history.length);
+  await go('#/s/pictures', '#lesson-skip');
+  eq(await page.evaluate(() => location.hash), '#/s/pictures/learn', 'first visit goes to the lesson');
+  eq(await page.evaluate(() => history.length), hist0 + 1, 'auto-show replaces the history entry');
+  eq(await ls.dots(), 'שלב 1 מתוך 5', 'dots label');
+  eq(await text('#lesson .q-label'), 'ציורים של עשיריות', 'station name label');
+  eq(await ls.say(), 'נגעי בשוקולד כדי לחלק אותו.', 'step 1 sentence');
+  ok(await ls.liveHidden(), 'step 1 has no live reading');
+  ok(!(await has('#lesson-prev')), 'no "previous" on step 1');
+  ok(await ls.nextOff(), 'step 1: next is locked');
+  eq(await page.$eval('#lesson-next', (e) => e.getBoundingClientRect().width > 300), true, 'step 1: next is full width');
+  eq(await page.$$eval('.ls-stage .cell', (a) => a.length), 10, 'ten cells');
+  const border = () => page.$eval('.ls-stage .cell', (e) => getComputedStyle(e).borderTopColor);
+  eq(await border(), 'rgb(178, 106, 0)', 'before dividing: no grooves (border = fill)');
+  await lessonCheck('lesson step 1 before');
+  await shot('lesson-1-before');
+  await click('.choco-hit'); await pause(300);
+  eq(await border(), 'rgb(255, 243, 214)', 'after dividing: grooves appear');
+  eq(await ls.fb(), '10 קוביות שוות', 'step 1 feedback');
+  ok(!(await ls.nextOff()), 'step 1: next unlocked after dividing');
+  eq(await page.$$eval('.ls-stage .cell', (a) => a.map((c) => c.dataset.n).join(',')), '1,2,3,4,5,6,7,8,9,10', 'cell numbers 1-10');
+  eq(await page.$eval('.ls-stage .cell[data-i="0"]', (c) => getComputedStyle(c, '::after').content), '"1"', 'cell 1 shows its number');
+  const xs = await page.$$eval('.ls-stage .cell', (a) => a.map((c) => c.getBoundingClientRect()).map((r) => [Math.round(r.x), Math.round(r.y)]));
+  ok(xs[0][0] > xs[4][0] && xs[0][1] === xs[4][1] && xs[5][1] > xs[0][1] && xs[5][0] === xs[0][0], 'cell 1 is top-right, 5 top-left, 6 below 1');
+  ok(!(await has('.choco-hit')), 'the chocolate cannot be divided again');
+  await lessonCheck('lesson step 1');
+  await shot('lesson-1');
+
+  await ls.next();
+  eq(await ls.dots(), 'שלב 2 מתוך 5', 'dots step 2');
+  eq(await ls.say(), 'נגעי בקובייה: כל קובייה היא עשירית.', 'step 2 sentence');
+  ok(!(await ls.liveHidden()), 'step 2 shows the live reading');
+  eq([await ls.num(), await ls.words()], ['0', 'עוד לא נגעת בקובייה'], 'step 2 start reading');
+  ok(await ls.nextOff(), 'step 2: next is locked');
+  ok(await has('#lesson-prev'), 'step 2 has "previous"');
+  eq((await ls.pressed()).every((v) => v === 'false'), true, 'all cells aria-pressed=false');
+  eq(await page.$eval('.ls-stage button.cell', (c) => c.getAttribute('aria-label')), 'קובייה 1', 'cell aria-label');
+  eq(await page.$eval('.ls-stage .choco-wrap', (c) => c.getAttribute('role') + '|' + c.getAttribute('aria-label')), 'group|שוקולד עם 10 קוביות', 'chocolate group label');
+  await ls.cell(0);
+  eq([await ls.num(), await ls.words()], ['0.1', 'עשירית אחת'], 'one cell');
+  eq((await ls.pressed())[0], 'true', 'aria-pressed true');
+  eq(await page.$eval('.ls-stage button.cell', (c) => getComputedStyle(c).backgroundColor), 'rgb(255, 184, 0)', 'selected cell is gold');
+  ok(!(await ls.nextOff()), 'step 2: next unlocked');
+  await ls.cell(1);
+  eq([await ls.num(), await ls.words()], ['0.2', 'שתי עשיריות'], 'two cells');
+  await ls.cell(7);
+  eq([await ls.num(), await ls.words()], ['0.3', 'שלוש עשיריות'], 'three cells');
+  await ls.cell(7);
+  eq([await ls.num(), await ls.words()], ['0.2', 'שתי עשיריות'], 'toggle off');
+  await ls.cell(1);
+  eq([await ls.num(), await ls.words()], ['0.1', 'עשירית אחת'], 'back to one');
+  ok(!(await ls.nextOff()), 'step 2: next stays unlocked');
+  await lessonCheck('lesson step 2');
+
+  await ls.next();
+  eq(await ls.say(), 'נגעי בכל 10 הקוביות.', 'step 3 sentence');
+  eq([await ls.num(), await ls.words()], ['0.1', 'עשירית אחת'], 'step 3 continues from step 2');
+  eq((await ls.pressed()).filter((v) => v === 'true').length, 1, 'step 3 keeps the chosen cell');
+  ok(await ls.nextOff(), 'step 3: next locked until 10');
+  for (let i = 1; i < 9; i += 1) await ls.cell(i);
+  eq([await ls.num(), await ls.words()], ['0.9', 'תשע עשיריות'], 'nine cells');
+  ok(await ls.nextOff() && !(await ls.hasFb()), 'nine cells: still locked, no message');
+  await ls.cell(9);
+  eq([await ls.num(), await ls.words()], ['1', 'שלם אחד'], 'ten cells = 1');
+  eq(await ls.fb(), 'כל השוקולד! 10 עשיריות הן 1.', 'step 3 good feedback');
+  eq(await page.$eval('.ls-fb .fb', (e) => e.className), 'fb good', 'good class');
+  ok(!(await ls.nextOff()), 'step 3: next unlocked');
+  await ls.cell(9);
+  eq([await ls.num(), await ls.words()], ['0.9', 'תשע עשיריות'], 'one removed');
+  ok(!(await ls.hasFb()), 'message disappears');
+  ok(!(await ls.nextOff()), 'gate stays open after reaching 10 once');
+  await ls.cell(9);
+  await lessonCheck('lesson step 3');
+  await shot('lesson-3');
+
+  await ls.next();
+  eq(await ls.say(), 'נגעי בקוביות של השוקולד השני.', 'step 4 sentence');
+  eq([await ls.num(), await ls.words()], ['1', 'שלם אחד'], 'step 4 start reading');
+  eq(await text('.ls-tag'), 'שוקולד שלם = 1', 'first tag');
+  eq(await page.$$eval('.ls-tag', (a) => a.map((e) => e.textContent).join('|')), 'שוקולד שלם = 1|השוקולד השני', 'both tags');
+  ok(await ls.nextOff(), 'step 4: next locked');
+  eq(await page.$$eval('.ls-choco:first-child .cell.on', (a) => a.length), 10, 'first chocolate is all yellow');
+  eq(await page.$$eval('.ls-choco:first-child button', (a) => a.length), 0, 'first chocolate is locked (no buttons)');
+  eq(await page.$$eval('.ls-choco:last-child .cell.on', (a) => a.length), 0, 'second chocolate starts empty');
+  const [y1, y2] = await page.$$eval('.ls-choco', (a) => a.map((e) => Math.round(e.getBoundingClientRect().y)));
+  ok(y1 < y2, 'phone: first chocolate above the second');
+  const nav4 = await page.$eval('#lesson-next', (e) => Math.round(e.getBoundingClientRect().bottom + scrollY));
+  console.log(`  [measure] 390x800 step 4: next button bottom at ${nav4}px of a ${await page.evaluate(() => innerHeight)}px screen (${nav4 > 800 ? 'below the fold' : 'above the fold'})`);
+  for (let i = 0; i < 3; i += 1) await page.$$eval('.ls-choco:last-child button.cell', (a, k) => a[k].click(), i);
+  eq([await ls.num(), await ls.words()], ['1.3', 'שלם אחד ושלוש עשיריות'], 'one and three tenths');
+  ok(!(await ls.nextOff()), 'step 4: next unlocked');
+  for (let i = 3; i < 10; i += 1) await page.$$eval('.ls-choco:last-child button.cell', (a, k) => a[k].click(), i);
+  eq([await ls.num(), await ls.words()], ['2', 'שניים שלמים'], 'two wholes');
+  eq(await ls.fb(), 'שני שוקולדים שלמים: 2.', 'step 4 good feedback');
+  await lessonCheck('lesson step 4');
+  await shot('lesson-4');
+  eq(await ls.seen(), {}, 'not marked as seen before the last step');
+
+  // previous keeps step 3, coming back to step 4 resets it
+  await ls.prev();
+  eq(await ls.say(), 'נגעי בכל 10 הקוביות.', 'previous goes to step 3');
+  eq([await ls.num(), await ls.words()], ['1', 'שלם אחד'], 'step 3 state kept');
+  await ls.next();
+  eq([await ls.num(), await ls.words()], ['1', 'שלם אחד'], 'step 4 is reset on every entry');
+  eq(await page.$$eval('.ls-choco:last-child .cell.on', (a) => a.length), 0, 'second chocolate is empty again');
+  await page.$$eval('.ls-choco:last-child button.cell', (a) => a[0].click());
+  await ls.next();
+
+  eq(await ls.dots(), 'שלב 5 מתוך 5', 'dots step 5');
+  eq(await text('.ls-badge'), 'נסי בעצמך', 'try-it badge');
+  eq(await ls.say(), 'צבעי 0.3 בציור.', 'step 5 sentence');
+  ok(await ls.liveHidden(), 'step 5 shows no live number');
+  ok(!(await has('#lesson-next')), 'no "next" on the last step');
+  eq(await page.$eval('#lesson-done', (e) => [e.disabled, e.classList.contains('primary')]), [false, false], 'done is active and white at first');
+  eq(await ls.seen(), { pictures: true }, 'seen flag saved on reaching the try-it step');
+  eq(await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('tenths.v1')).stations).length), 0, 'no stars written by the lesson');
+  eq(await page.$eval('.ls-stage .cell', (c) => getComputedStyle(c).backgroundColor), 'rgb(255, 255, 255)', 'practice style: white cells');
+  ok(!(await has('.choco')), 'practice style picture, not the chocolate');
+  await ls.cell(5);
+  eq(await ls.fb(), 'צבעת חלק אחד.', '1 coloured');
+  await ls.cell(6);
+  eq(await ls.fb(), 'צבעת 2 חלקים.', '2 coloured');
+  await ls.cell(7);
+  eq(await ls.fb(), 'יופי! שלוש עשיריות הן 0.3.', '3 coloured');
+  eq(await page.$eval('#lesson-done', (e) => e.classList.contains('primary')), true, 'done turns green');
+  await ls.cell(8);
+  eq(await ls.fb(), 'יותר מדי! נגעי בחלק צבוע כדי למחוק.', '4 coloured');
+  eq(await page.$eval('#lesson-done', (e) => e.classList.contains('primary')), false, 'done is white again');
+  await ls.cell(8);
+  await ls.cell(5); await ls.cell(6); await ls.cell(7);
+  ok(!(await ls.hasFb()), 'no message at 0');
+  await ls.cell(2); await ls.cell(3); await ls.cell(4);
+  eq(await ls.fb(), 'יופי! שלוש עשיריות הן 0.3.', 'any 3 cells are right (only the number counts)');
+  await lessonCheck('lesson step 5');
+  await shot('lesson-5');
+  await click('#lesson-done');
+  await page.waitForSelector('#start-sheet');
+  eq(await page.evaluate(() => location.hash), '#/s/pictures', 'done returns to the station intro');
+  eq(await page.evaluate(() => history.length), hist0 + 1, 'finishing the lesson adds no history entry');
+  ok(await has('#how-btn'), 'the intro has the "how" button');
+  eq(await text('#how-btn'), '?איך עושים את זה?', 'how button text (circle + label)');
+  ok(await page.$eval('#how-btn', (e) => e.getBoundingClientRect().height >= 44), 'how button is at least 44 high');
+  eq(await page.evaluate(() => document.activeElement?.id), 'station-title', 'focus moves to the station title');
+  await checkScreen('intro with how button');
+  await shot('intro-pictures');
+
+  // seen: no auto-show again, even after a reload
+  await page.reload({ waitUntil: 'networkidle2' });
+  await page.waitForSelector('#start-sheet');
+  await go('#/'); await go('#/s/pictures', '#start-sheet');
+  ok(!(await has('#lesson')), 'not shown automatically the second time');
+
+  // reopen
+  const hist1 = await page.evaluate(() => history.length);
+  await click('#how-btn');
+  await page.waitForSelector('#lesson');
+  eq([await page.evaluate(() => location.hash), await ls.dots()], ['#/s/pictures/learn', 'שלב 1 מתוך 5'], 'how button reopens the lesson from step 1');
+  eq(await page.evaluate(() => history.length), hist1, 'reopening adds no history entry');
+  await click('#lesson-skip');
+  await page.waitForSelector('#start-sheet');
+  eq(await page.evaluate(() => location.hash), '#/s/pictures', 'skip returns to the station intro');
+  eq(await page.evaluate(() => history.length), hist1, 'skip adds no history entry');
+
+  // direct load of the lesson route starts at step 1
+  await page.goto(BASE + '#/s/pictures/learn', { waitUntil: 'networkidle2' });
+  await page.waitForSelector('#lesson');
+  eq(await ls.dots(), 'שלב 1 מתוך 5', 'direct load starts at step 1');
+  for (const bad of ['#/s/words/learn', '#/s/mock/learn', '#/s/xyz/learn', '#/s/pictures/learn/x']) {
+    await go(bad); await pause(100);
+    eq(await page.evaluate(() => location.hash), '#/', `${bad} goes home`);
+  }
+
+  // fresh profile: skip on step 1 marks it seen; browser back does not
+  await page.evaluate(() => localStorage.removeItem('tenths.v1'));
+  await go('#/'); await go('#/s/pictures', '#lesson-skip');
+  await page.goBack(); await pause(150);
+  eq(await page.evaluate(() => location.hash), '#/', 'browser back from the lesson goes home');
+  eq(await ls.seen(), {}, 'leaving by "back" does not mark it seen');
+  await go('#/s/pictures', '#lesson-skip');
+  ok(await has('#lesson'), 'shown again after leaving by back');
+  await click('#lesson-skip');
+  await page.waitForSelector('#start-sheet');
+  eq(await ls.seen(), { pictures: true }, 'skip marks it seen');
+  await go('#/'); await go('#/s/pictures', '#start-sheet');
+  ok(!(await has('#lesson')), 'skipped lessons are not auto-shown again');
+
+  // stations without a lesson are not touched
+  for (const st of STATIONS.filter((x) => x.id !== 'pictures')) {
+    await go(`#/s/${st.id}`, '#reminder-wrap');
+    ok(!(await has('#lesson')), `${st.id}: no lesson`);
+    ok(!(await has('#how-btn')), `${st.id}: no how button`);
+  }
+  // the teacher reminder is word for word on every station
+  for (const st of STATIONS) {
+    await openIntro(st.id);
+    ok(await page.$eval('#reminder-wrap', (e) => !e.open), `${st.id}: reminder closed`);
+    await click('#reminder-wrap summary');
+    eq(await plainOf('#reminder'), REMINDER_PLAIN, `${st.id}: reminder text`);
+  }
+
+  // layout of every step at four widths, and again with the page zoomed to 200%
+  for (const [name, vp] of [['320x568', { width: 320, height: 568 }], ['390x800', { width: 390, height: 800 }], ['820x1180', { width: 820, height: 1180 }], ['1024x768', { width: 1024, height: 768 }]]) {
+    await page.setViewport({ ...phone, ...vp });
+    await page.evaluate(() => localStorage.removeItem('tenths.v1'));
+    await go('#/'); await go('#/s/pictures', '#lesson-skip');
+    await lessonWalk(`lesson ${name}`);
+  }
+  // side by side on a wide screen, first chocolate on the right
+  await page.setViewport(tablet);
+  await go('#/'); await go('#/s/pictures/learn', '#lesson-skip');
+  await click('.choco-hit'); await ls.next(); await ls.cell(0); await ls.next();
+  for (let i = 1; i < 10; i += 1) await ls.cell(i);
+  await ls.next();
+  const [r1, r2] = await page.$$eval('.ls-choco', (a) => a.map((e) => e.getBoundingClientRect()).map((r) => [Math.round(r.x), Math.round(r.y)]));
+  ok(r1[0] > r2[0] && r1[1] === r2[1], 'wide: the first chocolate is on the right, same row');
+  await shot('lesson-4-wide');
+  // measured cell sizes
+  await page.setViewport(narrow);
+  await go('#/'); await go('#/s/pictures/learn', '#lesson-skip');
+  await click('.choco-hit'); await pause(300);
+  const c320 = await page.$eval('.ls-stage .cell', (e) => { const r = e.getBoundingClientRect(); return `${Math.round(r.width)}x${Math.round(r.height)}`; });
+  console.log(`  [measure] 320 wide: chocolate cell ${c320}`);
+  await page.setViewport(phone);
+  await go('#/'); await go('#/s/pictures/learn', '#lesson-skip');
+  await click('.choco-hit'); await pause(300);
+  console.log(`  [measure] 390 wide: chocolate cell ${await page.$eval('.ls-stage .cell', (e) => { const r = e.getBoundingClientRect(); return `${Math.round(r.width)}x${Math.round(r.height)}`; })}`);
+
+  // reduced motion: no pulsing ring
+  await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+  await go('#/'); await go('#/s/pictures/learn', '#lesson-skip');
+  eq(await page.$eval('.choco-wrap', (e) => getComputedStyle(e).animationName), 'none', 'reduced motion: no pulse');
+  await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
+  await go('#/'); await go('#/s/pictures/learn', '#lesson-skip');
+  eq(await page.$eval('.choco-wrap', (e) => getComputedStyle(e).animationName), 'invite', 'normal motion: pulse');
+
+  // leave the profile clean for the rest of the run: the next visit to pictures shows the lesson again
+  await page.evaluate(() => localStorage.removeItem('tenths.v1'));
+  await go('#/');
+}
+await page.setViewport(phone);
 
 console.log('two stars survive a reload (compare practice with one reveal)');
 await page.goto(BASE + '?seed=500', { waitUntil: 'networkidle2' });

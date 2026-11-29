@@ -2,7 +2,7 @@
 export const KEY = 'tenths.v1';
 const IDS = ['words', 'pictures', 'line', 'fractions', 'compare', 'between', 'problems'];
 
-export const emptyProgress = () => ({ v: 1, stations: {}, mock: { best: 0, stars: 0 } });
+export const emptyProgress = () => ({ v: 1, stations: {}, mock: { best: 0, stars: 0 }, lessons: {} });
 const int = (x, lo, hi) => Number.isInteger(x) && x >= lo && x <= hi;
 
 /** Returns a clean progress object from whatever was stored (or a fresh one). */
@@ -17,6 +17,8 @@ export function normalize(raw) {
   }
   const m = data.mock;
   if (m && int(m.best, 0, 20) && int(m.stars, 0, 3)) out.mock = { best: m.best, stars: m.stars };
+  const l = data.lessons;
+  if (l && typeof l === 'object' && !Array.isArray(l)) for (const id of IDS) if (l[id] === true) out.lessons[id] = true;
   return out;
 }
 
@@ -50,6 +52,14 @@ export function createStore(storage) {
       write(d);
       return d.mock;
     },
+    /** "the child has seen the lesson of this station" - a flag only, never touches stars or progress */
+    markLesson(id) {
+      if (!IDS.includes(id)) return;
+      const d = read();
+      d.lessons[id] = true;
+      write(d);
+    },
+    lessonSeen(id) { return read().lessons[id] === true; },
   };
   return store;
 }

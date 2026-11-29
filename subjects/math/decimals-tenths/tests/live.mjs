@@ -21,6 +21,12 @@ const clickText = async (sel, t) => {
   const el = handle.asElement(); if (!el) throw new Error(`no ${sel} ${t}`);
   await el.evaluate((e) => e.scrollIntoView({ block: 'center' })); await el.click();
 };
+/** opens a station; the lesson of a station is shown automatically on the first visit - skip it */
+const openStation = async (id) => {
+  await page.evaluate((h) => { location.hash = h; }, `#/s/${id}`);
+  await page.waitForSelector('#start-sheet, #lesson-skip', { timeout: 10000 });
+  if (await page.$('#lesson-skip')) { await click('#lesson-skip'); await page.waitForSelector('#start-sheet', { timeout: 10000 }); }
+};
 const typePad = async (str) => { for (const c of str) await click(`.key[data-k="${c}"]`); };
 async function enter(item, ans, phase) {
   switch (item.type) {
@@ -61,7 +67,7 @@ await page.waitForSelector('.st-card[data-station]');
 steps.push(`loaded, ${await page.$$eval('.st-card[data-station]', (a) => a.length)} cards`);
 
 for (const st of STATIONS) {
-  await page.evaluate((h) => { location.hash = h; }, `#/s/${st.id}`);
+  await openStation(st.id);
   await click('#start-sheet');
   await page.waitForSelector('#instruction');
   await answer(worksheetRound(st.id)[0]);
@@ -70,8 +76,29 @@ for (const st of STATIONS) {
   steps.push(`${st.id}: first question ok`);
 }
 
+// the pictures lesson: shown on a fresh profile, renders, reacts to a tap, the teacher reminder is inside the collapsed details
+await page.evaluate(() => localStorage.removeItem('tenths.v1'));
+await page.evaluate(() => { location.hash = '#/'; });
+await page.evaluate(() => { location.hash = '#/s/pictures'; });
+await page.waitForSelector('#lesson-skip', { timeout: 10000 });
+if (!(await page.evaluate(() => location.hash)).endsWith('/learn')) problems.push('lesson is not at the /learn route');
+await click('.choco-hit');
+await page.waitForFunction(() => document.querySelector('.ls-fb')?.textContent.trim() === '10 קוביות שוות', { timeout: 5000 });
+await click('#lesson-next');
+await page.waitForSelector('.ls-stage button.cell');
+await click('.ls-stage button.cell');
+const live = await page.$eval('.ls-live', (e) => e.textContent.replace(/\s+/g, ' ').trim());
+if (live !== '0.1 עשירית אחת') problems.push(`lesson live reading: "${live}"`);
+if (/null|undefined|NaN/.test(await page.evaluate(() => document.body.innerText))) problems.push('null/undefined/NaN on the lesson screen');
+steps.push(`pictures lesson renders and reacts: "${live}"`);
+await click('#lesson-skip'); await page.waitForSelector('#start-sheet');
+await click('#reminder-wrap summary');
+const rem = await page.$eval('#reminder', (e) => e.innerText.startsWith('תזכורת קצרה'));
+if (!rem) problems.push('teacher reminder missing inside the details');
+steps.push('intro: reminder inside the details, how button ' + (await page.$('#how-btn') ? 'present' : 'MISSING'));
+
 // one full short round: the word problems of the worksheet (3 items)
-await page.evaluate(() => { location.hash = '#/s/problems'; });
+await openStation('problems');
 await click('#start-sheet');
 for (const item of worksheetRound('problems')) { await page.waitForSelector('#instruction'); await answer(item); await click('#next'); }
 await page.waitForSelector('#score');

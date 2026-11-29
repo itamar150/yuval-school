@@ -9,7 +9,7 @@ const fake = (init = {}) => {
 
 test('missing key starts from zero', () => {
   const s = createStore(fake());
-  assert.deepEqual(s.load(), { v: 1, stations: {}, mock: { best: 0, stars: 0 } });
+  assert.deepEqual(s.load(), { v: 1, stations: {}, mock: { best: 0, stars: 0 }, lessons: {} });
   assert.equal(s.persistent, true);
 });
 
@@ -61,5 +61,62 @@ test('full storage: write fails quietly and sets the flag', () => {
   const s = createStore(st);
   s.load();
   assert.doesNotThrow(() => s.saveStation('words', 1, 60));
+  assert.equal(s.persistent, false);
+});
+
+test('lessons: markLesson stores the seen flag in tenths.v1 only and survives saves', () => {
+  const st = fake();
+  const s = createStore(st);
+  assert.equal(s.lessonSeen('pictures'), false);
+  s.markLesson('pictures');
+  assert.equal(s.lessonSeen('pictures'), true);
+  assert.deepEqual(JSON.parse(st.m.get(KEY)).lessons, { pictures: true });
+  s.saveStation('words', 2, 80);
+  s.saveMock(10, 1);
+  assert.deepEqual(s.load().lessons, { pictures: true });
+  assert.deepEqual([...st.m.keys()], [KEY]);
+});
+
+test('lessons: the flag changes nothing in stars, bestPct or mock', () => {
+  const s = createStore(fake());
+  s.saveStation('line', 2, 88);
+  const before = JSON.stringify({ st: s.load().stations, mock: s.load().mock });
+  s.markLesson('line');
+  s.markLesson('pictures');
+  assert.equal(JSON.stringify({ st: s.load().stations, mock: s.load().mock }), before);
+});
+
+test('lessons: normalize keeps known ids with true, drops everything else, bad shapes give {}', () => {
+  const base = { v: 1, stations: {}, mock: { best: 0, stars: 0 } };
+  const n = (lessons) => normalize(JSON.stringify({ ...base, lessons })).lessons;
+  assert.deepEqual(n({ pictures: true, words: true }), { words: true, pictures: true });
+  assert.deepEqual(n({ pictures: true, nope: true, line: false, compare: 1, between: 'true' }), { pictures: true });
+  for (const bad of [null, 'x', 5, [], [true], undefined]) assert.deepEqual(n(bad), {}, String(bad));
+  assert.deepEqual(normalize(JSON.stringify(base)).lessons, {});
+  assert.deepEqual(normalize('{oops').lessons, {});
+});
+
+test('lessons: corrupt lessons field does not hurt the stars', () => {
+  const raw = JSON.stringify({ v: 1, stations: { words: { stars: 3, bestPct: 100 } }, mock: { best: 5, stars: 1 }, lessons: 'bad' });
+  const n = normalize(raw);
+  assert.deepEqual(n.stations, { words: { stars: 3, bestPct: 100 } });
+  assert.deepEqual(n.mock, { best: 5, stars: 1 });
+  assert.deepEqual(n.lessons, {});
+});
+
+test('lessons: unknown station id is ignored by markLesson', () => {
+  const st = fake();
+  const s = createStore(st);
+  s.markLesson('mock');
+  s.markLesson('zzz');
+  assert.deepEqual(s.load().lessons, {});
+});
+
+test('lessons: blocked storage keeps the flag in memory for the visit', () => {
+  const blocked = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } };
+  const s = createStore(blocked);
+  s.load();
+  assert.doesNotThrow(() => s.markLesson('pictures'));
+  assert.equal(s.lessonSeen('pictures'), true);
   assert.equal(s.persistent, false);
 });

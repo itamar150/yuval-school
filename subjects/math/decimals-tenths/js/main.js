@@ -3,6 +3,7 @@ import { createStore } from './store.js';
 import { STATIONS, MOCK, practiceRound, worksheetRound, mockRound, starsFor } from './engine/stations.js';
 import { homeScreen, introScreen, summaryScreen, mistakeRows } from './ui/screens.js';
 import { runRound } from './ui/round.js';
+import { runLesson, LESSONS, hasLesson } from './ui/lessons.js';
 import { closeModal } from './ui/modal.js';
 
 const root = document.getElementById('app');
@@ -13,6 +14,7 @@ const store = createStore(storage || { getItem() { throw new Error('no storage')
 let current = null; // { id: station id or 'mock', mode: 'sheet' | 'practice' | 'mock' }
 let active = null; // running round
 let seedCounter = 0;
+let focusTitle = false; // set when leaving a lesson: the station title gets the focus
 
 const seedFrom = () => {
   const q = new URLSearchParams(location.search).get('seed');
@@ -38,10 +40,23 @@ function route() {
   const hash = location.hash || '#/';
   let m;
   if ((m = /^#\/s\/([a-z]+)$/.exec(hash)) && stationIds.has(m[1])) {
-    introScreen(root, store, m[1], {
-      onSheet: () => start(m[1], 'sheet'),
-      onPractice: () => start(m[1], 'practice'),
+    const id = m[1];
+    // first visit to a station that has a lesson: show it (replace, so "back" never loops)
+    if (hasLesson(id) && !store.lessonSeen(id)) { location.replace(`#/s/${id}/learn`); return; }
+    introScreen(root, store, id, {
+      onSheet: () => start(id, 'sheet'),
+      onPractice: () => start(id, 'practice'),
       onMock: () => start('mock', 'mock'),
+      onHow: hasLesson(id) ? () => location.replace(`#/s/${id}/learn`) : null,
+    });
+    if (focusTitle) { focusTitle = false; const t = document.getElementById('station-title'); t?.setAttribute('tabindex', '-1'); t?.focus({ preventScroll: true }); }
+  } else if ((m = /^#\/s\/([a-z]+)\/learn$/.exec(hash)) && hasLesson(m[1])) {
+    const id = m[1];
+    runLesson(root, {
+      title: STATIONS.find((s) => s.id === id).name,
+      steps: LESSONS[id](),
+      markSeen: () => store.markLesson(id),
+      onExit: () => { focusTitle = true; location.replace(`#/s/${id}`); },
     });
   } else if (hash === '#/play' && current) {
     play();
