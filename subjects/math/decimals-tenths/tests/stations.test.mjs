@@ -199,7 +199,7 @@ test('hints: exact strings after substituting the numbers (one per kind)', () =>
   assert.equal(T(hint(pc, [true, true, false, false, false, false, false, false, false, false])), 'כל חלק בציור הוא עשירית. כמה עשיריות יש ב-0.6? צבעי כמה חלקים.');
   assert.equal(T(explain(pc, [true, true, false, false, false, false, false, false, false, false])), '0.6 זה 6 עשיריות, אז צריך לצבוע 6 חלקים. צבעת 2 חלקים.');
   const pc2 = { type: 'pic-color', t: 15, strips: 2 };
-  assert.equal(T(hint(pc2, new Array(20).fill(false))), 'רצועה שלמה היא שלם אחד, וכל חלק ברצועה השנייה הוא עשירית. כמה עשיריות יש ב-1.5 מעבר לשלם?');
+  assert.equal(T(hint(pc2, new Array(20).fill(false))), 'רצועה שלמה היא שלם אחד, וכל חלק ברצועה השנייה הוא עשירית. כמה עשיריות יש ב-1.5 חוץ מהשלם?');
   assert.ok(!/d חלקים/.test(T(hint(pc, []))) && !/d חלקים/.test(T(hint(pc2, [])))); // the first hint never gives the count
   assert.equal(T(hint({ type: 'pic-color', t: 20, strips: 2 }, new Array(20).fill(false))), '2 זה שני שלמים. כל רצועה היא שלם אחד.');
   const lp = { type: 'lp', t: 14 };

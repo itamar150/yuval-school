@@ -371,7 +371,7 @@ export function hint(item, answer, phase = 0) {
     case 'problem': {
       if (phase === 1) return item.options[answer].kind === 'number-only' ? 'בתשובה מילולית כותבים משפט שלם שעונה על השאלה, לא רק מספר.' : 'בדקי שהמספר במשפט הוא התוצאה של התרגיל.';
       const r = evaluate(item, answer, 0);
-      if (r.kind === 'sign') return "המילים 'בסך הכול' ו'האורך הכולל' אומרות שמחברים. 'כמה נשארו' אומרת שמחסרים.";
+      if (r.kind === 'sign') return "מילים כמו 'בסך הכול' או 'יחד' אומרות שמחברים. מילים כמו 'נשארו' אומרות שמחסרים.";
       if (r.kind === 'order') return 'בחיסור כותבים קודם את מה שהיה, ואחר כך את מה שירד.';
       return `חשבי בעשיריות: ${N(fmt(item.a))} זה ${tc(item.a)}, ${N(fmt(item.b))} זה ${tc(item.b)}.`;
     }
@@ -383,7 +383,7 @@ function colorHint(item) {
   const x = xOf(item);
   if (item.t <= 10) return `כל חלק בציור הוא עשירית. כמה עשיריות יש ב-${x}? צבעי כמה חלקים.`;
   if (item.t === 20) return `${N('2')} זה שני שלמים. כל רצועה היא שלם אחד.`;
-  return `רצועה שלמה היא שלם אחד, וכל חלק ברצועה השנייה הוא עשירית. כמה עשיריות יש ב-${x} מעבר לשלם?`;
+  return `רצועה שלמה היא שלם אחד, וכל חלק ברצועה השנייה הוא עשירית. כמה עשיריות יש ב-${x} חוץ מהשלם?`;
 }
 function colorText(item, k) {
   const x = xOf(item);
