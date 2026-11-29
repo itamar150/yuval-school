@@ -27,7 +27,7 @@ export function fractionsSteps() {
       frac.innerHTML = F(k);
       dec.innerHTML = decimalHtml(k);
       if (hl) row.classList.toggle('hl', k < 10);
-      if (hl) noWhole.textContent = k > 0 && k < 10 ? 'אין שלמים' : '';
+      if (hl) noWhole.textContent = k > 0 && k < 10 ? 'אין שוקולד שלם' : '';
       if (animate) { pop(fracSide, 'fr-pop'); pop(decSide, 'fr-pop'); }
     };
     return { row, paint };

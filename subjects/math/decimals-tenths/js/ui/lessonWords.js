@@ -40,7 +40,7 @@ function numberRow(st, { buttons, onW, onT, ring }) {
     tDigit.classList.toggle('on-t', st.tOn);
     wDigit.classList.toggle('invite', ring === 'w' && !st.wOn);
     tDigit.classList.toggle('invite', ring === 't' && !st.tOn);
-    wLab.textContent = st.wOn ? (W >= 1 ? WH[W] : 'אין שלמים') : '';
+    wLab.textContent = st.wOn ? (W >= 1 ? WH[W] : 'אין שוקולד שלם') : '';
     tLab.textContent = st.tOn ? TE[d] : '';
     wMini.replaceChildren(...(st.wOn ? (W >= 1 ? Array.from({ length: Math.min(W, 3) }, () => miniChoco(10)) : [miniChoco(0)]) : []));
     tMini.replaceChildren(...(st.tOn ? [miniChoco(d)] : []));
@@ -97,7 +97,7 @@ export function wordsSteps() {
       const sync = () => {
         row.paint();
         const { W } = split(st3.t);
-        ctx.fb(W === 0 ? 'reveal' : null, 'כשאין שלמים, לא אומרים אותם.');
+        ctx.fb(W === 0 ? 'reveal' : null, 'אין שוקולד שלם? אז מתחילים ישר מהעשיריות.');
       };
       const c = chips(values.map((v) => fmt(v)), {
         selected: values.indexOf(st3.t),
@@ -121,7 +121,7 @@ export function wordsSteps() {
         { html: wrongWhole },
       ];
       const hints = [
-        'כמעט! השלמים הם הספרה משמאל לנקודה.',
+        'כמעט! הספרה משמאל לנקודה סופרת שוקולדים שלמים.',
         null,
         `כמעט! אומרים '${WH[2]}', לא '${b}'.`,
       ];

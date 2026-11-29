@@ -11,8 +11,8 @@ const signs = (onPick) => {
 };
 const story = (html) => h('div', { class: 'story pb-story fb reveal', html });
 
-const STORY_ADD = `לנועם ${N('0.3')} מהשוקולד. הוא קיבל עוד ${N('0.4')}. כמה יש לו <b>בסך הכול</b>?`;
-const STORY_TAKE = `למאיה היו ${N('0.7')} מהשוקולד. היא אכלה ${N('0.3')}. כמה <b>נשארו</b>?`;
+const STORY_ADD = `לנועם יש ${N('0.3')} שוקולד. הוא קיבל עוד ${N('0.4')}. כמה יש לו <b>בסך הכול</b>?`;
+const STORY_TAKE = `למאיה היו ${N('0.7')} שוקולד. היא אכלה ${N('0.3')}. כמה <b>נשארו</b>?`;
 // the game's word-problem template 5, word for word
 const STORY_TRY = `לדנה היה חבל באורך ${N('0.5')}${nbsp}מטר. היא גזרה ממנו ${N('0.2')}${nbsp}מטר. כמה מטר <b>נשארו</b> מהחבל?`;
 
@@ -29,7 +29,7 @@ export function problemsSteps() {
   };
 
   const together = {
-    say: `'ביחד' ו'בסך הכול' אומרים: מחברים.`,
+    say: `שומעים 'בסך הכול'? שמים הכול ביחד: פלוס!`,
     action: true,
     mount(ctx) {
       const ex = h('div', { class: 'pb-ex', 'data-role': 'ex', 'aria-live': 'polite' });
@@ -84,7 +84,7 @@ export function problemsSteps() {
     say: 'בסוף עונים במשפט שלם.',
     action: true,
     mount(ctx) {
-      const list = [{ html: `למאיה נשארו ${N('0.4')} מהשוקולד.`, good: true }, { html: N('0.4') }];
+      const list = [{ html: `למאיה נשארו ${N('0.4')} שוקולד.`, good: true }, { html: N('0.4') }];
       const o = options(list, (i, btn) => {
         o.btns.forEach((x) => x.classList.remove('good', 'wrong'));
         if (list[i].good) { done3 = true; btn.classList.add('good'); ctx.fb('good', 'נכון! משפט שלם.'); ctx.unlock(); } else { btn.classList.add('wrong'); ctx.fb('hint', 'זה רק מספר. בחרי משפט שלם.'); }

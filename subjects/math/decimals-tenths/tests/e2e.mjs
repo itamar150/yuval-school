@@ -421,8 +421,8 @@ console.log('pictures lesson: first visit shows it once, every step reacts, gate
   await ls.next();
   eq(await ls.say(), 'נגעי בקוביות של השוקולד השני.', 'step 4 sentence');
   eq([await ls.num(), await ls.words()], ['1', 'שלם אחד'], 'step 4 start reading');
-  eq(await text('.ls-tag'), 'שוקולד שלם = 1', 'first tag');
-  eq(await page.$$eval('.ls-tag', (a) => a.map((e) => e.textContent).join('|')), 'שוקולד שלם = 1|השוקולד השני', 'both tags');
+  eq(await text('.ls-tag'), 'שוקולד שלם: 1', 'first tag');
+  eq(await page.$$eval('.ls-tag', (a) => a.map((e) => e.textContent).join('|')), 'שוקולד שלם: 1|השוקולד השני', 'both tags');
   ok(await ls.nextOff(), 'step 4: next locked');
   eq(await page.$$eval('.ls-choco:first-child .cell.on', (a) => a.length), 10, 'first chocolate is all yellow');
   eq(await page.$$eval('.ls-choco:first-child button', (a) => a.length), 0, 'first chocolate is locked (no buttons)');
@@ -691,7 +691,7 @@ const META = {
   fractions: { n: 4, say: 'נגעי בקוביות וראי את שני השמות.' },
   compare: { n: 5, say: 'נגעי בשוקולד שיש בו יותר.' },
   between: { n: 4, say: 'מה מסתתר בין 0.2 ל-0.5?' },
-  problems: { n: 4, say: "'ביחד' ו'בסך הכול' אומרים: מחברים." },
+  problems: { n: 4, say: "שומעים 'בסך הכול'? שמים הכול ביחד: פלוס!" },
 };
 const openLesson = async (id) => { await go('#/', '.stations'); await pause(60); await go(`#/s/${id}/learn`, '#lesson'); await pause(60); };
 
@@ -790,10 +790,10 @@ console.log('words lesson: digits, labels, reading in two colours, the engine wr
   ok(await ls.nextOff(), 'words step 3: locked until another chip');
   await click('.chip[data-i="1"]');
   eq(await page.$$eval('.ls-stage .wd-digit', (a) => a.map((e) => e.textContent)), ['0', '7'], 'words step 3: 0.7 digits');
-  eq(await stageText('.wd-lab[data-role="wlab"]'), 'אין שלמים', 'words step 3: no wholes label');
+  eq(await stageText('.wd-lab[data-role="wlab"]'), 'אין שוקולד שלם', 'words step 3: no wholes label');
   eq([await stageCount('.wd-col:first-child .cell'), await stageCount('.wd-col:first-child .cell.on')], [10, 0], 'words step 3: empty chocolate for no wholes');
   eq(await stageText('.wd-read'), phrase(7), 'words step 3: 0.7 reads as tenths only');
-  eq(await ls.fb(), 'כשאין שלמים, לא אומרים אותם.', 'words step 3: the no-wholes note');
+  eq(await ls.fb(), 'אין שוקולד שלם? אז מתחילים ישר מהעשיריות.', 'words step 3: the no-wholes note');
   ok(!(await ls.nextOff()), 'words step 3: unlocked');
   await click('.chip[data-i="2"]');
   eq([await stageText('.wd-read'), await stageText('.wd-lab[data-role="wlab"]'), await stageCount('.wd-col:first-child .choco-wrap')], [phrase(23), WH[2], 2], 'words step 3: 2.3');
@@ -807,7 +807,7 @@ console.log('words lesson: digits, labels, reading in two colours, the engine wr
   const fem = phrase(25).replace('שניים', distractors(25).b);
   eq(opts, [phrase(52), phrase(25), fem], 'words try-it: options are engine phrases (right one and the engine distractors)');
   await click('.opt[data-opt="0"]');
-  eq(await ls.fb(), 'כמעט! השלמים הם הספרה משמאל לנקודה.', 'words try-it: reversed hint');
+  eq(await ls.fb(), 'כמעט! הספרה משמאל לנקודה סופרת שוקולדים שלמים.', 'words try-it: reversed hint');
   await click('.opt[data-opt="2"]');
   eq(await ls.fb(), `כמעט! אומרים '${WH[2]}', לא '${distractors(25).b}'.`, 'words try-it: feminine hint');
   await click('.opt[data-opt="1"]');
@@ -845,7 +845,7 @@ console.log('line lesson: frog, hops, counter, highlighted 1, try it');
   eq(await stageText('.ls-count'), '5 קפיצות', 'line step 2: counter at 5');
   await right(5);
   eq([await ls.num(), await ls.words()], ['1', 'שלם אחד'], 'line step 2: 10 hops = 1');
-  eq(await ls.fb(), '10 קפיצות של עשירית הן 1.', 'line step 2: good message');
+  eq(await ls.fb(), '10 קפיצות קטנות, והגענו ל-1!', 'line step 2: good message');
   eq(await page.$eval('.tick[data-i="10"]', (e) => getComputedStyle(e).stroke), 'rgb(31, 157, 98)', 'line step 2: the tick of 1 is green');
   ok(!(await ls.nextOff()), 'line step 2: unlocked at 10');
   await right(1);
@@ -915,7 +915,7 @@ console.log('fractions lesson: one chocolate, two names');
   ok(await page.$eval('.fr-row', (e) => e.classList.contains('hl')), 'fractions step 3: highlight on');
   eq(await page.$eval('.ls-stage .frac-n', (e) => getComputedStyle(e).backgroundColor), 'rgb(255, 243, 214)', 'fractions step 3: numerator highlighted (--note-soft)');
   eq(await page.$eval('.ls-stage .d-t', (e) => getComputedStyle(e).backgroundColor), 'rgb(255, 243, 214)', 'fractions step 3: tenths digit highlighted (same colour)');
-  eq(await stageText('[data-role="nowhole"]'), 'אין שלמים', 'fractions step 3: no-wholes label');
+  eq(await stageText('[data-role="nowhole"]'), 'אין שוקולד שלם', 'fractions step 3: no-wholes label');
   await ls.cell(9);
   eq([await plain(), await dec(), await stageCount('.d-t')], ['10/10', '1', 0], 'fractions step 3: at 10 the decimal is 1');
   ok(!(await page.$eval('.fr-row', (e) => e.classList.contains('hl'))), 'fractions step 3: no highlight at 10');
@@ -970,7 +970,7 @@ console.log('compare lesson: crocodile mouth, order measured by x');
   eq(await page.$eval('.nt', (e) => getComputedStyle(e).color), 'rgb(85, 96, 138)', 'compare step 3: tenths digits in --ink-soft (a colour, not opacity)');
   ok(await ls.nextOff(), 'compare step 3: locked');
   await click('[data-role="left"]');
-  eq(await ls.fb(), '9 עשיריות זה פחות משלם. בדקי את השלמים.', 'compare step 3: wrong hint');
+  eq(await ls.fb(), 'ל-1.9 יש רק 1 שוקולד שלם, ול-2.4 יש 2.', 'compare step 3: wrong hint');
   await click('[data-role="right"]');
   eq(await ls.fb(), '2 שלמים זה יותר משלם אחד.', 'compare step 3: good');
   ok(!(await ls.nextOff()), 'compare step 3: unlocked');
@@ -1066,7 +1066,7 @@ console.log('between lesson: zoom, hidden numbers, exercises');
 console.log('problems lesson: key words, signs, sentence');
 {
   await openLesson('problems');
-  eq(norm(await stageText('.story')), 'לנועם 0.3 מהשוקולד. הוא קיבל עוד 0.4. כמה יש לו בסך הכול?', 'problems step 1: story');
+  eq(norm(await stageText('.story')), 'לנועם יש 0.3 שוקולד. הוא קיבל עוד 0.4. כמה יש לו בסך הכול?', 'problems step 1: story');
   eq(await stageText('.story b'), 'בסך הכול', 'problems step 1: key phrase is bold');
   eq(await stageCount('.choco .cell.on'), 3, 'problems step 1: 3 yellow cubes');
   ok(await ls.nextOff(), 'problems step 1: locked');
@@ -1081,7 +1081,7 @@ console.log('problems lesson: key words, signs, sentence');
   eq(await ls.fb(), 'ביחד: 0.7.', 'problems step 1: good');
   ok(!(await ls.nextOff()), 'problems step 1: unlocked');
   await ls.next();
-  eq(norm(await stageText('.story')), 'למאיה היו 0.7 מהשוקולד. היא אכלה 0.3. כמה נשארו?', 'problems step 2: story');
+  eq(norm(await stageText('.story')), 'למאיה היו 0.7 שוקולד. היא אכלה 0.3. כמה נשארו?', 'problems step 2: story');
   eq(await stageCount('.choco .cell.on'), 7, 'problems step 2: 7 yellow cubes');
   await click('.sign-btn[data-op="+"]');
   eq(await ls.fb(), "'נשארו' זה מה שלא אכלו. נסי את −.", 'problems step 2: wrong sign hint');
@@ -1090,7 +1090,7 @@ console.log('problems lesson: key words, signs, sentence');
   eq(await stageText('.pb-ex'), '0.7 − 0.3 = 0.4', 'problems step 2: the exercise');
   eq(await ls.fb(), 'נשארו 0.4.', 'problems step 2: good');
   await ls.next();
-  eq(await page.$$eval('.ls-stage .opt', (a) => a.map((e) => e.textContent)), ['למאיה נשארו 0.4 מהשוקולד.', '0.4'], 'problems step 3: options');
+  eq(await page.$$eval('.ls-stage .opt', (a) => a.map((e) => e.textContent)), ['למאיה נשארו 0.4 שוקולד.', '0.4'], 'problems step 3: options');
   ok(await ls.nextOff(), 'problems step 3: locked');
   await click('.opt[data-opt="1"]');
   eq(await ls.fb(), 'זה רק מספר. בחרי משפט שלם.', 'problems step 3: number-only hint');

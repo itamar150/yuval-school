@@ -47,7 +47,7 @@ export function lineSteps() {
         reading(ctx, i);
         count.innerHTML = hops(i);
         line?.markTick(10, i === 10);
-        if (i === 10) { reached10 = true; ctx.fb('good', `${N(10)} קפיצות של עשירית הן ${N(1)}.`); ctx.unlock(); } else ctx.fb(null);
+        if (i === 10) { reached10 = true; ctx.fb('good', `${N(10)} קפיצות קטנות, והגענו ל-${N(1)}!`); ctx.unlock(); } else ctx.fb(null);
       };
       line = makeLine(at, sync);
       ctx.stage.append(line.el, count);

@@ -90,7 +90,7 @@ export function picturesSteps() {
         if (k >= 1) ctx.unlock();
       };
       ctx.stage.append(h('div', { class: 'ls-two' },
-        h('div', { class: 'ls-choco' }, h('div', { class: 'ls-tag', html: `שוקולד שלם = ${N(1)}` }), first.wrap),
+        h('div', { class: 'ls-choco' }, h('div', { class: 'ls-tag', html: `שוקולד שלם: ${N(1)}` }), first.wrap),
         h('div', { class: 'ls-choco' }, h('div', { class: 'ls-tag' }, 'השוקולד השני'), second.wrap)));
       touchLive(ctx, 0, 10);
     },

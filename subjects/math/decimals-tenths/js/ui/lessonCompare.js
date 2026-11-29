@@ -96,11 +96,11 @@ export function compareSteps() {
   };
 
   const wholes = {
-    say: 'קודם בודקים את השלמים, משמאל לנקודה.',
+    say: 'קודם בודקים: למי יש יותר שוקולדים שלמים?',
     action: true,
     mount(ctx) {
       const slot = slotOf();
-      const a = numButton(fmt(19), 'left', () => { ctx.fb('hint', `${tc(9)} זה פחות משלם. בדקי את השלמים.`); });
+      const a = numButton(fmt(19), 'left', () => { ctx.fb('hint', `ל-${N('1.9')} יש רק ${N(1)} שוקולד שלם, ול-${N('2.4')} יש ${N(2)}.`); });
       const b = numButton(fmt(24), 'right', () => win());
       const win = () => {
         done3 = true;
