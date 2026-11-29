@@ -42,8 +42,10 @@ function numberRow(st, { buttons, onW, onT, ring }) {
     tDigit.classList.toggle('invite', ring === 't' && !st.tOn);
     wLab.textContent = st.wOn ? (W >= 1 ? WH[W] : 'אין שוקולד שלם') : '';
     tLab.textContent = st.tOn ? TE[d] : '';
-    wMini.replaceChildren(...(st.wOn ? (W >= 1 ? Array.from({ length: Math.min(W, 3) }, () => miniChoco(10)) : [miniChoco(0)]) : []));
-    tMini.replaceChildren(...(st.tOn ? [miniChoco(d)] : []));
+    wMini.classList.toggle('many', W > 1);
+    const cap = (html) => h('div', { class: 'mini-cap', dir: 'rtl', 'data-role': 'mini-cap', html });
+    wMini.replaceChildren(...(st.wOn ? (W >= 1 ? [...Array.from({ length: Math.min(W, 3) }, () => miniChoco(10)), cap(`שוקולד שלם: ${N(10)} קוביות`)] : [miniChoco(0)]) : []));
+    tMini.replaceChildren(...(st.tOn ? [miniChoco(d), cap(d === 1 ? `קובייה ${N(1)} מתוך ${N(10)}` : `${N(d)} קוביות מתוך ${N(10)}`)] : []));
     reading.innerHTML = st.wOn && st.tOn ? readingHtml(st.t) : '';
   };
   paint();

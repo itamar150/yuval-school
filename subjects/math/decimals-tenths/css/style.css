@@ -215,7 +215,7 @@ button.cell { cursor: pointer; }
 @keyframes invite { 50% { outline-offset: 7px; } }
 @keyframes pop { 50% { transform: scale(1.08); } }
 .choco.mini .rect .cell, .choco.small .rect .cell { min-width: 0; }
-.choco.mini .rect .cell { min-height: 14px; }
+
 .choco.small .rect .cell { min-height: 22px; }
 .choco.mini .cell.on, .choco.small .cell.on { box-shadow: none; }
 .choco.mini .rect .cell:nth-child(n) { border-radius: 0; }
@@ -234,7 +234,11 @@ button.cell { cursor: pointer; }
 .wd-lab.w { color: var(--c-deep); }
 .wd-lab.t { color: var(--note); }
 .mini-set { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
-.mini-set .choco-wrap { width: 100px; margin: 0; }
+.mini-set .choco-wrap { width: clamp(120px, 36vw, 200px); margin: 0; }
+.choco.mini .rect .cell { min-height: 32px; border: 2px solid #fff; }
+.mini-set.many .choco-wrap { width: clamp(58px, 16vw, 96px); }
+.mini-set.many .choco.mini .rect .cell { min-height: 18px; border-width: 1px; }
+.mini-cap { width: 100%; text-align: center; font-size: 1rem; font-weight: 700; color: var(--note); margin-top: 2px; }
 .wd-read { text-align: center; font-weight: 700; font-size: 1.2rem; min-height: 2.9em; margin-top: 10px; }
 .wd-w { color: var(--c-deep); }
 .wd-t { color: var(--note); }
