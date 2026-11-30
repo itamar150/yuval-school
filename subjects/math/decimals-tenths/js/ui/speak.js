@@ -1,52 +1,33 @@
-// Read a number aloud in Hebrew with the browser's voice (user's choice: Avri, rate 1).
-// No Hebrew voice on the device ⇒ the button stays hidden; nothing else changes.
+// Read a number aloud: pre-recorded mp3 files in the voice "Avri" (user's choice, 30.11.2026),
+// one file per number 0.1 .. 5.9 (audio/wNN.mp3, NN = tenths). Same voice on every device and browser.
+// The files are made by tools/make-audio.py from the engine's phrase(t).
 import { h } from './dom.js';
 
-const RATE = 1;
-const PREFERRED = /avri/i;
-const synth = () => (typeof window !== 'undefined' && window.speechSynthesis && typeof window.SpeechSynthesisUtterance === 'function' ? window.speechSynthesis : null);
+const AUDIO_DIR = new URL('../../audio/', import.meta.url);
+let current = null;
 
-/** The voice to use: Avri if the device has it, else any Hebrew voice, else null. */
-export function hebrewVoice() {
-  const s = synth();
-  if (!s) return null;
-  const he = s.getVoices().filter((v) => /^(he|iw)([-_]|$)/i.test(v.lang)); // he-IL, he_IL (Android), iw-IL
-  return he.find((v) => PREFERRED.test(v.name)) || he[0] || null;
-}
+/** URL of the recording of t (in tenths, 1..59, not a whole number). */
+export const audioUrl = (t) => new URL(`w${String(t).padStart(2, '0')}.mp3`, AUDIO_DIR).href;
 
 /** Stops any reading in progress (next question, leaving the round). */
-export function stopSpeaking() { synth()?.cancel(); }
+export function stopSpeaking() {
+  if (!current) return;
+  current.pause();
+  current = null;
+}
 
-export function speak(text) {
-  const s = synth();
-  const voice = hebrewVoice();
-  if (!s || !voice) return false;
-  s.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.voice = voice;
-  u.lang = voice.lang;
-  u.rate = RATE;
-  s.speak(u);
+export function speak(t) {
+  stopSpeaking();
+  if (typeof Audio !== 'function') return false;
+  const a = new Audio(audioUrl(t));
+  current = a;
+  const p = a.play();
+  if (p && typeof p.catch === 'function') p.catch(() => {}); // autoplay or network refusal: stay silent, never throw
   return true;
 }
 
-/** A 🔊 button that reads `text`. Hidden until the device has a Hebrew voice (voices load late in some browsers). */
-export function speakButton(text, label = 'השמעה', caption = '') {
-  const btn = h('button', { class: 'speak-btn', type: 'button', 'data-role': 'speak', 'aria-label': label, title: label, hidden: true, onclick: () => speak(text) },
+/** A 🔊 button that plays the recording of t. */
+export function speakButton(t, label = 'השמעה', caption = '') {
+  return h('button', { class: 'speak-btn', type: 'button', 'data-role': 'speak', 'data-t': t, 'aria-label': label, title: label, onclick: () => speak(t) },
     caption ? `🔊 ${caption}` : '🔊');
-  btn.hidden = !hebrewVoice();
-  listen();
-  return btn;
-}
-
-// one listener for the whole page: when the voice list arrives, show/hide every speak button on screen
-let listening = false;
-function listen() {
-  const s = synth();
-  if (listening || !s?.addEventListener) return;
-  listening = true;
-  s.addEventListener('voiceschanged', () => {
-    const off = !hebrewVoice();
-    document.querySelectorAll('.speak-btn').forEach((b) => { b.hidden = off; });
-  });
 }

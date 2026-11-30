@@ -41,7 +41,7 @@ export function createWidget(item, ctx) {
     case 'w2n': {
       const prompt = h('div', { class: 'prompt-words', 'data-role': 'prompt' }, phrase(item.t));
       // ctx.speak: practice only (not in the mock test); hearing the words does not give away the number
-      return padWidget(item, ctx, ctx.speak ? h('div', { class: 'prompt-row' }, prompt, speakButton(phrase(item.t), 'הקשיבי למילים')) : prompt);
+      return padWidget(item, ctx, ctx.speak ? h('div', { class: 'prompt-row' }, prompt, speakButton(item.t, 'הקשיבי למילים')) : prompt);
     }
     case 'f2d':
       return padWidget(item, ctx, h('div', { class: 'prompt-num', 'data-role': 'prompt', html: F(item.d) }), { dot: true });
