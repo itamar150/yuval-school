@@ -3,7 +3,7 @@
 import { h } from './dom.js';
 import { fmt } from '../engine/tenths.js';
 import { WH } from '../engine/words.js';
-import { N, wc, tc, vtc } from '../engine/text.js';
+import { N, F, wc, tc, vtc } from '../engine/text.js';
 import { chocolate } from './lessonKit.js';
 import { createCompare } from './compare.js';
 
@@ -31,6 +31,13 @@ function chocoButton(v, onTap) {
   const c = chocolate({ cells: Array.from({ length: 10 }, (_, i) => i < v), interactive: false, hidden: true });
   c.box.classList.add('small');
   return h('button', { class: 'choco-btn', type: 'button', 'aria-label': `שוקולד של ${fmt(v)}`, 'data-v': v, onclick: onTap }, c.wrap);
+}
+/** one side of the "fraction = decimal" step: a button with the number on top and its own empty chocolate under it */
+function fdSide(kind, numHtml, label, onTap) {
+  const c = chocolate({ cells: Array(10).fill(false), interactive: false, hidden: true });
+  c.box.classList.add('small');
+  const btn = h('button', { class: 'fd-side', type: 'button', 'data-role': kind, 'aria-label': label, onclick: onTap }, h('span', { class: 'fd-num', html: numHtml }), c.wrap);
+  return { btn, pic: c.pic };
 }
 const numEl = (v, role) => h('span', { class: 'num cr-num', dir: 'ltr', 'data-role': role }, fmt(v));
 const side = (...kids) => h('div', { class: 'cr-side' }, ...kids);
@@ -126,6 +133,31 @@ export function compareSteps() {
     },
   };
 
+  // a fraction and a decimal can be the same number: touching each one colours its own chocolate (QUIZ-003 part B)
+  const fdDone = { frac: false, dec: false };
+  const fracDec = {
+    say: 'שבר ומספר עשרוני יכולים להיות אותו מספר.',
+    action: true,
+    mount(ctx) {
+      const slot = slotOf();
+      slot.append(h('span', { class: 'num', dir: 'ltr' }, '='));
+      const paint = (side, kind) => { side.pic.set(Array.from({ length: 10 }, (_, i) => i < 6)); side.btn.classList.add('good'); fdDone[kind] = true; };
+      const settle = (kind, text) => {
+        if (fdDone.frac && fdDone.dec) {
+          slot.classList.add('good');
+          ctx.fb('good', `אותה כמות! לכן <span class="eq-inline" dir="ltr">${F(6)} ${N('=')} ${N(fmt(6))}</span>.`);
+          ctx.unlock();
+        } else ctx.fb('reveal', text);
+      };
+      const frac = fdSide('frac', F(6), 'שבר: 6 מתוך 10', () => { paint(frac, 'frac'); settle('frac', `${F(6)}: ${tc(6)}.`); });
+      const dec = fdSide('dec', N(fmt(6)), 'מספר עשרוני 0.6', () => { paint(dec, 'dec'); settle('dec', `${N(fmt(6))}: ${tc(6)}.`); });
+      ctx.stage.append(row(side(frac.btn), slot, side(dec.btn)));
+      if (fdDone.frac) paint(frac, 'frac');
+      if (fdDone.dec) paint(dec, 'dec');
+      if (fdDone.frac && fdDone.dec) { slot.classList.add('good'); ctx.unlock(); }
+    },
+  };
+
   const tryIt = {
     say: 'בחרי סימן.',
     tryIt: true,
@@ -147,5 +179,5 @@ export function compareSteps() {
     },
   };
 
-  return [pick, mouth, wholes, same, tryIt];
+  return [pick, mouth, wholes, same, fracDec, tryIt];
 }

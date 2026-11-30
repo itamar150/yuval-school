@@ -181,6 +181,7 @@ button.cell { cursor: pointer; }
 .ls-dots { display: flex; gap: 8px; align-items: center; }
 .ls-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--line); }
 .ls-dot.on { background: var(--c-deep); }
+@media (max-width: 220px) { .ls-dots { gap: 3px; min-width: 0; } .ls-dot { flex: 0 1 10px; min-width: 5px; } } /* 200% zoom of a 320 screen: six dots (the compare lesson) must not push the top bar wider than the screen */
 .ls-badge { display: block; width: fit-content; margin: 4px auto 6px; padding: 2px 16px; border-radius: 999px; background: var(--gold); color: var(--ink); font-family: var(--font-head); font-weight: 600; }
 .ls-say { font-size: 1.45rem; font-weight: 600; text-align: center; margin: 0.2em 0 0.5em; }
 .ls-say:focus { outline: none; }
@@ -257,6 +258,15 @@ button.cell { cursor: pointer; }
 .seg-lab { font-family: var(--font-head); font-weight: 600; font-size: 17px; fill: var(--c-deep); }
 .frog-box { fill: none; stroke: none; }
 .frog-box.ok { fill: var(--good-soft); stroke: var(--good); stroke-width: 3; }
+.line-svg.draggable { touch-action: none; cursor: grab; -webkit-tap-highlight-color: transparent; }
+.line-svg:focus { outline: none; }
+.line-svg:focus-visible { outline: 4px solid #ffd54a; outline-offset: 2px; }
+.line-svg[data-pointer]:focus-visible { outline: none; }
+.frog.parked { opacity: 0.85; }
+.frog.parked .frog-box { fill: #fff; stroke: var(--c-deep); stroke-width: 2; stroke-dasharray: 4 3; }
+.frog.drag { cursor: grabbing; filter: drop-shadow(0 3px 2px rgba(31, 42, 82, 0.35)); }
+.fl-row { max-width: 640px; margin: 0 auto; }
+.fl-box { display: grid; place-items: center; cursor: default; }
 .lesson-go { display: block; margin: 12px auto 0; min-width: 140px; }
 
 /* lesson: fraction and decimal side by side */
@@ -285,6 +295,12 @@ button.cell { cursor: pointer; }
 .choco-btn.good { border-color: var(--good); background: var(--good-soft); }
 .choco-btn:focus-visible, .cr-numbtn:focus-visible, .zq:focus-visible, .wd-digit:focus-visible { outline: 4px solid #ffd54a; outline-offset: 2px; }
 .choco-btn .choco-wrap { max-width: none; }
+.fd-side { width: 100%; max-width: 150px; min-height: 44px; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px 8px 10px; border: 3px solid var(--line); border-radius: 16px; background: #fff; color: var(--ink); cursor: pointer; }
+.fd-side.good { border-color: var(--good); background: var(--good-soft); }
+.fd-side:focus-visible { outline: 4px solid #ffd54a; outline-offset: 2px; }
+.fd-side .choco-wrap { max-width: none; }
+.fd-num { font-family: var(--font-head); font-weight: 600; font-size: clamp(1.5rem, 8vw, 2.1rem); line-height: 1.2; min-height: 2.6em; display: grid; place-items: center; }
+.eq-inline { display: inline-flex; align-items: center; gap: 0.3em; unicode-bidi: isolate; white-space: nowrap; vertical-align: middle; }
 .cr-numbtn { min-width: 64px; min-height: 56px; padding: 4px 8px; border: 3px solid var(--line); border-radius: 16px; background: #fff; font-family: var(--font-head); font-weight: 600; font-size: clamp(1.4rem, 7vw, 2rem); color: var(--ink); }
 .cr-numbtn.good { border-color: var(--good); background: var(--good-soft); }
 .nw { background: var(--c-soft); border-radius: 6px; padding: 0 3px; }

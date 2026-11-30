@@ -1,10 +1,18 @@
 // The "number line" lesson (LESSONS-001 section 6): every tick is a tenth, 10 hops from 0 = 1, after 1 we keep going.
 import { h } from './dom.js';
-import { createLine } from './numberLine.js';
+import { createLine, tickX } from './numberLine.js';
 import { fmt } from '../engine/tenths.js';
 import { phrase, TE } from '../engine/words.js';
 import { N } from '../engine/text.js';
 
+const NS = 'http://www.w3.org/2000/svg';
+const svgEl = (tag, attrs, text) => {
+  const el = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  if (text !== undefined) el.textContent = text;
+  return el;
+};
+const pct = (i) => `${((tickX(i) / 400) * 100).toFixed(3)}%`;
 const hops = (n) => (n === 0 ? 'עוד לא קפצה' : n === 1 ? 'קפיצה אחת' : `${N(n)} קפיצות`);
 
 export function lineSteps() {
@@ -12,6 +20,7 @@ export function lineSteps() {
   let moved = false;
   let reached10 = false;
   let past10 = false;
+  const filled = [false, false]; // part C: which of the two empty boxes the frog has filled
 
   /** a line with the frog starting at `start`; keeps `at` in sync; onMove(i) is called after every hop */
   const makeLine = (start, onMove) => {
@@ -73,6 +82,82 @@ export function lineSteps() {
     },
   };
 
+  // part C (QUIZ-003): every tick has a number. The frog hops to the empty box and the box fills (same box style as the lf question)
+  const FILL = [{ from: 3, to: 4, say: () => `${hops(1)} אחרי ${N('0.3')} היא ${N('0.4')}.`, hint: () => `איזו שנתה באה מיד אחרי ${N('0.3')}?` },
+    { from: 10, to: 12, say: () => `${hops(2)} אחרי ${N(1)} הן ${N('1.2')}.`, hint: (i) => `הצפרדע על ${N(fmt(i))}. ספרי ${N(2)} קפיצות אחרי ${N(1)}.` }];
+  const fillStep = {
+    say: 'לכל שנתה יש מספר. איזה מספר חסר?',
+    action: true,
+    mount(ctx) {
+      let phase = filled[0] ? 1 : 0;
+      let ready = false;
+      let busy = false;
+      let line;
+      let onHop = () => {}; // set below, once the boxes exist
+      line = createLine({ mode: 'walk', drag: true, onChange: () => onHop(line.selected) });
+      line.select(filled[1] ? FILL[1].to : FILL[phase].from); // only places the frog: onHop ignores it until ready
+      const root = () => line.svg;
+      const tick = (i) => root().querySelector(`.tick[data-i="${i}"]`);
+      // ticks: the given one lightly marked, the two empty ones tall and coloured, a short connector down to the boxes
+      tick(3).classList.add('lf-tick-hint'); tick(3).setAttribute('y1', 50);
+      const rowEl = h('div', { class: 'lf-row fl-row', dir: 'ltr' });
+      const boxes = FILL.map(({ to }, k) => {
+        const b = h('div', { class: 'lf-box fl-box num', dir: 'ltr', 'data-role': 'box', 'data-k': k, 'data-i': to, 'aria-label': `משבצת ${k + 1}` });
+        const stem = h('span', { class: 'lf-stem', 'data-i': to });
+        for (const n of [stem, b]) n.style.left = pct(to);
+        rowEl.append(stem, b);
+        return b;
+      });
+      const paint = () => {
+        FILL.forEach(({ to }, k) => {
+          const on = k === phase && !filled[k];
+          boxes[k].textContent = filled[k] ? fmt(to) : '';
+          boxes[k].classList.toggle('filled', filled[k]);
+          boxes[k].classList.toggle('good', filled[k]);
+          boxes[k].classList.toggle('active', on);
+          tick(to).classList.toggle('lf-tick-active', on);
+          rowEl.querySelector(`.lf-stem[data-i="${to}"]`).classList.toggle('active', on);
+          root().querySelector(`.lf-conn[data-i="${to}"]`).classList.toggle('active', on);
+        });
+      };
+      // the given number under its tick, and the connectors
+      root().append(svgEl('text', { class: 'seg-lab', x: tickX(3), y: 96, 'text-anchor': 'middle', 'data-role': 'hint' }, fmt(3)));
+      for (const { to } of FILL) {
+        tick(to).classList.add('lf-tick-blank'); tick(to).setAttribute('y1', 44);
+        root().insertBefore(svgEl('line', { class: 'lf-conn blank', 'data-i': to, x1: tickX(to), x2: tickX(to), y1: 70, y2: 110 }), root().querySelector('.frog'));
+      }
+      onHop = (i) => {
+        if (!ready || busy) return;
+        const f = FILL[phase];
+        line.frogOk(false);
+        if (i === f.to) {
+          filled[phase] = true;
+          line.frogOk(true);
+          paint();
+          ctx.fb('good', f.say());
+          if (phase === 0) {
+            busy = true;
+            setTimeout(() => {
+              if (!root().isConnected) return;
+              phase = 1; busy = false;
+              ctx.fb(null);
+              line.frogOk(false);
+              line.select(FILL[1].from);
+              paint();
+            }, 1300);
+          } else ctx.unlock();
+        } else if (i === f.from) ctx.fb(null);
+        else ctx.fb('hint', f.hint(i));
+      };
+      root().insertAdjacentElement('afterend', rowEl);
+      ctx.stage.append(line.el);
+      // the hop above only positioned the frog: from here on every hop counts
+      ready = true;
+      paint();
+      if (filled[1]) { line.frogOk(true); ctx.unlock(); }
+    },
+  };
+
   const tryIt = {
     say: `הקפיצי את הצפרדע ל-${N('1.3')}.`,
     tryIt: true,
@@ -91,5 +176,5 @@ export function lineSteps() {
     },
   };
 
-  return [hopStep, toOne, pastOne, tryIt];
+  return [hopStep, toOne, pastOne, fillStep, tryIt];
 }

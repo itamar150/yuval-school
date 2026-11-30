@@ -140,6 +140,11 @@ const layoutProblems = (item) => page.evaluate((type) => {
     const x = (i) => document.querySelector(`.tick[data-i="${i}"]`).getBoundingClientRect().x;
     if (!(x(0) < x(10) && x(10) < x(20))) out.push('number line order');
   }
+  if (type === 'lp') {
+    const sv = rect('.line-svg'); const fg = rect('.frog');
+    if (sv.height < 44) out.push(`lp touch area ${Math.round(sv.height)}px high`);
+    if (fg.left < sv.left - 0.5 || fg.right > sv.right + 0.5 || fg.top < sv.top - 0.5) out.push('the frog is clipped');
+  }
   if (type === 'lf') {
     const els = [...document.querySelectorAll('.lf-box, .lf-hint, .lf-lab')].map((e) => ({ n: `${e.className.split(' ')[0]}@${e.dataset.i}`, r: e.getBoundingClientRect(), box: e.classList.contains('lf-box') }));
     for (const e of els) {
@@ -659,8 +664,14 @@ const WALKS = {
     await right(3); await pause(300);
     await lessonCheck(`${label} step 3`); await snap(sid, 3, shots);
     await ls.next();
-    await right(13); await click('#lesson-check'); await pause(300);
+    await lessonCheck(`${label} step 4 before`);
+    await right(1); await pause(1600); // the first box fills, then the frog goes to 1
+    await lessonCheck(`${label} step 4 half`);
+    await right(2); await pause(300);
     await lessonCheck(`${label} step 4`); await snap(sid, 4, shots);
+    await ls.next();
+    await right(13); await click('#lesson-check'); await pause(300);
+    await lessonCheck(`${label} step 5`); await snap(sid, 5, shots);
   },
   fractions: async (label, sid, shots) => {
     await lessonCheck(`${label} step 1 before`);
@@ -688,8 +699,12 @@ const WALKS = {
     await click('.choco-btn');
     await lessonCheck(`${label} step 4`); await snap(sid, 4, shots);
     await ls.next();
-    await click('.sign-btn[data-sign="<"]');
+    await lessonCheck(`${label} step 5 before`);
+    await click('.fd-side[data-role="frac"]'); await click('.fd-side[data-role="dec"]');
     await lessonCheck(`${label} step 5`); await snap(sid, 5, shots);
+    await ls.next();
+    await click('.sign-btn[data-sign="<"]');
+    await lessonCheck(`${label} step 6`); await snap(sid, 6, shots);
   },
   between: async (label, sid, shots) => {
     await lessonCheck(`${label} step 1 before`);
@@ -722,9 +737,9 @@ const WALKS = {
 };
 const META = {
   words: { n: 4, say: 'נגעי בספרה משמאל לנקודה.' },
-  line: { n: 4, say: 'כל קפיצה קטנה היא עשירית אחת.' },
+  line: { n: 5, say: 'כל קפיצה קטנה היא עשירית אחת.' },
   fractions: { n: 4, say: 'נגעי בקוביות וראי את שני השמות.' },
-  compare: { n: 5, say: 'נגעי בשוקולד שיש בו יותר.' },
+  compare: { n: 6, say: 'נגעי בשוקולד שיש בו יותר.' },
   between: { n: 4, say: 'מה מסתתר בין 0.2 ל-0.5?' },
   problems: { n: 4, say: "שומעים 'בסך הכול'? שמים הכול ביחד: פלוס!" },
 };
@@ -898,6 +913,45 @@ console.log('line lesson: frog, hops, counter, highlighted 1, try it');
   await right(2);
   eq(await frogAt(), '20', 'line: cannot hop right of 2');
   await ls.next();
+  // QUIZ-003 part C: fill the missing number with the frog (same box style as the lf question)
+  eq(norm(await ls.say()), 'לכל שנתה יש מספר. איזה מספר חסר?', 'line fill step: sentence');
+  eq(await ls.dots(), 'שלב 4 מתוך 5', 'line fill step: dots');
+  ok(await ls.liveHidden(), 'line fill step: no live reading');
+  eq(await frogAt(), '3', 'line fill step: the frog stands on 0.3');
+  eq(await page.$eval('.seg-lab[data-role="hint"]', (e) => e.textContent), '0.3', 'line fill step: the given number is written under its tick');
+  eq(await page.$$eval('.fl-box', (a) => a.map((e) => [e.textContent, e.dataset.i])), [['', '4'], ['', '12']], 'line fill step: two empty boxes, under 0.4 and 1.2');
+  ok(await page.$$eval('.fl-box', (a) => a.every((e) => e.classList.contains('lf-box') && e.classList.contains('num') && e.getAttribute('dir') === 'ltr')), 'line fill step: the boxes use the lf box style');
+  eq(await page.$$eval('.fl-box', (a) => a.map((e) => getComputedStyle(e).borderTopStyle)), ['solid', 'dashed'], 'line fill step: the active box is solid, the waiting one dashed (as in lf)');
+  await ltrOrder(['.fl-box[data-k="0"]', '.fl-box[data-k="1"]'], 'line fill step: the boxes run left to right');
+  ok(await ls.nextOff(), 'line fill step: locked');
+  await left(1);
+  eq([await frogAt(), await ls.fb()], ['2', 'איזו שנתה באה מיד אחרי 0.3?'], 'line fill step: a wrong hop gets a hint');
+  eq(await page.$$eval('.fl-box', (a) => a.map((e) => e.textContent)), ['', ''], 'line fill step: boxes stay empty');
+  await right(1);
+  ok(!(await ls.hasFb()), 'line fill step: no message back on the given tick');
+  {
+    const sv = await (await page.$('.line-svg')).boundingBox();
+    const X = (i) => sv.x + ((20 + i * 18) / 400) * sv.width;
+    await page.mouse.move(X(3), sv.y + sv.height * 0.6); await page.mouse.down();
+    await page.mouse.move(X(4) + 2, sv.y + sv.height * 0.6, { steps: 4 });
+    await page.mouse.up(); await pause(320);
+  }
+  eq([await frogAt(), await page.$eval('.fl-box[data-k="0"]', (e) => e.textContent), await ls.fb()], ['4', '0.4', 'קפיצה אחת אחרי 0.3 היא 0.4.'], 'line fill step: a drag to 0.4 fills the first box');
+  ok(await page.$eval('.fl-box[data-k="0"]', (e) => e.classList.contains('good')), 'line fill step: the filled box is green');
+  ok(await page.$eval('.frog-box', (e) => e.classList.contains('ok')), 'line fill step: green frame on the frog');
+  ok(await ls.nextOff(), 'line fill step: still locked after the first box');
+  await pause(1500);
+  eq(await frogAt(), '10', 'line fill step: the frog moves to 1 for the second box');
+  ok(!(await ls.hasFb()), 'line fill step: message cleared for the second box');
+  await right(1);
+  eq([await frogAt(), await ls.fb()], ['11', 'הצפרדע על 1.1. ספרי 2 קפיצות אחרי 1.'], 'line fill step: second box, wrong hop hint');
+  await right(1); await pause(300);
+  eq([await frogAt(), await page.$eval('.fl-box[data-k="1"]', (e) => e.textContent), await ls.fb()], ['12', '1.2', '2 קפיצות אחרי 1 הן 1.2.'], 'line fill step: the second box fills');
+  ok(!(await ls.nextOff()), 'line fill step: unlocked after both boxes');
+  await ls.prev(); await ls.next();
+  eq([await frogAt(), await page.$$eval('.fl-box', (a) => a.map((e) => e.textContent))], ['12', ['0.4', '1.2']], 'line fill step: coming back keeps both boxes');
+  ok(!(await ls.nextOff()), 'line fill step: stays unlocked');
+  await ls.next();
   eq(await frogAt(), '0', 'line try-it: the frog starts on 0');
   ok(await ls.liveHidden(), 'line try-it: no live reading');
   eq(norm(await ls.say()), 'הקפיצי את הצפרדע ל-1.3.', 'line try-it sentence');
@@ -1016,6 +1070,32 @@ console.log('compare lesson: crocodile mouth, order measured by x');
   await click('.choco-btn');
   eq(await ls.fb(), '1.0 זה שלם אחד ו-0 עשיריות.', 'compare step 4: reveal');
   await ls.next();
+  {
+    // QUIZ-003 part B: a fraction and a decimal that are the same number, two chocolates
+    const fbPlain = () => page.$eval('.ls-fb', (el) => { const c = el.cloneNode(true); c.querySelectorAll('.frac-wrap').forEach((f) => f.replaceWith(f.dataset.plain)); return c.textContent.replace(/\s+/g, ' ').trim(); });
+    const lit = () => page.$$eval('.fd-side', (a) => a.map((e) => [e.dataset.role, e.querySelectorAll('.cell.on').length]));
+    eq(norm(await ls.say()), 'שבר ומספר עשרוני יכולים להיות אותו מספר.', 'compare fraction step: sentence');
+    eq(await ls.dots(), 'שלב 5 מתוך 6', 'compare fraction step: dots');
+    eq(await lit(), [['frac', 0], ['dec', 0]], 'compare fraction step: two empty chocolates');
+    eq(await page.$eval('.fd-side[data-role="frac"] .frac-wrap', (e) => e.dataset.plain), '6/10', 'compare fraction step: the fraction is 6/10');
+    ok(await page.evaluate(() => { const n = document.querySelector('.fd-side .frac-n').getBoundingClientRect(); const d = document.querySelector('.fd-side .frac-d').getBoundingClientRect(); return n.y < d.y; }), 'compare fraction step: the fraction is stacked');
+    eq(await stageText('.fd-side[data-role="dec"] .fd-num'), '0.6', 'compare fraction step: the decimal is 0.6');
+    await ltrOrder(['.fd-side[data-role="frac"]', '.cr-slot', '.fd-side[data-role="dec"]'], 'compare fraction step: fraction, =, decimal run left to right');
+    ok(await ls.nextOff(), 'compare fraction step: locked');
+    await click('.fd-side[data-role="frac"]');
+    eq(await lit(), [['frac', 6], ['dec', 0]], 'compare fraction step: touching the fraction colours 6 cubes of its chocolate');
+    eq(await fbPlain(), '6/10: 6 עשיריות.', 'compare fraction step: message after the fraction');
+    ok(await ls.nextOff(), 'compare fraction step: still locked after one');
+    await click('.fd-side[data-role="dec"]');
+    eq(await lit(), [['frac', 6], ['dec', 6]], 'compare fraction step: touching the decimal colours 6 cubes of its chocolate');
+    eq(await fbPlain(), 'אותה כמות! לכן 6/10 = 0.6.', 'compare fraction step: same amount');
+    ok(await page.$eval('.cr-slot', (e) => e.classList.contains('good')), 'compare fraction step: the = circle is green');
+    ok(!(await ls.nextOff()), 'compare fraction step: unlocked after both');
+    await ls.prev(); await ls.prev(); await ls.next(); await ls.next();
+    eq(await lit(), [['frac', 6], ['dec', 6]], 'compare fraction step: coming back keeps both coloured');
+    ok(!(await ls.nextOff()), 'compare fraction step: stays unlocked');
+    await ls.next();
+  }
   await ltrOrder(['[data-role="left"]', '[data-role="circle"]', '[data-role="right"]'], 'compare try-it: 0.4, circle, 0.9 left to right');
   await click('.sign-btn[data-sign=">"]');
   eq(await ls.fb(), 'הפה פונה אל הגדול. מי גדול, 0.4 או 0.9?', 'compare try-it: > hint');
@@ -1247,7 +1327,12 @@ console.log('a deliberate mistake in every kind of question: hint, then the answ
       ok(await has('#next'), `next button after reveal (${item.type})`);
       await checkScreen(`reveal ${item.type}`, item);
       if (item.type === 'pic-color') eq((await page.$$('.cell.sol')).length, item.t, 'green frame on the right cells');
-      if (item.type === 'lp') ok(await has('[data-role="solution"]'), 'the right tick is shown');
+      if (item.type === 'lp') {
+        ok(await has('[data-role="solution"]'), 'the right tick is shown');
+        eq(await frogAt(), String(item.t), 'lp solution: the frog hops to the right tick');
+        ok(await page.$eval('.frog-box', (e) => e.classList.contains('ok')), 'lp solution: green frame on the frog');
+        eq(await page.$$eval('.tick.hl', (a) => a.map((t) => t.dataset.i)), [String(item.t)], 'lp solution: the right tick is green');
+      }
       if (item.type === 'lf') eq(await page.$$eval('.lf-box.good', (a) => a.map((b) => b.textContent)), solution(item), 'lf: every box shows the solution in green');
     }
     if (item.type === 'problem') { // second part: wrong sentence
@@ -1495,6 +1580,161 @@ console.log('QUIZ-002: fraction against decimal in the compare station');
 await page.goto(BASE, { waitUntil: 'networkidle2' });
 await page.setViewport(phone);
 
+console.log('lp question (QUIZ-003): a frog on the line - drag with mouse and touch, tap, arrows, long press, keyboard, snap, check off until placed');
+{
+  const lpShot = (n) => page.screenshot({ path: new URL(n + '.png', SHOTS).pathname.replace(/^\/(\w:)/, '$1') });
+  const state = () => page.evaluate(() => {
+    const f = document.querySelector('.frog');
+    return { sel: document.querySelector('.line-svg').getAttribute('data-selected'), parked: f.classList.contains('parked'), drag: f.classList.contains('drag'), hl: [...document.querySelectorAll('.tick.hl')].map((t) => t.dataset.i), checkOff: document.querySelector('#check')?.disabled };
+  });
+  const geo = async () => {
+    await page.$eval('.line-svg', (e) => e.scrollIntoView({ block: 'center' }));
+    const sv = await (await page.$('.line-svg')).boundingBox();
+    return { sv, X: (i) => sv.x + ((20 + i * 18) / 400) * sv.width, Y: sv.y + sv.height * 0.6, step: (18 / 400) * sv.width };
+  };
+  const open = async (w, hgt) => {
+    await page.setViewport({ ...phone, width: w, height: hgt });
+    await page.goto(BASE, { waitUntil: 'networkidle2' });
+    await startStation('line', '#start-sheet');
+  };
+  const item0 = worksheetRound('line')[0];
+  const sheetLp = worksheetRound('line').filter((i) => i.type === 'lp');
+  ok(sheetLp.length === 16 && item0.t === 5, 'the sheet line station starts with lp items (t=5 first)');
+  const frogInside = () => page.evaluate(() => { const sv = document.querySelector('.line-svg').getBoundingClientRect(); const f = document.querySelector('.frog').getBoundingClientRect(); return f.left >= sv.left - 0.5 && f.right <= sv.right + 0.5 && f.top >= sv.top - 0.5 && f.bottom <= sv.bottom + 0.5; });
+
+  for (const [name, w, hgt] of [['390', 390, 800], ['320', 320, 640], ['820', 820, 1180]]) {
+    await open(w, hgt);
+    let g = await geo();
+    // before placing: the frog waits off the line, check is off
+    let st = await state();
+    ok(st.parked && st.sel === null && st.checkOff, name + ': the frog waits off the line and check is off');
+    ok(await page.$eval('.frog', (f) => f.getBoundingClientRect().bottom) < await page.$eval('.tick[data-i="10"]', (t) => t.getBoundingClientRect().top), name + ': the waiting frog is above the line');
+    eq(await text('[data-role="chip"]'), '0.5', name + ': the number to place is written on top');
+    eq(await page.$$eval('.line-svg .mk', (a) => a.length), 0, name + ': no marker and no line from the chip');
+    ok(g.sv.height >= 44, name + ': the touch area is at least 44px high (' + Math.round(g.sv.height) + ')');
+    eq(await page.$eval('.line-svg', (e) => getComputedStyle(e).touchAction), 'none', name + ': touch-action none on the line');
+    await checkScreen('lp before ' + name, item0);
+    if (w !== 820) await lpShot('quiz003-lp-before-' + name);
+    // drag with the mouse from the frog's side: the nearest tick lights up, the frog follows
+    await page.mouse.move(g.X(0), g.Y); await page.mouse.down();
+    await page.mouse.move(g.X(7) + 0.3 * g.step, g.Y, { steps: 6 });
+    st = await state();
+    ok(st.drag && st.hl.length === 1 && st.hl[0] === '7' && st.sel === null && st.checkOff, name + ': while dragging the nearest tick (7) is lit, nothing is placed yet: ' + JSON.stringify(st));
+    if (w !== 820) await lpShot('quiz003-lp-drag-' + name);
+    await page.mouse.up(); await pause(320);
+    st = await state();
+    ok(st.sel === '7' && st.hl.length === 0 && !st.drag && !st.checkOff && !st.parked, name + ': release snaps to tick 7, the light goes off, check is on: ' + JSON.stringify(st));
+    // the frog is never clipped at 0 and at 2
+    await page.mouse.click(g.X(0), g.Y); await pause(320);
+    ok((await state()).sel === '0' && await frogInside(), name + ': the frog on 0 is not clipped');
+    await page.mouse.click(g.X(20), g.Y); await pause(320);
+    ok((await state()).sel === '20' && await frogInside(), name + ': the frog on 2 is not clipped');
+    await checkScreen('lp at 2 ' + name, item0);
+    // a tap hops to the nearest tick; check right
+    await page.mouse.click(g.X(5), g.Y); await pause(320);
+    eq((await state()).sel, '5', name + ': a tap hops to the nearest tick');
+    await click('#check'); await page.waitForSelector('.fb.good'); await pause(300);
+    st = await state();
+    ok(st.hl.length === 1 && st.hl[0] === '5', name + ': a right answer turns its tick green');
+    ok(await page.$eval('.frog-box', (e) => e.classList.contains('ok')), name + ': a right answer gives the frog a green frame');
+    await checkScreen('lp correct ' + name, item0);
+    if (w !== 820) await lpShot('quiz003-lp-correct-' + name);
+    // locked after the answer
+    await page.mouse.move(g.X(5), g.Y); await page.mouse.down(); await page.mouse.move(g.X(1), g.Y, { steps: 4 }); await page.mouse.up(); await pause(300);
+    eq((await state()).sel, '5', name + ': after the answer the frog cannot be moved');
+  }
+
+  // the detailed interaction suite at 390
+  await open(390, 800);
+  {
+    let g = await geo();
+    const dragTo = async (from, toX) => { await page.mouse.move(g.X(from), g.Y); await page.mouse.down(); await page.mouse.move(Math.max(1, Math.min(388, toX)), g.Y, { steps: 5 }); await page.mouse.up(); await pause(300); };
+    await dragTo(0, g.X(9) - 0.3 * g.step);
+    eq((await state()).sel, '9', 'mouse: released between 8 and 9 (closer to 9) snaps to 9');
+    await dragTo(9, g.X(2) + 0.3 * g.step);
+    eq((await state()).sel, '2', 'mouse: released between 2 and 3 (closer to 2) snaps to 2');
+    await dragTo(2, g.sv.x - 40);
+    eq((await state()).sel, '0', 'mouse: dragged past the left end snaps to 0');
+    await dragTo(0, g.sv.x + g.sv.width + 40);
+    eq((await state()).sel, '20', 'mouse: dragged past the right end snaps to 2');
+    // a drag may start anywhere on the line, not only on the frog
+    await dragTo(13, g.X(16));
+    eq((await state()).sel, '16', 'mouse: a drag that starts away from the frog works');
+    // touch: drag and tap
+    await page.touchscreen.touchStart(g.X(8), g.Y);
+    await page.touchscreen.touchMove(g.X(3) + 2, g.Y);
+    let st = await state();
+    ok(st.drag && st.hl.join() === '3', 'touch: dragging lights the nearest tick (3): ' + JSON.stringify(st));
+    await page.touchscreen.touchEnd(); await pause(300);
+    eq((await state()).sel, '3', 'touch: release snaps to 3');
+    await page.touchscreen.tap(g.X(15), g.Y); await pause(300);
+    eq((await state()).sel, '15', 'touch: a tap hops to 15');
+    // arrows
+    await click('.arrow-btn[data-dir="right"]'); eq((await state()).sel, '16', 'arrow right: one tick');
+    await clickN('.arrow-btn[data-dir="left"]', 2); eq((await state()).sel, '14', 'arrow left x2: two ticks');
+    await clickN('.arrow-btn[data-dir="left"]', 16); eq((await state()).sel, '0', 'arrow left stops at 0');
+    await clickN('.arrow-btn[data-dir="right"]', 22); eq((await state()).sel, '20', 'arrow right stops at 2');
+    // keyboard: the line is a slider
+    eq(await page.$eval('.line-svg', (e) => [e.getAttribute('role'), e.getAttribute('tabindex')]), ['slider', '0'], 'keyboard: the line is a focusable slider');
+    await page.evaluate(() => document.querySelector('.line-svg').focus());
+    await page.keyboard.press('ArrowLeft'); eq((await state()).sel, '19', 'keyboard: left arrow = one tick left');
+    for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowRight');
+    eq((await state()).sel, '20', 'keyboard: right arrow, stops at 2');
+    await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowLeft');
+    eq((await state()).sel, '18', 'keyboard: two lefts from 2 = 18');
+    // long press on an arrow repeats, release stops
+    await page.mouse.click(g.X(0), g.Y); await pause(300);
+    const rb = await (await page.$('.arrow-btn[data-dir="right"]')).boundingBox();
+    await page.mouse.move(rb.x + rb.width / 2, rb.y + rb.height / 2); await page.mouse.down();
+    await pause(1370);
+    await page.mouse.up();
+    const held = Number((await state()).sel);
+    ok(held >= 4 && held <= 8, 'long press on the right arrow repeats (about every 180ms after 400ms): reached ' + held);
+    await pause(500);
+    eq(Number((await state()).sel), held, 'the repeat stops on release');
+    await page.mouse.click(rb.x + rb.width / 2, rb.y + rb.height / 2); await pause(100);
+    eq(Number((await state()).sel), held + 1, 'a short tap is exactly one hop');
+    // check stays off after a hint until the answer changes (and round.js still works with the frog)
+    const wrongTick = item0.t + 2;
+    await page.mouse.click(g.X(wrongTick), g.Y); await pause(300);
+    await click('#check'); await page.waitForSelector('.fb.hint');
+    ok(await page.$eval('#check', (b) => b.disabled), 'lp: check is off after the hint');
+    await page.evaluate(() => document.querySelector('.line-svg').focus());
+    await page.keyboard.press('ArrowLeft'); await pause(100);
+    ok(!(await page.$eval('#check', (b) => b.disabled)), 'lp: a keyboard move turns check on again');
+  }
+
+  // the arrows from off the line: right = 0.1, left = 0
+  for (const [dir, want] of [['right', '1'], ['left', '0']]) {
+    await open(390, 800);
+    await click('.arrow-btn[data-dir="' + dir + '"]');
+    const st = await state();
+    ok(st.sel === want && !st.parked && !st.checkOff, 'off the line, the ' + dir + ' arrow puts the frog on tick ' + want + ': ' + JSON.stringify(st));
+  }
+  for (const [key, want] of [['ArrowRight', '1'], ['ArrowLeft', '0']]) {
+    await open(390, 800);
+    await page.evaluate(() => document.querySelector('.line-svg').focus());
+    await page.keyboard.press(key);
+    eq((await state()).sel, want, 'off the line, ' + key + ' puts the frog on tick ' + want);
+  }
+  // reduced motion: no hop animation; normal motion: a hop animation exists right after a tap
+  await open(390, 800);
+  {
+    const g = await geo();
+    await page.mouse.click(g.X(8), g.Y);
+    ok(await page.evaluate(() => document.querySelector('.frog').getAnimations().length) >= 1, 'normal motion: the tap makes the frog hop (animation)');
+    await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+    await pause(320);
+    await page.mouse.click(g.X(12), g.Y);
+    eq(await page.evaluate(() => document.querySelector('.frog').getAnimations().length), 0, 'reduced motion: the frog does not animate');
+    await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
+  }
+  // practice round: the same widget, destroyed cleanly when the round is left (no page errors)
+  await go('#/');
+  await page.waitForSelector('.stations');
+  await page.setViewport(phone);
+}
+
 console.log('mock test');
 {
   await page.goto(BASE + '?seed=900', { waitUntil: 'networkidle2' });
@@ -1511,6 +1751,7 @@ console.log('mock test');
       for (let p = 0; p < item.phases; p += 1) {
         const ans = wrongIt && p === 0 ? wrongFor(item, 0) : solution(item, p);
         await enter(item, ans, p);
+        if (item.type === 'lp' && !wrongIt) eq(await frogAt(), String(ans), 'mock lp: the frog stands on the answer tick');
         await click('#check');
         if (p + 1 < item.phases) await page.waitForSelector('.part2:not([hidden]) .opt', { visible: true });
       }

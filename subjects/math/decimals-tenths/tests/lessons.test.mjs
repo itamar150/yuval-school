@@ -15,10 +15,10 @@ test('every station has its own lesson, and nothing else has one', () => {
   assert.equal(hasLesson('toString'), false);
 });
 
-test('a lesson is 4-5 steps: sentence, mount(), exactly one try-it step and it is last, steps with an action are marked', () => {
+test('a lesson is 4-6 steps: sentence, mount(), exactly one try-it step and it is last, steps with an action are marked', () => {
   for (const [id, make] of Object.entries(LESSONS)) {
     const steps = make();
-    assert.ok(steps.length >= 4 && steps.length <= 5, `${id}: ${steps.length} steps`);
+    assert.ok(steps.length >= 4 && steps.length <= 6, `${id}: ${steps.length} steps`);
     steps.forEach((st, i) => {
       assert.equal(typeof st.say, 'string', `${id}#${i + 1} say`);
       assert.ok(st.say.length > 5, `${id}#${i + 1} say is empty`);

@@ -96,9 +96,10 @@ export function createWidget(item, ctx) {
         el: line.el,
         get: () => line.selected,
         ready: () => line.selected !== null,
-        lock: (b) => line.lock(b),
+        // a right answer: the lock turns the tick and the frog frame green; a wrong one is locked as is, then showSolution hops the frog to the right tick
+        lock: (b) => { line.lock(b); if (b && line.selected === item.t) line.showFrogAt(item.t); },
         showSolution: () => line.showSolution(),
-        destroy() {},
+        destroy: () => line.destroy(),
       };
     }
     case 'cmp': {
