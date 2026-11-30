@@ -81,31 +81,48 @@ test('tiles: exactly 2 distractors, correct words all present, a distractor neve
   }
 });
 
-test('distractor rules (masculine tenths, feminine whole, 0.8, W=0)', () => {
-  assert.deepEqual(distractors(3), { a: 'שלושה', b: 'אפס' });
-  assert.deepEqual(distractors(14), { a: 'וארבעה', b: 'אחת' });
-  assert.deepEqual(distractors(12), { a: 'ושניים', b: 'אחת' });
-  assert.deepEqual(distractors(1), { a: 'אחד', b: 'אפס' });
-  assert.deepEqual(distractors(11), { a: 'אחד', b: 'אחת' });
-  assert.deepEqual(distractors(28), { a: 'עשירית', b: 'שתיים' });
-  assert.deepEqual(distractors(8), { a: 'עשירית', b: 'אפס' });
-  assert.deepEqual(distractors(59), { a: 'ותשעה', b: 'חמש' });
-  assert.deepEqual(distractors(36), { a: 'ושישה', b: 'שלוש' });
+test('distractors are counting mistakes in the right grammatical form, never the other gender of a right word', () => {
+  const pick = (t) => { const { a, b } = distractors(t); return { a, b }; };
+  assert.deepEqual(pick(25), { a: 'שלושה', b: 'ושש' });
+  assert.deepEqual(pick(3), { a: 'שניים', b: 'ארבע' });
+  assert.deepEqual(pick(1), { a: 'שניים', b: 'שלוש' });
+  assert.deepEqual(pick(11), { a: 'שניים', b: 'ושלוש' });
+  assert.deepEqual(pick(29), { a: 'שלושה', b: 'וארבע' });
+  assert.deepEqual(pick(59), { a: 'שישה', b: 'ושתי' });
+  // every form (masculine and feminine, with and without 'ו') of each digit
+  const FORMS = {
+    1: ['אחד', 'אחת'], 2: ['שניים', 'שתיים', 'שתי'], 3: ['שלושה', 'שלוש'], 4: ['ארבעה', 'ארבע'], 5: ['חמישה', 'חמש'],
+    6: ['שישה', 'שש'], 7: ['שבעה', 'שבע'], 8: ['שמונה'], 9: ['תשעה', 'תשע'],
+  };
+  const digitOf = (w) => Number(Object.keys(FORMS).find((k) => FORMS[k].includes(w.replace(/^ו/, ''))));
+  for (let t = 1; t <= 59; t += 1) {
+    if (t % 10 === 0) continue;
+    const W = Math.floor(t / 10), d = t % 10;
+    const { a, b, wholeCount, tenthCount } = distractors(t);
+    assert.equal(digitOf(a), wholeCount, `t=${t} a=${a}`);
+    assert.equal(digitOf(b), tenthCount, `t=${t} b=${b}`);
+    for (const n of [wholeCount, tenthCount]) assert.ok(n !== W && n !== d, `t=${t}: ${n} is a digit of the number`);
+    assert.notEqual(wholeCount, tenthCount, `t=${t}`);
+    assert.equal(b.startsWith('ו'), W > 0, `t=${t} b=${b}`);
+  }
 });
 
-test('diagnosis for each kind of mistake', () => {
+test('diagnosis talks about the digits, never about grammar', () => {
   const d = (t, seq) => textOf(diagnoseWords(t, seq).html);
   assert.equal(diagnoseWords(3, wordsOf(3)).ok, true);
-  assert.equal(d(3, ['אפס', 'שלוש', 'עשיריות']), "כשאין שלמים לא אומרים 'אפס שלמים'. למשל 0.3 קוראים: שלוש עשיריות.");
-  assert.equal(d(3, ['שלושה', 'עשיריות']), 'עשירית היא מילה בלשון נקבה, ולכן אומרים שלוש עשיריות.');
-  assert.equal(d(14, ['שלם', 'אחד', 'וארבעה', 'עשיריות']), 'עשירית היא מילה בלשון נקבה, ולכן אומרים ארבע עשיריות.');
-  assert.equal(d(23, ['שתיים', 'שלמים', 'ושלוש', 'עשיריות']), 'שלם הוא מילה בלשון זכר, ולכן אומרים שניים שלמים.');
-  assert.equal(d(8, ['שמונה', 'עשירית']), 'כשיש יותר מעשירית אחת אומרים עשיריות: שתי עשיריות, שלוש עשיריות…');
+  assert.equal(d(25, ['שלושה', 'שלמים', 'וחמש', 'עשיריות']), 'משמאל לנקודה יש 2, ולכן אומרים שניים שלמים.');
+  assert.equal(d(25, ['שניים', 'שלמים', 'ושש', 'עשיריות']), 'מימין לנקודה יש 5, ולכן אומרים חמש עשיריות.');
+  assert.equal(d(3, ['שניים', 'שלוש', 'עשיריות']), 'משמאל לנקודה יש 0, אז אין שלמים. מתחילים ישר מהעשיריות.');
+  assert.equal(d(3, ['ארבע', 'עשיריות']), 'מימין לנקודה יש 3, ולכן אומרים שלוש עשיריות.');
   assert.equal(d(14, ['וארבע', 'עשיריות', 'שלם', 'אחד']), "קודם אומרים את השלמים, ואחר כך 'ו' ואת העשיריות.");
   assert.equal(d(14, ['שלם', 'אחד']), "קודם אומרים את השלמים, ואחר כך 'ו' ואת העשיריות.");
-  // duplicates (1.1): a swap that keeps the same texts in the wrong place is still diagnosed
-  assert.match(d(11, ['שלם', 'אחת', 'ועשירית', 'אחת']), /שלם הוא מילה בלשון זכר/);
-  assert.match(d(11, ['שלם', 'אחד', 'ועשירית', 'אחד']), /בלשון נקבה/);
+  for (let t = 1; t <= 59; t += 1) {
+    if (t % 10 === 0) continue;
+    const { a, b } = distractors(t);
+    for (const row of [[a, ...wordsOf(t).slice(1)], [b], wordsOf(t).slice().reverse()]) {
+      assert.doesNotMatch(d(t, row), /לשון|זכר|נקבה/, `t=${t}`);
+    }
+  }
 });
 
 test('digit reversal: d.W instead of W.d', () => {

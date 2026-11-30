@@ -6,10 +6,8 @@ export const TE = {
   1: 'עשירית אחת', 2: 'שתי עשיריות', 3: 'שלוש עשיריות', 4: 'ארבע עשיריות', 5: 'חמש עשיריות',
   6: 'שש עשיריות', 7: 'שבע עשיריות', 8: 'שמונה עשיריות', 9: 'תשע עשיריות',
 };
-// the tenths number word, written in the masculine (wrong) form
-const MASC = { 1: 'אחד', 2: 'שניים', 3: 'שלושה', 4: 'ארבעה', 5: 'חמישה', 6: 'שישה', 7: 'שבעה', 9: 'תשעה' };
-// the whole number word, written in the feminine (wrong) form
-const FEM_WHOLE = { 1: 'אחת', 2: 'שתיים', 3: 'שלוש', 4: 'ארבע', 5: 'חמש' };
+// number words for counting wholes (2..9), used for the wrong-count tile
+const WHOLE_NUM = { 2: 'שניים', 3: 'שלושה', 4: 'ארבעה', 5: 'חמישה', 6: 'שישה', 7: 'שבעה', 8: 'שמונה', 9: 'תשעה' };
 
 const split = (t) => ({ W: Math.floor(t / 10), d: t % 10 });
 
@@ -19,26 +17,30 @@ export function phrase(t) {
 }
 export const wordsOf = (t) => phrase(t).split(' ');
 
-/** index of the number word of the whole part / of the tenths part inside wordsOf(t) */
-function positions(t) {
-  const { W, d } = split(t);
-  const wholeIdx = W === 0 ? -1 : W === 1 ? 1 : 0;
-  const wholeLen = W > 0 ? 2 : 0;
-  const tenthIdx = d === 0 ? -1 : d === 1 ? wholeLen + 1 : wholeLen;
-  return { wholeIdx, tenthIdx, lastIdx: wholeLen + (d === 0 ? 0 : 2) - 1 };
+/** Next digit in 2..9 after `from` that is not in `avoid` (wraps around). */
+function nextDigit(from, avoid) {
+  let x = Math.max(2, from);
+  for (let i = 0; i < 8; i += 1) {
+    if (x > 9) x = 2;
+    if (!avoid.includes(x)) return x;
+    x += 1;
+  }
+  throw new Error('no digit');
 }
 
-/** The two wrong tiles: a = wrong gender / form of the tenths, b = wrong form of the whole (or "אפס"). */
+/**
+ * The two wrong tiles. They are counting mistakes only, never Hebrew grammar:
+ * a = a whole-number word for the wrong count, b = a tenths-number word for the wrong count.
+ * Both are written in the right grammatical form, and neither count is a digit of the number,
+ * so no wrong tile is just the other gender of a right word.
+ */
 export function distractors(t) {
   const { W, d } = split(t);
-  const words = wordsOf(t);
-  const pos = positions(t);
-  let a;
-  if (d === 0) a = W === 1 ? 'שלמים' : 'שלם';
-  else if (d === 8) a = 'עשירית';
-  else a = (words[pos.tenthIdx].startsWith('ו') && d !== 1 ? 'ו' : '') + MASC[d];
-  const b = W >= 1 ? FEM_WHOLE[W] : 'אפס';
-  return { a, b };
+  const x = nextDigit(W + 1, [W, d]);
+  const y = nextDigit(d + 1, [W, d, x]);
+  const a = WHOLE_NUM[x];
+  const b = (W > 0 ? 'ו' : '') + TE[y].split(' ')[0];
+  return { a, b, wholeCount: x, tenthCount: y };
 }
 
 /** Tiles for building the number in words: the correct words plus 2 wrong ones, shuffled. */
@@ -49,34 +51,20 @@ export function makeTiles(t, rng) {
   return { tiles: texts.map((text, i) => ({ id: i, text })), correct, distractors: { a, b } };
 }
 
-const count = (arr, x) => arr.filter((y) => y === x).length;
-
 /** Checks the row (array of texts). Returns { ok: true } or { ok: false, reason, html }. */
 export function diagnoseWords(t, row) {
   const correct = wordsOf(t);
   if (row.length === correct.length && row.every((x, i) => x === correct[i])) return { ok: true };
   const { W, d } = split(t);
   const { a, b } = distractors(t);
-  const pos = positions(t);
-  // a distractor is "used" if the row has more copies of its text than the correct row, or it sits in the slot it replaces
-  const used = (text, idx) => count(row, text) > count(correct, text) || (idx >= 0 && row[idx] === text && correct[idx] !== text);
   const fail = (reason, html) => ({ ok: false, reason, html });
-  if (W === 0 && row.includes('אפס')) {
-    return fail('zero', `כשאין שלמים לא אומרים 'אפס שלמים'. למשל ${N('0.3')} קוראים: שלוש עשיריות.`);
+  if (row.includes(a)) {
+    return fail('whole-count', W === 0
+      ? `משמאל לנקודה יש ${N('0')}, אז אין שלמים. מתחילים ישר מהעשיריות.`
+      : `משמאל לנקודה יש ${N(String(W))}, ולכן אומרים ${WH[W]}.`);
   }
-  if (d > 0 && d !== 8 && used(a, pos.tenthIdx)) {
-    return fail('masc', `עשירית היא מילה בלשון נקבה, ולכן אומרים ${TE[d]}.`);
-  }
-  if (W >= 1 && used(b, pos.wholeIdx)) {
-    return fail('fem-whole', `שלם הוא מילה בלשון זכר, ולכן אומרים ${WH[W]}.`);
-  }
-  if (d === 8 && used(a, pos.lastIdx)) {
-    return fail('singular', 'כשיש יותר מעשירית אחת אומרים עשיריות: שתי עשיריות, שלוש עשיריות…');
-  }
-  if (d === 0 && used(a, pos.lastIdx)) {
-    return fail('whole-plural', W === 1
-      ? 'כשיש שלם אחד אומרים "שלם אחד", לא "שלמים".'
-      : `כשיש יותר משלם אחד אומרים "שלמים": ${WH[W]}.`);
+  if (row.includes(b)) {
+    return fail('tenth-count', `מימין לנקודה יש ${N(String(d))}, ולכן אומרים ${TE[d]}.`);
   }
   return fail('order', "קודם אומרים את השלמים, ואחר כך 'ו' ואת העשיריות.");
 }
