@@ -119,6 +119,7 @@ export function runRound({ items, mode, root, onFinish, onExit }) {
       showNext();
     } else if (attempts === 0) {
       attempts = 1; itemFirstTry = false;
+      widget.markResult?.(r); // lets a multi-part widget colour the right and the wrong parts
       feedback('hint', hint(item, answer, phase), h('span', { class: 'try-again' }, 'נסי שוב.'));
       busy = false; updateCheck();
     } else {

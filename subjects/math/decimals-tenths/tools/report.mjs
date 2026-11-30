@@ -32,8 +32,8 @@ const stats = await page.evaluate(async () => {
   const { h } = await import(base + 'ui/dom.js');
 
   const wrongFor = (item, p) => E.wrongAnswers(item, p).find((a) => !(Array.isArray(a) && a.length === 0));
-  const TYPES = ['w2n', 'n2w', 'pic-id', 'pic-color', 'lp', 'lr', 'd2f', 'f2d', 'cmp', 'between', 'problem'];
-  const TYPE_NAME = { w2n: 'מילים ⇒ מספר', n2w: 'מספר ⇒ מילים', 'pic-id': 'זיהוי ציור', 'pic-color': 'צביעה', lp: 'מיקום על הישר', lr: 'קריאת נקודה בישר', d2f: 'עשרוני ⇒ שבר', f2d: 'שבר ⇒ עשרוני', cmp: 'השוואה', between: 'מספר באמצע', problem: 'בעיה מילולית' };
+  const TYPES = ['w2n', 'n2w', 'pic-id', 'pic-color', 'lp', 'lr', 'lf', 'd2f', 'f2d', 'cmp', 'between', 'problem'];
+  const TYPE_NAME = { w2n: 'מילים ⇒ מספר', n2w: 'מספר ⇒ מילים', 'pic-id': 'זיהוי ציור', 'pic-color': 'צביעה', lp: 'מיקום על הישר', lr: 'קריאת נקודה בישר', lf: 'השלמת מספרים חסרים בישר', d2f: 'עשרוני ⇒ שבר', f2d: 'שבר ⇒ עשרוני', cmp: 'השוואה', between: 'מספר באמצע', problem: 'בעיה מילולית' };
   let count = 0;
 
   const entry = (item, source) => {
@@ -76,7 +76,7 @@ const stats = await page.evaluate(async () => {
 
   // 2. generators
   main.append(h('h1', { class: 'rp-head' }, 'חלק 2: 10 פריטים מכל מחולל'));
-  const stationOf = { w2n: 'words', n2w: 'words', 'pic-id': 'pictures', 'pic-color': 'pictures', lp: 'line', lr: 'line', d2f: 'fractions', f2d: 'fractions', cmp: 'compare', between: 'between', problem: 'problems' };
+  const stationOf = { w2n: 'words', n2w: 'words', 'pic-id': 'pictures', 'pic-color': 'pictures', lp: 'line', lr: 'line', lf: 'line', d2f: 'fractions', f2d: 'fractions', cmp: 'compare', between: 'between', problem: 'problems' };
   const generated = {};
   for (const type of TYPES) {
     main.append(h('h2', { class: 'rp-head' }, `מחולל: ${TYPE_NAME[type]}`));

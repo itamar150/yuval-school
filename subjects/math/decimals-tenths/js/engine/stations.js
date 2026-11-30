@@ -73,6 +73,7 @@ export const keyOf = (s) => {
     case 'pic-color': return `pc:${s.t}`;
     case 'lp': return `lp:${s.t}`;
     case 'lr': return `lr:${s.t}`;
+    case 'lf': return `lf:${[...s.hints].sort((x, y) => x - y).join(',')}:${[...s.blanks].sort((x, y) => x - y).join(',')}`;
     case 'd2f': return `d2f:${s.d}`;
     case 'f2d': return `f2d:${s.d}`;
     case 'cmp': return `cmp:${[s.a.text, s.b.text].sort().join(':')}`;
@@ -83,10 +84,10 @@ export const keyOf = (s) => {
 };
 
 const STATION_OF = {
-  w2n: 'words', n2w: 'words', 'pic-id': 'pictures', 'pic-color': 'pictures', lp: 'line', lr: 'line',
+  w2n: 'words', n2w: 'words', 'pic-id': 'pictures', 'pic-color': 'pictures', lp: 'line', lr: 'line', lf: 'line',
   d2f: 'fractions', f2d: 'fractions', cmp: 'compare', between: 'between', problem: 'problems',
 };
-const INSTR_OF = { w2n: 10, n2w: 11, 'pic-id': 1, 'pic-color': 2, lp: 3, lr: 'read', d2f: 5, f2d: 6, cmp: 7, between: 8, problem: 9 };
+const INSTR_OF = { w2n: 10, n2w: 11, 'pic-id': 1, 'pic-color': 2, lp: 3, lr: 'read', lf: 'lf', d2f: 5, f2d: 6, cmp: 7, between: 8, problem: 9 };
 
 /** Turns a spec into a playable item. rng only decides shuffles (tile order, option order, scattered cells). */
 export function buildItem(spec, rng) {
@@ -111,6 +112,24 @@ export function buildItem(spec, rng) {
 
 // ---------------------------------------------------------------- generators
 const wholeThenTenth = (rng) => (rng.chance(0.4) ? 0 : rng.int(1, 5)) * 10 + rng.int(1, 9);
+/** Every valid "fill the missing numbers" item: 5 ticks, 2 given and 3 blank. Ticks are 3+ apart, 2+ away from 0/1/2,
+ *  and the blanks include one before 1 and one after 1. Built by enumeration, so a solution always exists. */
+const LF_ITEMS = (() => {
+  const cand = [2, 3, 4, 5, 6, 7, 8, 12, 13, 14, 15, 16, 17, 18];
+  const out = [];
+  const pick = (from, chosen) => {
+    if (chosen.length === 5) {
+      for (let i = 0; i < 5; i += 1) for (let j = i + 1; j < 5; j += 1) {
+        const blanks = chosen.filter((_, k) => k !== i && k !== j);
+        if (blanks.some((t) => t < 10) && blanks.some((t) => t > 10)) out.push({ type: 'lf', hints: [chosen[i], chosen[j]], blanks });
+      }
+      return;
+    }
+    for (let k = from; k < cand.length; k += 1) if (!chosen.length || cand[k] - chosen[chosen.length - 1] >= 3) pick(k + 1, [...chosen, cand[k]]);
+  };
+  pick(0, []);
+  return out;
+})();
 const GEN = {
   w2n: (rng) => ({ type: 'w2n', t: wholeThenTenth(rng) }),
   n2w: (rng) => ({ type: 'n2w', t: wholeThenTenth(rng) }),
@@ -123,6 +142,24 @@ const GEN = {
   lr: (rng) => { const t = rng.int(1, 18); return { type: 'lr', t: t >= 10 ? t + 1 : t }; },
   d2f: (rng) => ({ type: 'd2f', d: rng.int(1, 9) }),
   f2d: (rng) => ({ type: 'f2d', d: rng.int(1, 9) }),
+  lf: (rng) => rng.pick(LF_ITEMS),
+  /** a simple fraction n/10 against a decimal; force 'eq' = the same value */
+  cmpf: (rng, force) => {
+    const n = rng.int(1, 9);
+    const frac = { t: n, text: `${n}/10`, frac: n };
+    const dec = (t) => ({ t, text: fmt(t) });
+    let d;
+    if (force === 'eq' || (!force && rng.chance(1 / 3))) d = dec(n);
+    else {
+      const trap = n >= 2 && rng.chance(0.4); // 7/10 against 1.2: the numerator is bigger than the tenths digit, yet the decimal is bigger
+      for (;;) {
+        const t = trap ? rng.int(11, 10 + n - 1) : (rng.chance(2 / 3) ? rng.int(1, 9) : rng.int(11, 19));
+        if (t !== n && t !== 10) { d = dec(t); break; }
+      }
+    }
+    const pair = rng.chance(0.5) ? [frac, d] : [d, frac];
+    return { type: 'cmp', a: pair[0], b: pair[1] };
+  },
   cmp: (rng) => {
     const side = (p, q) => (rng.chance(0.5) ? [p, q] : [q, p]);
     const mk = ([a, b]) => ({ type: 'cmp', a: { t: a.t, text: a.text }, b: { t: b.t, text: b.text } });
@@ -166,7 +203,7 @@ export const crosses = (a, b) => { for (let W = 1; W <= 6; W += 1) if (a < W * 1
 function draw(type, rng, used, force) {
   for (let i = 0; i < 500; i += 1) {
     const spec = GEN[type](rng, force);
-    if (force && !crosses(spec.a, spec.b)) continue;
+    if (force && type === 'between' && !crosses(spec.a, spec.b)) continue;
     const k = keyOf(spec);
     if (type !== 'problem' && used.has(k)) continue;
     if (type === 'problem' && [...used].some((u) => u.startsWith(`pr:${spec.tpl}:`))) continue; // different template each time
@@ -180,9 +217,9 @@ function draw(type, rng, used, force) {
 const PLAN = {
   words: [['w2n', 4], ['n2w', 4]],
   pictures: [['pic-id', 4], ['pic-color', 4]],
-  line: [['lp', 6], ['lr', 2]],
+  line: [['lp', 4], ['lr', 2], ['lf', 2]],
   fractions: [['d2f', 4], ['f2d', 4]],
-  compare: [['cmp', 8]],
+  compare: [['cmp', 6], ['cmpf', 2]],
   between: [['between', 8]],
   problems: [['problem', 4]],
 };
@@ -199,9 +236,9 @@ export function practiceRound(stationId, seed) {
       const rest = [];
       for (let i = 3; i < n; i += 1) rest.push(draw('between', rng, used, false));
       specs.push(...rng.shuffle([...forced, ...rest]));
-    } else for (let i = 0; i < n; i += 1) specs.push(draw(type, rng, used, false));
+    } else for (let i = 0; i < n; i += 1) specs.push(draw(type, rng, used, type === 'cmpf' && i === 0 ? 'eq' : false)); // the first fraction-vs-decimal pair is always an equal one
   }
-  if (stationId === 'words') specs = rng.shuffle(specs);
+  if (stationId === 'words' || stationId === 'compare') specs = rng.shuffle(specs);
   return specs.map((s) => buildItem(s, rng));
 }
 
@@ -223,9 +260,9 @@ export const worksheetCount = (stationId) => worksheetRound(stationId).length;
 export const MOCK_PLAN = [
   { station: 'words', parts: [['w2n', 2], ['n2w', 2]] },
   { station: 'pictures', parts: [['pic-id', 2], ['pic-color', 1]] },
-  { station: 'line', parts: [['lp', 3]] },
+  { station: 'line', parts: [['lp', 2], ['lf', 1]] },
   { station: 'fractions', parts: [['d2f', 2], ['f2d', 2]] },
-  { station: 'compare', parts: [['cmp', 4]] },
+  { station: 'compare', parts: [['cmp', 3], ['cmpf', 1]] },
   { station: 'between', parts: [['between', 2]] },
 ];
 /** 20 items in the order of the teacher's topics, plus one bonus word problem as the last item. */
@@ -234,7 +271,10 @@ export function mockRound(seed) {
   const used = new Set();
   const out = [];
   for (const sec of MOCK_PLAN) {
-    for (const [type, n] of sec.parts) for (let i = 0; i < n; i += 1) out.push({ ...buildItem(draw(type, rng, used, false), rng), section: sec.station });
+    let items = [];
+    for (const [type, n] of sec.parts) for (let i = 0; i < n; i += 1) items.push({ ...buildItem(draw(type, rng, used, false), rng), section: sec.station });
+    if (sec.station === 'compare') items = rng.shuffle(items); // the fraction-vs-decimal pair is not always last
+    out.push(...items);
   }
   out.push({ ...buildItem(draw('problem', rng, used, false), rng), section: 'problems', bonus: true });
   return out;
@@ -251,6 +291,7 @@ export function solution(item, phase = 0) {
     case 'n2w': return wordsOf(item.t);
     case 'pic-color': return Array.from({ length: item.strips * 10 }, (_, i) => (item.strips === 2 ? (i < 10 || i - 10 < item.t - 10) : i < item.t));
     case 'lp': return tickAnswer(item);
+    case 'lf': return item.blanks.map((t) => fmt(t));
     case 'd2f': return String(item.d);
     case 'f2d': return fmt(item.d);
     case 'cmp': return signOf(item.a.t, item.b.t);
@@ -267,6 +308,7 @@ export function wrongAnswers(item, phase = 0) {
     case 'n2w': return [[], wordsOf(item.t).slice().reverse(), wordsOf(item.t).slice(0, -1)];
     case 'pic-color': return [new Array(item.strips * 10).fill(false).map((_, i) => i < (item.t === 1 ? 2 : item.t - 1)), new Array(item.strips * 10).fill(false)];
     case 'lp': return [item.t + 1, Math.max(0, item.t - 1), 0].filter((x) => x !== item.t);
+    case 'lf': return [item.blanks.map((t) => fmt(t + 1)), [fmt(item.blanks[0]), fmt(item.blanks[1] + 1), fmt(item.blanks[2] + 1)]];
     case 'd2f': return [String(item.d === 9 ? 1 : item.d + 1), '10'];
     case 'f2d': return [fmt(item.d * 10), fmt(item.d + 1 > 9 ? 1 : item.d + 1), '1'];
     case 'cmp': return ['<', '=', '>'].filter((s) => s !== signOf(item.a.t, item.b.t));
@@ -302,6 +344,13 @@ export function evaluate(item, answer, phase = 0) {
       return k === item.t ? yes : { status: 'wrong', kind: 'count', k };
     }
     case 'lp': return answer === item.t ? yes : no('value');
+    case 'lf': {
+      if (!Array.isArray(answer) || answer.length !== item.blanks.length) return no('value');
+      const ps = answer.map(typed);
+      const bad = ps.find((p) => !p.ok); if (bad) return bad; // a badly written number is not an attempt
+      const marks = ps.map((p, i) => p.t === item.blanks[i]);
+      return marks.every(Boolean) ? yes : { status: 'wrong', kind: 'value', marks };
+    }
     case 'cmp': return answer === signOf(item.a.t, item.b.t) ? yes : no('value');
     case 'between': {
       const p = typed(answer); if (!p.ok) return p;
@@ -323,13 +372,23 @@ export function evaluate(item, answer, phase = 0) {
 
 // ---------------------------------------------------------------- hints and explanations
 export const xOf = (item) => {
-  if (item.type === 'cmp') return '';
+  if (item.type === 'cmp' || item.type === 'lf') return '';
   return N(fmt(item.t ?? item.d));
 };
 const WHOLE = (t) => Math.floor(t / 10);
 
+/** a comparison side as html: a stacked fraction or a plain number */
+const asDecimal = (x) => (x.frac ? { t: x.t, text: fmt(x.t) } : x);
+/** "a sign b" in ONE left-to-right span; a fraction side is a stacked F() inside it, so the sign never flips */
+const exCmp = (a, sign, b) => {
+  if (!a.frac && !b.frac) return EX(a.text, sign, b.text);
+  const sg = String(sign).replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return N(`${a.frac ? F(a.frac) : a.text} ${sg} ${b.frac ? F(b.frac) : b.text}`);
+};
+
 function compareKind(item) {
   const { a, b } = item;
+  if (a.frac || b.frac) return 'frac-dec';
   if (a.text === b.text) return 'same';
   if (a.t === b.t) return 'w0';
   if (a.text.includes('.') !== b.text.includes('.')) return 'int-dec';
@@ -350,6 +409,7 @@ export function hint(item, answer, phase = 0) {
         : 'ספרי כמה חלקים צבועים. כל חלק הוא עשירית, כי השלם מחולק ל-10 חלקים שווים.';
     case 'pic-color': return colorHint(item);
     case 'lp': case 'lr': return 'בין 0 ל-1 יש 10 רווחים שווים, וכל רווח הוא עשירית. התחילי מהשלם הנכון וספרי עשיריות ימינה.';
+    case 'lf': return 'כל שנתה קטנה היא עשירית. התחילי ממספר שאת יודעת וספרי שנתות: ממנו קדימה מוסיפים עשירית, ואחורה מורידים עשירית.';
     case 'd2f': return `הספרה שמימין לנקודה אומרת כמה עשיריות יש. כמה עשיריות יש ב-${N(fmt(item.d))}?`;
     case 'f2d': return `${F(item.d)} זה ${tc(item.d)}. העשיריות נכתבות מימין לנקודה.`;
     case 'cmp': {
@@ -357,6 +417,7 @@ export function hint(item, answer, phase = 0) {
       switch (compareKind(item)) {
         case 'whole-diff': return 'קודם משווים את השלמים — הספרה שמשמאל לנקודה.';
         case 'whole-same': return 'השלמים שווים. עכשיו משווים את העשיריות — הספרה שמימין לנקודה.';
+        case 'frac-dec': { const f = item.a.frac ? item.a : item.b; return `קודם הופכים את השבר למספר עשרוני: ${F(f.frac)} = ${N(fmt(f.t))}. עכשיו השווי.`; }
         case 'int-dec': { const whole = item.a.text.includes('.') ? item.b : item.a; return `מספר שלם אפשר לכתוב עם 0 עשיריות: ${N(whole.text)} = ${N(whole.text + '.0')}. עכשיו השווי.`; }
         case 'w0': return `${N(`${w}.0`)} זה ${wc(w)} ו-0 עשיריות.`;
         default: return 'הסתכלי טוב על שני המספרים: יש ביניהם הבדל?';
@@ -414,18 +475,29 @@ export function explain(item, answer, phase = 0) {
         ? `${x} זה ${tc(d)}: מתחילים ב-${N('0')} וסופרים ${ticks(d)} ימינה.`
         : `${x} זה שלם אחד ${vtc(d)}: מתחילים ב-${N('1')} וסופרים ${ticks(d)} ימינה.`) + gloss;
     }
+    case 'lf': {
+      const wrong = Array.isArray(answer) && answer.length === item.blanks.length ? item.blanks.filter((t, i) => answer[i] !== fmt(t)) : [];
+      const list = wrong.length ? wrong : item.blanks;
+      const seq = (t) => N([t - 1, t, t + 1].map((v) => fmt(v)).join(', '));
+      return `סופרים בקפיצות של עשירית: ${list.map(seq).join(' ; ')}.`;
+    }
     case 'd2f': return `${x} זה ${tc(item.d)}, ובשבר פשוט: ${F(item.d)}.`;
     case 'f2d': return `${F(item.d)} = ${tc(item.d)} = ${x}. אין שלמים, ולכן כותבים 0 לפני הנקודה.`;
     case 'cmp': {
       const s = signOf(item.a.t, item.b.t);
-      const kind = compareKind(item);
-      const big = item.a.t > item.b.t ? item.a : item.b;
-      const small = big === item.a ? item.b : item.a;
-      const head = EX(item.a.text, s, item.b.text);
+      const hasFrac = Boolean(item.a.frac || item.b.frac);
+      const f = item.a.frac ? item.a : item.b;
+      // a fraction side is first turned into a decimal, then the usual reasoning is about two decimals
+      const ni = hasFrac ? { ...item, a: asDecimal(item.a), b: asDecimal(item.b) } : item;
+      const kind = compareKind(ni);
+      const big = ni.a.t > ni.b.t ? ni.a : ni.b;
+      const small = big === ni.a ? ni.b : ni.a;
+      const head = exCmp(item.a, s, item.b);
       let why;
       if (s === '=') why = 'הם אותו מספר, ולכן הם שווים.';
       else if (kind === 'whole-same') why = `יש להם אותו מספר שלמים, וב-${N(big.text)} יש יותר עשיריות, ולכן ${N(big.text)} גדול מ-${N(small.text)}.`;
       else why = `ב-${N(big.text)} יש יותר שלמים, ולכן ${N(big.text)} גדול מ-${N(small.text)}.`;
+      if (hasFrac) why = `${F(f.frac)} = ${N(fmt(f.t))}. ${why}`;
       if (kind === 'int-dec' && s !== '=') {
         const whole = item.a.text.includes('.') ? item.b : item.a;
         const w = Math.floor(whole.t / 10);
@@ -462,7 +534,8 @@ export function describeItem(item) {
     case 'lr': return 'איזה מספר מסומן בחץ על ישר המספרים?';
     case 'd2f': return `הפכו לשבר פשוט שהמכנה שלו 10: ${num(item.d)}`;
     case 'f2d': return `הפכו למספר עשרוני: ${F(item.d)}`;
-    case 'cmp': return EX(item.a.text, '◯', item.b.text);
+    case 'cmp': return exCmp(item.a, '◯', item.b);
+    case 'lf': return `השלימו את המספרים החסרים על ישר המספרים. כתובים על הישר: ${N(fmt(item.hints[0]))} ו-${N(fmt(item.hints[1]))}`;
     case 'between': return EX(fmt(item.a), '<', '□', '<', fmt(item.b));
     case 'problem': return withNumbers(item.tpl, item.a, item.b);
     default: return '';
@@ -476,7 +549,8 @@ export function describeAnswer(item, answer, phase = 0) {
     case 'pic-color': return `צבעת ${parts(answer.filter(Boolean).length)}`;
     case 'lp': return N(fmt(answer));
     case 'd2f': return F(answer);
-    case 'cmp': return EX(item.a.text, answer, item.b.text);
+    case 'cmp': return exCmp(item.a, answer, item.b);
+    case 'lf': return N(answer.map((v) => (v === '' ? '□' : v)).join(', '));
     case 'problem':
       return phase === 1 ? item.options[answer].html : EX(fmt(answer.n1), answer.op === '+' ? '+' : '−', fmt(answer.n2), '=', answer.res);
     default: return '';
@@ -490,7 +564,8 @@ export function describeCorrect(item, phase = 0) {
     case 'lp': return N(fmt(item.t));
     case 'd2f': return F(item.d);
     case 'f2d': return N(fmt(item.d));
-    case 'cmp': return EX(item.a.text, signOf(item.a.t, item.b.t), item.b.text);
+    case 'cmp': return exCmp(item.a, signOf(item.a.t, item.b.t), item.b);
+    case 'lf': return N(item.blanks.map((t) => fmt(t)).join(', '));
     case 'between': return `למשל ${N(fmt(item.a + 1))}`;
     case 'problem': return phase === 1 ? item.options.find((o) => o.kind === 'correct').html : EX(fmt(item.a), item.op === '+' ? '+' : '−', fmt(item.b), '=', fmt(item.r));
     default: return '';

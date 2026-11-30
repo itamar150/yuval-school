@@ -15,6 +15,7 @@ export const INSTR = {
   11: 'כתבו במילים את המספרים העשרוניים',
   // not in the worksheet: wording of ours for the "read the arrow" practice item
   read: 'כתבו איזה מספר עשרוני מסומן בחץ על ישר המספרים',
+  lf: 'השלימו את המספרים החסרים על ישר המספרים',
 };
 INSTR[4] = INSTR[3];
 

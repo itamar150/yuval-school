@@ -340,3 +340,18 @@ button.cell { cursor: pointer; }
   .choco-wrap.invite, .cell.pop, .wd-digit.invite, .fr-pop, .zoom.in { animation: none; }
   .choco .rect .cell, .choco.fade .cell, .croc { transition: none; }
 }
+
+/* fill the missing numbers on the line (lf) */
+.lf-wrap { max-width: 640px; margin: 0 auto; }
+.lf-card { background: #fff; border-radius: 16px; overflow: hidden; }
+.lf-line { display: block; width: 100%; height: auto; user-select: none; }
+.lf-conn { stroke: var(--c-deep); stroke-width: 2; }
+.lf-row { position: relative; height: 58px; direction: ltr; }
+.lf-lab, .lf-hint { position: absolute; top: 4px; height: 48px; line-height: 48px; transform: translateX(-50%); font-size: 1.05rem; color: var(--ink); }
+.lf-hint { color: var(--c-deep); }
+.lf-box { position: absolute; top: 5px; width: 12%; height: 48px; min-width: 0; transform: translateX(-50%); padding: 0; border: 2.5px dashed var(--c-deep); border-radius: 12px; background: var(--c-soft); color: var(--ink); font-size: 1.05rem; touch-action: manipulation; cursor: pointer; }
+.lf-box.filled { border-style: solid; background: #fff; }
+.lf-box.active { border-style: solid; border-width: 4px; border-color: var(--c); box-shadow: 0 0 0 3px var(--c-soft); }
+.lf-box.good { border-style: solid; border-color: var(--good); background: var(--good-soft); color: #0e6b40; opacity: 1; }
+.lf-box.bad { border-style: solid; border-color: #c0392b; background: #fde8e8; color: #8a1f1f; }
+.lf-box:disabled { opacity: 1; cursor: default; }

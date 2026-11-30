@@ -103,7 +103,7 @@ test('fractions: d in 1..9', () => {
 });
 
 test('compare: values in 1..50, kind distribution roughly as specified', () => {
-  const items = flat('cmp');
+  const items = flat('cmp').filter((i) => !i.a.frac && !i.b.frac); // fraction-vs-decimal pairs: quiz002.test.mjs
   let same = 0, trap = 0, intdec = 0, ident = 0, w0 = 0;
   for (const i of items) {
     assert.ok(i.a.t >= 1 && i.a.t <= 50 && i.b.t >= 1 && i.b.t <= 50);
@@ -233,7 +233,8 @@ test('mock round: 20 items + 1 bonus, in the teacher order, unique keys', () => 
     const sections = items.slice(0, 20).map((i) => i.section);
     assert.deepEqual(sections.filter((s, i) => s !== sections[i - 1]), ['words', 'pictures', 'line', 'fractions', 'compare', 'between']);
     const count = (t) => items.filter((i) => i.type === t).length;
-    assert.deepEqual([count('w2n'), count('n2w'), count('pic-id'), count('pic-color'), count('lp'), count('d2f'), count('f2d'), count('cmp'), count('between'), count('problem')], [2, 2, 2, 1, 3, 2, 2, 4, 2, 1]);
+    assert.deepEqual([count('w2n'), count('n2w'), count('pic-id'), count('pic-color'), count('lp'), count('d2f'), count('f2d'), count('cmp'), count('between'), count('problem')], [2, 2, 2, 1, 2, 2, 2, 4, 2, 1]);
+    assert.equal(count('lf'), 1);
     for (const it of items) checkItemTexts(it);
   }
 });

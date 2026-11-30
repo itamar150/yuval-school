@@ -70,6 +70,7 @@ async function enter(item, ans, phase = 0) {
       break;
     }
     case 'cmp': await click(`.sign-btn[data-sign="${ans}"]`); break;
+    case 'lf': for (let k = 0; k < ans.length; k += 1) { await click(`.lf-box[data-k="${k}"]`); await typePad(ans[k]); } break;
     case 'problem':
       if (phase === 0) {
         const first = ans.n1 === item.a ? 0 : 1;
@@ -120,6 +121,22 @@ const layoutProblems = (item) => page.evaluate((type) => {
   if (type === 'lp' || type === 'lr') {
     const x = (i) => document.querySelector(`.tick[data-i="${i}"]`).getBoundingClientRect().x;
     if (!(x(0) < x(10) && x(10) < x(20))) out.push('number line order');
+  }
+  if (type === 'lf') {
+    const els = [...document.querySelectorAll('.lf-box, .lf-hint, .lf-lab')].map((e) => ({ n: `${e.className.split(' ')[0]}@${e.dataset.i}`, r: e.getBoundingClientRect(), box: e.classList.contains('lf-box') }));
+    for (const e of els) {
+      if (e.box && e.r.height < 44 - 0.5) out.push(`${e.n} height ${Math.round(e.r.height)}`);
+      if (e.box && e.r.width < 28) out.push(`${e.n} width ${Math.round(e.r.width)}`);
+      if (e.r.left < 0 || e.r.right > innerWidth) out.push(`${e.n} outside the screen`);
+    }
+    for (let i = 0; i < els.length; i += 1) for (let j = i + 1; j < els.length; j += 1) {
+      const a = els[i].r; const b = els[j].r;
+      if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) out.push(`overlap ${els[i].n} / ${els[j].n}`);
+    }
+    const x = (i) => document.querySelector(`.tick[data-i="${i}"]`).getBoundingClientRect().x;
+    if (!(x(0) < x(10) && x(10) < x(20))) out.push('number line order');
+    const boxes = [...document.querySelectorAll('.lf-box')].map((e) => e.getBoundingClientRect().x);
+    if (boxes.some((v, i) => i && v < boxes[i - 1])) out.push('boxes are not left to right');
   }
   if (type === 'd2f' || type === 'f2d') {
     const n = rect('.frac-n'); const d = rect('.frac-d');
@@ -1186,7 +1203,8 @@ console.log('a deliberate mistake in every kind of question: hint, then the answ
     for (const it of worksheetRound(st.id)) if (!seen.has(it.type)) { seen.add(it.type); targets.push({ st: st.id, it, mode: 'sheet' }); }
   }
   targets.push({ st: 'line', it: lr, mode: 'practice' });
-  eq(targets.length, 11, 'eleven question types');
+  targets.push({ st: 'line', it: practiceRound('line', 100).find((i) => i.type === 'lf'), mode: 'practice' });
+  eq(targets.length, 12, 'twelve question types');
   for (const { st, it, mode } of targets) {
     await page.goto(BASE + '?seed=100', { waitUntil: 'networkidle2' });
     await startStation(st, mode === 'sheet' ? '#start-sheet' : '#start-practice');
@@ -1208,6 +1226,7 @@ console.log('a deliberate mistake in every kind of question: hint, then the answ
       await checkScreen(`reveal ${item.type}`, item);
       if (item.type === 'pic-color') eq((await page.$$('.cell.sol')).length, item.t, 'green frame on the right cells');
       if (item.type === 'lp') ok(await has('[data-role="solution"]'), 'the right tick is shown');
+      if (item.type === 'lf') eq(await page.$$eval('.lf-box.good', (a) => a.map((b) => b.textContent)), solution(item), 'lf: every box shows the solution in green');
     }
     if (item.type === 'problem') { // second part: wrong sentence
       await click('#next'); await page.waitForSelector('#check');
@@ -1301,6 +1320,128 @@ const foreignAfter = await page.evaluate(() => Object.fromEntries(Object.keys(lo
 eq(foreignAfter, foreignBefore, 'other keys unchanged');
 eq(await page.evaluate(() => Object.keys(localStorage).filter((k) => !['other.key', 'mathquest.save'].includes(k))), ['tenths.v1'], 'only tenths.v1 added');
 await shot('home-stars');
+
+console.log('QUIZ-002: fill the missing numbers on the line (lf)');
+const playTo = async (station, items, index, viewport) => {
+  await page.setViewport(viewport);
+  await page.goto(BASE + '?seed=100', { waitUntil: 'networkidle2' });
+  await startStation(station, '#start-practice');
+  for (let i = 0; i < index; i += 1) { await enter(items[i], solution(items[i])); await click('#check'); await page.waitForSelector('.fb.good'); await click('#next'); }
+};
+{
+  const items = practiceRound('line', 100);
+  const first = items.findIndex((i) => i.type === 'lf');
+  const lf = items[first];
+  const second = items.findIndex((i, k) => k > first && i.type === 'lf');
+  await playTo('line', items, first, phone);
+  eq(await text('#instruction'), 'השלימו את המספרים החסרים על ישר המספרים', 'lf instruction');
+  eq(await page.$$eval('.lf-box', (a) => a.length), 3, 'three empty boxes');
+  eq(await page.$$eval('.lf-hint', (a) => a.map((e) => e.textContent)), lf.hints.map((t) => fmt(t)), 'two numbers are written on the line');
+  eq(await page.$$eval('.lf-lab', (a) => a.map((e) => e.textContent)), ['0', '1', '2'], '0, 1, 2 are marked');
+  eq(await page.$$eval('.lf-box', (a) => a.map((e) => Number(e.dataset.i))), lf.blanks, 'boxes sit on their ticks, left to right');
+  eq(await page.$eval('.lf-box.active', (e) => Number(e.dataset.k)), 0, 'the first box (left) is active');
+  await checkScreen('lf 390', lf);
+  await shot('lf-390');
+  ok(await page.$eval('#check', (b) => b.disabled), 'check is off while the boxes are empty');
+  await typePad(fmt(lf.blanks[0]));
+  eq(await page.$eval('.lf-box[data-k="0"]', (e) => e.textContent), fmt(lf.blanks[0]), 'typing goes to the active box');
+  eq(await page.$eval('.lf-box.active', (e) => Number(e.dataset.k)), 0, 'no automatic jump to the next box');
+  await click('.lf-box[data-k="2"]');
+  eq(await page.$eval('.lf-box.active', (e) => Number(e.dataset.k)), 2, 'tapping a box makes it active');
+  await typePad('.5');
+  eq(await page.$eval('.lf-box[data-k="2"]', (e) => e.textContent), '.5', 'a badly written number stays in its box');
+  await click('.lf-box[data-k="1"]'); await typePad(fmt(lf.blanks[1]));
+  ok(!(await page.$eval('#check', (b) => b.disabled)), 'check is on when the 3 boxes are full');
+  await click('#check');
+  await page.waitForSelector('.fb.note');
+  eq(await text('.fb.note .fb-text'), 'כשאין שלמים כותבים 0 לפני הנקודה, למשל 0.5.', 'format note, not an attempt');
+  ok(!(await has('.fb.hint')), 'the format note is not an attempt');
+  // box 0 right, box 1 right, box 2 wrong -> hint, green and red
+  await click('.lf-box[data-k="2"]');
+  for (let i = 0; i < 4; i += 1) await click('.key[data-k="back"]');
+  await typePad(fmt(lf.blanks[2] + 1));
+  await click('#check');
+  await page.waitForSelector('.fb.hint');
+  eq(await plainOf('.fb.hint .fb-text'), textOf(hint(lf, [fmt(lf.blanks[0]), fmt(lf.blanks[1]), fmt(lf.blanks[2] + 1)])), 'lf hint');
+  eq(await page.$$eval('.lf-box', (a) => a.map((e) => (e.classList.contains('good') ? 'good' : e.classList.contains('bad') ? 'bad' : 'idle'))), ['good', 'good', 'bad'], 'right boxes green, wrong box red');
+  eq(await page.$$eval('.lf-box', (a) => a.map((e) => e.disabled)), [true, true, false], 'right boxes are locked');
+  eq(await page.$eval('.lf-box.active', (e) => Number(e.dataset.k)), 2, 'the red box is the active one');
+  await checkScreen('lf after a wrong try', lf);
+  for (let i = 0; i < 4; i += 1) await click('.key[data-k="back"]');
+  await typePad(fmt(lf.blanks[2]));
+  eq(await page.$eval('.lf-box[data-k="2"]', (e) => e.classList.contains('bad')), false, 'editing clears the red mark');
+  await click('#check');
+  await page.waitForSelector('.fb.good');
+  eq(await text('.fb.good .fb-text'), 'יפה שתיקנת!', 'fixed on the second try');
+  eq(await page.$$eval('.lf-box.good', (a) => a.length), 3, 'all boxes green when right');
+  await click('#next');
+  // the second lf: wrong twice -> the solution
+  for (let i = 1; i < second - first; i += 1) { const it = items[first + i]; await enter(it, solution(it)); await click('#check'); await page.waitForSelector('.fb.good'); await click('#next'); }
+  const lf2 = items[second];
+  const w2 = wrongAnswers(lf2)[1]; // first box right, the others wrong
+  await enter(lf2, w2); await click('#check'); await page.waitForSelector('.fb.hint');
+  eq(await page.$$eval('.lf-box', (a) => a.map((e) => (e.classList.contains('good') ? 'good' : e.classList.contains('bad') ? 'bad' : 'idle'))), ['good', 'bad', 'bad'], 'partly right: green, red, red');
+  await click('#check'); await page.waitForSelector('.fb.reveal');
+  eq(await plainOf('.fb.reveal .fb-text'), textOf(explain(lf2, w2)), 'lf explanation');
+  eq(await page.$$eval('.lf-box.good', (a) => a.map((b) => b.textContent)), solution(lf2), 'solution shown in the boxes');
+  ok(await has('#next'), 'next after the solution');
+  eq(await bidiProblems(), [], 'lf bidi');
+  // layout at every width: no horizontal scroll, boxes 44px tall and never over a label
+  for (const [vp, name] of [[narrow, 320], [phone, 390], [tablet, 820]]) {
+    await playTo('line', items, first, vp);
+    await checkScreen(`lf ${name}`, lf);
+    await click('.lf-box[data-k="1"]'); await typePad('1.9');
+    await checkScreen(`lf ${name} with a number`, lf);
+    if (name === 320) await shot('lf-320');
+    if (name === 820) await shot('lf-820');
+  }
+}
+
+console.log('QUIZ-002: fraction against decimal in the compare station');
+{
+  const items = practiceRound('compare', 500);
+  const idx = items.findIndex((i) => i.a.frac || i.b.frac);
+  const it = items[idx];
+  const fside = it.a.frac ? 'left' : 'right';
+  const frac = it.a.frac ? it.a : it.b;
+  const dsd = it.a.frac ? it.b : it.a;
+  for (const [vp, name] of [[narrow, 320], [phone, 390], [tablet, 820]]) {
+    await page.setViewport(vp);
+    await page.goto(BASE + '?seed=500', { waitUntil: 'networkidle2' });
+    await startStation('compare', '#start-practice');
+    for (let i = 0; i < idx; i += 1) { await enter(items[i], solution(items[i])); await click('#check'); await page.waitForSelector('.fb.good'); await click('#next'); }
+    await checkScreen(`frac compare ${name}`, it);
+    const geo = await page.evaluate((role) => {
+      const side = document.querySelector(`[data-role="${role}"]`);
+      const n = side.querySelector('.frac-n').getBoundingClientRect(); const d = side.querySelector('.frac-d').getBoundingClientRect();
+      const other = document.querySelector(`[data-role="${role === 'left' ? 'right' : 'left'}"]`);
+      return { n: side.querySelector('.frac-n').textContent, d: side.querySelector('.frac-d').textContent, above: n.y < d.y, inRow: side.parentElement.getAttribute('dir') === 'ltr', slash: side.textContent.includes('/'), otherText: other.textContent.trim(), rowFits: document.querySelector('.cmp-row').scrollWidth <= document.querySelector('.cmp-row').clientWidth + 1 };
+    }, fside);
+    eq([geo.n, geo.d, geo.above, geo.inRow, geo.slash, geo.otherText, geo.rowFits], [String(frac.frac), '10', true, true, false, dsd.text, true], `stacked fraction ${name}`);
+    if (name === 390 || name === 320) await shot(`cmp-frac-${name}`);
+    if (name === 390) {
+      const wrong = wrongFor(it, 0);
+      await enter(it, wrong); await click('#check'); await page.waitForSelector('.fb.hint');
+      eq(await plainOf('.fb.hint .fb-text'), textOf(hint(it, wrong)), 'fraction hint');
+      ok((await page.$$eval('.fb.hint .frac-n', (a) => a.length)) === 1, 'the hint shows the fraction stacked');
+      await click('#check'); await page.waitForSelector('.fb.reveal');
+      eq(await plainOf('.fb.reveal .fb-text'), textOf(explain(it, wrong)), 'fraction explanation');
+      ok((await page.$$eval('.fb.reveal .frac-n', (a) => a.length)) === 2, 'the explanation shows the fraction twice, stacked');
+      await checkScreen('frac compare reveal', it);
+      eq(await bidiProblems(), [], 'frac compare bidi');
+      await shot('cmp-frac-reveal-390');
+    }
+  }
+  // a right answer on the first try
+  await page.setViewport(phone);
+  await page.goto(BASE + '?seed=500', { waitUntil: 'networkidle2' });
+  await startStation('compare', '#start-practice');
+  for (let i = 0; i < idx; i += 1) { await enter(items[i], solution(items[i])); await click('#check'); await page.waitForSelector('.fb.good'); await click('#next'); }
+  await enter(it, solution(it)); await click('#check'); await page.waitForSelector('.fb.good');
+  eq(await text('.fb.good .fb-text').then((t) => t.length > 0), true, 'right answer on a fraction pair');
+}
+await page.goto(BASE, { waitUntil: 'networkidle2' });
+await page.setViewport(phone);
 
 console.log('mock test');
 {

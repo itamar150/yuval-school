@@ -1,8 +1,10 @@
-// One answer widget per item type. Common shape: { el, get(), ready(), lock(bool), showSolution(), nextPhase?(), destroy() }.
+// One answer widget per item type. Common shape: { el, get(), ready(), lock(bool), showSolution(), nextPhase?(), markResult?(result), destroy() }.
+// markResult(result) is called by round.js after a first wrong answer (result.marks = which parts were right); only the multi-part widget (lf) has it.
 import { h } from './dom.js';
 import { createPad } from './pad.js';
 import { createPicture } from './strips.js';
 import { createLine } from './numberLine.js';
+import { createLineFill } from './lineFill.js';
 import { createTiles } from './tiles.js';
 import { createCompare } from './compare.js';
 import { createBetween } from './between.js';
@@ -53,6 +55,13 @@ export function createWidget(item, ctx) {
       const showSolution = w.showSolution;
       w.showSolution = () => { showSolution(); line.showSolution(); };
       return w;
+    }
+    case 'lf': {
+      const lf = createLineFill({ item, onChange: changed });
+      return {
+        el: lf.el, get: () => lf.get(), ready: () => lf.ready(), lock: (b) => lf.lock(b),
+        showSolution: () => lf.showSolution(), markResult: (r) => lf.markResult(r), destroy: () => lf.destroy(),
+      };
     }
     case 'pic-id': {
       const pic = createPicture({ shape: item.shape, cells: item.cells, interactive: false });

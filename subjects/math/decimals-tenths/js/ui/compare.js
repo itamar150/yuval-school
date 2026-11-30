@@ -1,7 +1,10 @@
 // "A (circle) B" with three sign buttons. Everything is left to right so < and > are never mirrored.
 import { h } from './dom.js';
+import { F } from '../engine/text.js';
 
 const SIGNS = ['<', '=', '>'];
+/** a side with .frac is a stacked fraction (never "n/10" text); otherwise plain text */
+const side = (x, role) => h('span', { class: 'num', dir: 'ltr', 'data-role': role, html: x.frac ? F(x.frac) : null }, x.frac ? null : x.text);
 
 export function createCompare({ a, b, onChange = () => {} }) {
   let value = null;
@@ -17,7 +20,7 @@ export function createCompare({ a, b, onChange = () => {} }) {
     value = s; paint(); onChange();
   }
   const row = h('div', { class: 'cmp-row num', dir: 'ltr', 'data-role': 'cmp-row' },
-    h('span', { class: 'num', dir: 'ltr', 'data-role': 'left' }, a.text), circle, h('span', { class: 'num', dir: 'ltr', 'data-role': 'right' }, b.text));
+    side(a, 'left'), circle, side(b, 'right'));
   return {
     el: h('div', { class: 'cmp' }, row, h('div', { class: 'signs', dir: 'ltr' }, buttons)),
     get() { return value; },
