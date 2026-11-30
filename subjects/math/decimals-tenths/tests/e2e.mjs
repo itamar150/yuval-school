@@ -1362,6 +1362,112 @@ console.log('storage blocked: the game still works and says so');
   eq(errs, [], 'no page errors without storage');
 }
 
+console.log('listen button (words station): Avri at rate 1, practice only, never before an n2w answer');
+{
+  const fakeSpeech = (list) => {
+    window.__spoken = [];
+    const fake = new EventTarget();
+    fake.getVoices = () => list;
+    fake.cancel = () => {};
+    fake.speak = (u) => window.__spoken.push({ text: u.text, voice: u.voice?.name, rate: u.rate, lang: u.lang });
+    Object.defineProperty(window, 'speechSynthesis', { value: fake, configurable: true });
+    window.SpeechSynthesisUtterance = class { constructor(t) { this.text = t; } };
+  };
+  const VOICES = [
+    { name: 'Microsoft Hila Online (Natural) - Hebrew (Israel)', lang: 'he-IL' },
+    { name: 'Microsoft Avri Online (Natural) - Hebrew (Israel)', lang: 'he-IL' },
+    { name: 'Google US English', lang: 'en-US' },
+  ];
+  const openPractice = async (p) => {
+    await p.goto(BASE + '#/s/words', { waitUntil: 'networkidle2' });
+    await p.waitForFunction(() => document.querySelector('#lesson-skip') || document.querySelector('#start-practice'), { timeout: 5000 });
+    if (await p.$('#lesson-skip')) await p.click('#lesson-skip');
+    await p.waitForSelector('#start-practice');
+    await p.click('#start-practice');
+    await p.waitForSelector('#instruction');
+  };
+  const p3 = await browser.newPage();
+  const errs = [];
+  p3.on('pageerror', (e) => errs.push(e.message));
+  await p3.evaluateOnNewDocument(fakeSpeech, VOICES);
+  await p3.setViewport(phone);
+  await openPractice(p3);
+  const seen = { w2n: 0, n2w: 0 };
+  for (let i = 0; i < 8; i += 1) {
+    const type = await p3.$eval('#instruction', (e) => e.dataset.type);
+    const t = await p3.$eval('[data-role="prompt"]', (e) => e.textContent.trim());
+    const visibleSpeak = () => p3.$$eval('.speak-btn', (a) => a.filter((b) => !b.hidden && b.offsetParent).length);
+    if (type === 'w2n') {
+      seen.w2n += 1;
+      eq(await visibleSpeak(), 1, `w2n ${t}: one listen button next to the words`);
+      await p3.click('.prompt-row .speak-btn');
+      eq(await p3.evaluate(() => window.__spoken.at(-1)), { text: t, voice: 'Microsoft Avri Online (Natural) - Hebrew (Israel)', rate: 1, lang: 'he-IL' }, `w2n ${t}: reads the words with Avri at rate 1`);
+      for (const k of ['0', '.', '1']) await p3.click(`.key[data-k="${k}"]`);
+    } else {
+      eq(type, 'n2w', 'words practice has only w2n / n2w');
+      seen.n2w += 1;
+      eq(await visibleSpeak(), 0, `n2w ${t}: no listen button before answering`);
+      await p3.click('.tile-pool .tile');
+    }
+    for (let k = 0; k < 3 && !(await p3.$('#next')); k += 1) { await p3.click('#check'); await pause(60); }
+    if (type === 'n2w') {
+      eq(await visibleSpeak(), 1, `n2w ${t}: listen button after the question is over`);
+      await p3.click('#feedback .speak-btn');
+      const said = await p3.evaluate(() => window.__spoken.at(-1));
+      eq([said.voice, said.rate], ['Microsoft Avri Online (Natural) - Hebrew (Israel)', 1], `n2w ${t}: Avri at rate 1`);
+      eq(said.text, phrase(Math.round(Number(t) * 10)), `n2w ${t}: reads the right words`);
+    }
+    await p3.click('#next');
+    await pause(80);
+    if (!(await p3.$('#instruction'))) break;
+  }
+  ok(seen.w2n > 0 && seen.n2w > 0, `both directions were met (${JSON.stringify(seen)})`);
+  // the mock test: no listen buttons at all
+  await p3.goto(BASE + '#/s/mock', { waitUntil: 'networkidle2' });
+  await p3.waitForSelector('#start-mock');
+  await p3.click('#start-mock');
+  await p3.waitForSelector('#instruction');
+  ok(['w2n', 'n2w'].includes(await p3.$eval('#instruction', (e) => e.dataset.type)), 'mock starts with a words question');
+  eq(await p3.$$eval('.speak-btn', (a) => a.length), 0, 'mock: no listen button');
+  await p3.close();
+  eq(errs, [], 'no page errors with a Hebrew voice');
+  // a device without a Hebrew voice: the button stays hidden
+  const p4 = await browser.newPage();
+  await p4.evaluateOnNewDocument(fakeSpeech, [{ name: 'Google US English', lang: 'en-US' }]);
+  await p4.setViewport(phone);
+  await openPractice(p4);
+  const shown4 = () => p4.$$eval('.speak-btn', (a) => a.filter((b) => getComputedStyle(b).display !== 'none').length);
+  eq(await shown4(), 0, 'no Hebrew voice: no visible listen button');
+  // play through the round: after every question (also n2w, where the button sits inside the feedback) nothing shows
+  let n2wDone = 0;
+  for (let i = 0; i < 8; i += 1) {
+    const type = await p4.$eval('#instruction', (e) => e.dataset.type);
+    if (type === 'w2n') { for (const k of ['0', '.', '1']) await p4.click(`.key[data-k="${k}"]`); } else await p4.click('.tile-pool .tile');
+    for (let k = 0; k < 3 && !(await p4.$('#next')); k += 1) { await p4.click('#check'); await pause(60); }
+    if (type === 'n2w') n2wDone += 1;
+    eq(await shown4(), 0, `no Hebrew voice: still nothing after a ${type} question`);
+    await p4.click('#next'); await pause(80);
+    if (!(await p4.$('#instruction'))) break;
+  }
+  ok(n2wDone > 0, 'no-voice run met an n2w question');
+  // Android names the language he_IL: the button must still appear
+  const p5 = await browser.newPage();
+  await p5.evaluateOnNewDocument(fakeSpeech, [{ name: 'Avri', lang: 'he_IL' }]);
+  await p5.setViewport(phone);
+  await openPractice(p5);
+  let metW2n = false;
+  for (let i = 0; i < 8; i += 1) {
+    if (await p5.$eval('#instruction', (e) => e.dataset.type) === 'w2n') { metW2n = true; break; }
+    await p5.click('.tile-pool .tile');
+    for (let k = 0; k < 3 && !(await p5.$('#next')); k += 1) { await p5.click('#check'); await pause(60); }
+    await p5.click('#next'); await pause(80);
+  }
+  ok(metW2n, 'he_IL run met a w2n question');
+  eq(await p5.$$eval('.prompt-row .speak-btn', (a) => a.filter((b) => getComputedStyle(b).display !== 'none').length), 1, 'he_IL voice (Android): the listen button shows');
+  await p5.close();
+  await p4.close();
+}
+
 console.log('corrupt progress is replaced, other keys untouched');
 {
   await page.evaluate(() => localStorage.setItem('tenths.v1', '{broken'));

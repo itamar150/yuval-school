@@ -11,6 +11,7 @@ import { fmt } from '../engine/tenths.js';
 import { phrase } from '../engine/words.js';
 import { solution, xOf } from '../engine/stations.js';
 import { N, F } from '../engine/text.js';
+import { speakButton } from './speak.js';
 
 function padWidget(item, { changed }, before, { dot = true, numerator = false } = {}) {
   const pad = createPad({ dot, onChange: changed, inline: numerator });
@@ -35,8 +36,11 @@ function padWidget(item, { changed }, before, { dot = true, numerator = false } 
 export function createWidget(item, ctx) {
   const { changed } = ctx;
   switch (item.type) {
-    case 'w2n':
-      return padWidget(item, ctx, h('div', { class: 'prompt-words', 'data-role': 'prompt' }, phrase(item.t)));
+    case 'w2n': {
+      const prompt = h('div', { class: 'prompt-words', 'data-role': 'prompt' }, phrase(item.t));
+      // ctx.speak: practice only (not in the mock test); hearing the words does not give away the number
+      return padWidget(item, ctx, ctx.speak ? h('div', { class: 'prompt-row' }, prompt, speakButton(phrase(item.t), 'הקשיבי למילים')) : prompt);
+    }
     case 'f2d':
       return padWidget(item, ctx, h('div', { class: 'prompt-num', 'data-role': 'prompt', html: F(item.d) }), { dot: true });
     case 'd2f': {

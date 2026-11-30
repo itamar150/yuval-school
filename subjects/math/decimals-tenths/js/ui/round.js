@@ -4,6 +4,8 @@ import { createWidget } from './widgets.js';
 import { evaluate, hint, explain, PRAISE } from '../engine/stations.js';
 import { safeSigns } from '../engine/text.js';
 import { openConfirm } from './modal.js';
+import { speakButton, stopSpeaking } from './speak.js';
+import { phrase } from '../engine/words.js';
 
 const SECTION = { words: 'קוראים וכותבים במילים', pictures: 'ציורים של עשיריות', line: 'ישר המספרים', fractions: 'שבר פשוט ומספר עשרוני', compare: 'גדול, קטן או שווה', between: 'מספר באמצע', problems: 'בונוס' };
 
@@ -44,6 +46,7 @@ export function runRound({ items, mode, root, onFinish, onExit }) {
 
   function destroy() {
     destroyed = true;
+    stopSpeaking();
     document.removeEventListener('keydown', onDocKey);
     widget?.destroy?.();
   }
@@ -60,8 +63,9 @@ export function runRound({ items, mode, root, onFinish, onExit }) {
   function renderItem() {
     const item = items[idx];
     widget?.destroy?.();
+    stopSpeaking();
     phase = 0; attempts = 0; busy = false; advancing = false; itemFirstTry = true; itemCorrect = true; answers = [];
-    widget = createWidget(item, { changed: updateCheck });
+    widget = createWidget(item, { changed: updateCheck, speak: mode !== 'mock' });
     main.querySelector('#progress').textContent = `שאלה ${idx + 1} מתוך ${items.length}` + (item.bonus ? ' (בונוס)' : '');
     const labelParts = [];
     if (item.q) labelParts.push(`שאלה ${item.q}${item.part ? ` – חלק ${item.part}` : ''}`);
@@ -132,6 +136,8 @@ export function runRound({ items, mode, root, onFinish, onExit }) {
     const actions = card.querySelector('.actions');
     clear(actions);
     actions.append(h('button', { class: 'btn primary', id: 'next', type: 'button', onclick: onNext }, last ? 'סיום' : 'הבא'));
+    // number -> words: the reading is heard only once the question is over, so it never gives the answer away
+    if (mode !== 'mock' && item.type === 'n2w') card.querySelector('#feedback .fb')?.append(speakButton(phrase(item.t), 'שמעי איך קוראים', 'שמעי איך קוראים'));
     advancing = false;
   }
 
