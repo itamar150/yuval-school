@@ -93,9 +93,9 @@ export function createWidget(item, ctx) {
     case 'lp': {
       const line = createLine({ mode: 'place', t: item.t, onChange: changed });
       return {
-        el: line.el,
+        el: h('div', null, h('div', { class: 'lp-ask', html: `הזיזי את הצפרדע למקום של ${N(fmt(item.t))} על הישר.` }), line.el),
         get: () => line.selected,
-        ready: () => line.selected !== null,
+        ready: () => line.moved,
         // a right answer: the lock turns the tick and the frog frame green; a wrong one is locked as is, then showSolution hops the frog to the right tick
         lock: (b) => { line.lock(b); if (b && line.selected === item.t) line.showFrogAt(item.t); },
         showSolution: () => line.showSolution(),

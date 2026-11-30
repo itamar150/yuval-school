@@ -1585,7 +1585,7 @@ console.log('lp question (QUIZ-003): a frog on the line - drag with mouse and to
   const lpShot = (n) => page.screenshot({ path: new URL(n + '.png', SHOTS).pathname.replace(/^\/(\w:)/, '$1') });
   const state = () => page.evaluate(() => {
     const f = document.querySelector('.frog');
-    return { sel: document.querySelector('.line-svg').getAttribute('data-selected'), parked: f.classList.contains('parked'), drag: f.classList.contains('drag'), hl: [...document.querySelectorAll('.tick.hl')].map((t) => t.dataset.i), checkOff: document.querySelector('#check')?.disabled };
+    return { sel: document.querySelector('.line-svg').getAttribute('data-selected'), invite: f.classList.contains('invite'), cue: Boolean(document.querySelector('.lp-cue')), drag: f.classList.contains('drag'), hl: [...document.querySelectorAll('.tick.hl')].map((t) => t.dataset.i), checkOff: document.querySelector('#check')?.disabled };
   });
   const geo = async () => {
     await page.$eval('.line-svg', (e) => e.scrollIntoView({ block: 'center' }));
@@ -1605,10 +1605,18 @@ console.log('lp question (QUIZ-003): a frog on the line - drag with mouse and to
   for (const [name, w, hgt] of [['390', 390, 800], ['320', 320, 640], ['820', 820, 1180]]) {
     await open(w, hgt);
     let g = await geo();
-    // before placing: the frog waits off the line, check is off
+    // before the first move: the frog stands on 0, wiggles, a cue invites a drag, check is off
     let st = await state();
-    ok(st.parked && st.sel === null && st.checkOff, name + ': the frog waits off the line and check is off');
-    ok(await page.$eval('.frog', (f) => f.getBoundingClientRect().bottom) < await page.$eval('.tick[data-i="10"]', (t) => t.getBoundingClientRect().top), name + ': the waiting frog is above the line');
+    ok(st.sel === '0' && st.invite && st.cue && st.checkOff, name + ': the frog starts on 0 with the invitation, check is off: ' + JSON.stringify(st));
+    ok(await page.evaluate(() => { const f = document.querySelector('.frog-box').getBoundingClientRect(); const t = document.querySelector('.tick[data-i="0"]').getBoundingClientRect(); return Math.abs(f.x + f.width / 2 - (t.x + t.width / 2)) < 2 && f.bottom <= t.top + 1; }), name + ': the frog stands right above tick 0');
+    eq(await page.evaluate(() => document.querySelector('.frog-in').getAnimations().length), 1, name + ': the frog wiggles (CSS animation)');
+    eq(await text('.lp-ask'), 'הזיזי את הצפרדע למקום של 0.5 על הישר.', name + ': the line under the instruction');
+    eq(await text('#instruction'), item0.instruction, name + ': the teacher instruction is unchanged');
+    ok(await page.evaluate(() => { const c = document.querySelector('.lp-cue').getBoundingClientRect(); const o = document.querySelector('.chip-box').getBoundingClientRect(); const f = document.querySelector('.frog-box').getBoundingClientRect(); const sv = document.querySelector('.line-svg').getBoundingClientRect(); const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; return !hit(c, o) && !hit(f, o) && !hit(c, f) && c.right <= sv.right && c.width > 90; }), name + ': the cue is visible and covers neither the chip nor the frog');
+    ok(await page.$eval('.lp-cue', (e) => e.textContent.includes('גררי אותי') && e.textContent.includes('◀ ▶')), name + ': the cue text');
+    await page.mouse.click(g.X(0), g.Y); await pause(250);
+    st = await state();
+    ok(st.sel === '0' && st.invite && st.cue && st.checkOff, name + ': a tap on the frog at 0 moves nothing: the cue stays, check stays off');
     eq(await text('[data-role="chip"]'), '0.5', name + ': the number to place is written on top');
     eq(await page.$$eval('.line-svg .mk', (a) => a.length), 0, name + ': no marker and no line from the chip');
     ok(g.sv.height >= 44, name + ': the touch area is at least 44px high (' + Math.round(g.sv.height) + ')');
@@ -1622,11 +1630,11 @@ console.log('lp question (QUIZ-003): a frog on the line - drag with mouse and to
     await page.mouse.move(g.X(0), g.Y); await page.mouse.down();
     await page.mouse.move(g.X(7) + 0.3 * g.step, g.Y, { steps: 6 });
     st = await state();
-    ok(st.drag && st.hl.length === 1 && st.hl[0] === '7' && st.sel === null && st.checkOff, name + ': while dragging the nearest tick (7) is lit, nothing is placed yet: ' + JSON.stringify(st));
+    ok(st.drag && st.hl.length === 1 && st.hl[0] === '7' && st.sel === '0' && st.checkOff && !st.cue && !st.invite, name + ': while dragging the nearest tick (7) is lit, nothing is placed yet: ' + JSON.stringify(st));
     if (w !== 820) await lpShot('quiz003-lp-drag-' + name);
     await page.mouse.up(); await pause(320);
     st = await state();
-    ok(st.sel === '7' && st.hl.length === 0 && !st.drag && !st.checkOff && !st.parked, name + ': release snaps to tick 7, the light goes off, check is on: ' + JSON.stringify(st));
+    ok(st.sel === '7' && st.hl.length === 0 && !st.drag && !st.checkOff && !st.cue && !st.invite, name + ': release snaps to tick 7, the light goes off, check is on: ' + JSON.stringify(st));
     // the frog never covers the number chip (ticks 8..12 are under it)
     for (const i of [8, 10, 12]) {
       await page.mouse.click(g.X(i), g.Y); await pause(320);
@@ -1663,22 +1671,19 @@ console.log('lp question (QUIZ-003): a frog on the line - drag with mouse and to
     const tMove = async (x0, y0, x1, y1, n = 8) => { for (let k = 1; k <= n; k += 1) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x0 + ((x1 - x0) * k) / n, y: y0 + ((y1 - y0) * k) / n }] }); await pause(16); } };
     const tEnd = () => cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     const dragTo = async (from, toX) => { await page.mouse.move(g.X(from), g.Y); await page.mouse.down(); await page.mouse.move(Math.max(1, Math.min(388, toX)), g.Y, { steps: 5 }); await page.mouse.up(); await pause(300); };
-    // the waiting frog: a tap on it does not place it; a vertical swipe does not move it; the slider says so
+    // a touch tap on the frog does nothing; a vertical swipe does not move it; the slider says so
     const fb0 = await page.$eval('.frog-box', (e) => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
-    await page.mouse.click(fb0[0], fb0[1]); await pause(200);
-    let st0 = await state();
-    ok(st0.parked && st0.sel === null && st0.checkOff, 'a tap on the waiting frog does not place it');
     await page.touchscreen.tap(fb0[0], fb0[1]); await pause(200);
-    st0 = await state();
-    ok(st0.parked && st0.sel === null, 'a touch tap on the waiting frog does not place it');
+    let st0 = await state();
+    ok(st0.sel === '0' && st0.checkOff && st0.cue, 'a touch tap on the frog at 0 moves nothing');
     await tStart(g.X(10), g.rowY);
     await tMove(g.X(10), g.rowY, g.X(10) + 3, g.rowY + 90);
     st0 = await state();
-    ok(st0.parked && st0.sel === null && !st0.drag && st0.hl.length === 0, 'a vertical swipe does not move the frog: ' + JSON.stringify(st0));
+    ok(st0.sel === '0' && !st0.drag && st0.hl.length === 0 && st0.cue, 'a vertical swipe does not move the frog: ' + JSON.stringify(st0));
     await tEnd(); await pause(250);
     st0 = await state();
-    ok(st0.parked && st0.sel === null, 'after a vertical swipe nothing is placed');
-    eq(await page.$eval('.line-svg', (e) => [e.getAttribute('aria-valuemin'), e.getAttribute('aria-valuemax'), e.getAttribute('aria-valuenow'), e.getAttribute('aria-valuetext')]), ['0', '20', null, 'הצפרדע עוד לא על הישר'], 'slider before placing: min, max, no value, text');
+    ok(st0.sel === '0' && st0.checkOff && st0.cue, 'after a vertical swipe nothing moved and check is off');
+    eq(await page.$eval('.line-svg', (e) => [e.getAttribute('aria-valuemin'), e.getAttribute('aria-valuemax'), e.getAttribute('aria-valuenow'), e.getAttribute('aria-valuetext')]), ['0', '20', '0', 'הצפרדע ב-0, עוד לא הוזזה'], 'slider before the first move: min, max, 0, text');
     await page.mouse.click(g.X(9), g.Y); await pause(300);
     eq(await page.$eval('.line-svg', (e) => [e.getAttribute('aria-valuenow'), e.getAttribute('aria-valuetext')]), ['9', '0.9'], 'slider after placing: now and text');
     await dragTo(9, g.X(9) - 0.3 * g.step);
@@ -1748,19 +1753,36 @@ console.log('lp question (QUIZ-003): a frog on the line - drag with mouse and to
     ok(!(await page.$eval('#check', (b) => b.disabled)), 'lp: a keyboard move turns check on again');
   }
 
-  // the arrows from off the line: right = 0.1, left = 0
-  for (const [dir, want] of [['right', '1'], ['left', '0']]) {
+  // the first move by arrow or key: right moves and turns check on; left at 0 moves nothing (check stays off)
+  for (const [dir, want, off] of [['right', '1', false], ['left', '0', true]]) {
     await open(390, 800);
     await click('.arrow-btn[data-dir="' + dir + '"]');
     const st = await state();
-    ok(st.sel === want && !st.parked && !st.checkOff, 'off the line, the ' + dir + ' arrow puts the frog on tick ' + want + ': ' + JSON.stringify(st));
+    ok(st.sel === want && st.checkOff === off && st.cue === off, 'the ' + dir + ' arrow from the start: tick ' + want + ', check ' + (off ? 'off, cue stays' : 'on, cue gone') + ': ' + JSON.stringify(st));
   }
-  for (const [key, want] of [['ArrowRight', '1'], ['ArrowLeft', '0']]) {
+  for (const [key, want, off] of [['ArrowRight', '1', false], ['ArrowLeft', '0', true]]) {
     await open(390, 800);
     await page.evaluate(() => document.querySelector('.line-svg').focus());
     await page.keyboard.press(key);
-    eq((await state()).sel, want, 'off the line, ' + key + ' puts the frog on tick ' + want);
+    const st = await state();
+    ok(st.sel === want && st.checkOff === off && st.cue === off, key + ' from the start: tick ' + want + ', check ' + (off ? 'off' : 'on') + ': ' + JSON.stringify(st));
   }
+  // the cue and the wiggle never come back after the first move, even when the frog returns to 0
+  await open(390, 800);
+  {
+    const g = await geo();
+    await page.mouse.click(g.X(6), g.Y); await pause(300);
+    await page.mouse.click(g.X(0), g.Y); await pause(300);
+    const st = await state();
+    ok(st.sel === '0' && !st.cue && !st.invite && !st.checkOff, 'back on 0 after a move: no cue, no wiggle, check on');
+  }
+  // reduced motion: the wiggle is off but the cue is still there
+  await open(390, 800);
+  await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
+  await open(390, 800);
+  eq(await page.evaluate(() => document.querySelector('.line-svg').getAnimations({ subtree: true }).length), 0, 'reduced motion: no wiggle');
+  ok((await state()).cue, 'reduced motion: the cue is still shown');
+  await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'no-preference' }]);
   // reduced motion: no hop animation; normal motion: a hop animation exists right after a tap
   await open(390, 800);
   {
