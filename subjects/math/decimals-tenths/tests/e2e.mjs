@@ -7,7 +7,7 @@ import { STATIONS, worksheetRound, practiceRound, mockRound, solution, wrongAnsw
 import { REMINDER_PLAIN } from '../js/engine/stations.js';
 import { textOf } from '../js/engine/text.js';
 import { fmt } from '../js/engine/tenths.js';
-import { phrase, WH, TE, distractors } from '../js/engine/words.js';
+import { phrase, WH, TE } from '../js/engine/words.js';
 
 const PORT = 5186;
 const BASE = `http://localhost:${PORT}/subjects/math/decimals-tenths/`;
@@ -804,12 +804,11 @@ console.log('words lesson: digits, labels, reading in two colours, the engine wr
   await ls.next();
   eq(await page.$eval('.ls-say .num', (e) => e.textContent), '2.5', 'words try-it: the number');
   const opts = await page.$$eval('.ls-stage .opt', (a) => a.map((e) => e.textContent));
-  const fem = phrase(25).replace('שניים', distractors(25).b);
-  eq(opts, [phrase(52), phrase(25), fem], 'words try-it: options are engine phrases (right one and the engine distractors)');
+  eq(opts, [phrase(52), phrase(25), phrase(5)], 'words try-it: options are engine phrases, the wrong ones are math mistakes');
   await click('.opt[data-opt="0"]');
   eq(await ls.fb(), 'כמעט! הספרה משמאל לנקודה סופרת שוקולדים שלמים.', 'words try-it: reversed hint');
   await click('.opt[data-opt="2"]');
-  eq(await ls.fb(), `כמעט! אומרים '${WH[2]}', לא '${distractors(25).b}'.`, 'words try-it: feminine hint');
+  eq(await ls.fb(), 'כמעט! שכחת את השוקולדים השלמים שמשמאל לנקודה.', 'words try-it: forgot-the-wholes hint');
   await click('.opt[data-opt="1"]');
   eq(await ls.fb(), 'נכון! 2 שלמים ו-5 עשיריות.', 'words try-it: good');
   ok(await page.$eval('.opt[data-opt="1"]', (e) => e.classList.contains('good')), 'words try-it: option turns green');

@@ -1,8 +1,8 @@
 // The "read and write in words" lesson (LESSONS-001 section 5): the digit left of the dot = wholes, right of it = tenths.
-// Every number word comes from the engine (phrase, WH, TE, distractors); every number sits in a left-to-right island.
+// Every number word comes from the engine (phrase, WH, TE); every number sits in a left-to-right island.
 import { h } from './dom.js';
 import { fmt } from '../engine/tenths.js';
-import { phrase, WH, TE, wordsOf, distractors } from '../engine/words.js';
+import { phrase, WH, TE } from '../engine/words.js';
 import { N, wc, vtc } from '../engine/text.js';
 import { miniChoco, chips, options } from './lessonKit.js';
 
@@ -115,17 +115,16 @@ export function wordsSteps() {
     say: `איך קוראים את ${N('2.5')}?`,
     tryIt: true,
     mount(ctx) {
-      const { b } = distractors(25); // the engine's wrong whole word
-      const wrongWhole = phrase(25).replace(wordsOf(25)[0], b);
+      // the wrong options are math mistakes only (digits swapped, wholes forgotten), never Hebrew grammar
       const list = [
         { html: phrase(52) },
         { html: phrase(25), good: true },
-        { html: wrongWhole },
+        { html: phrase(5) },
       ];
       const hints = [
         'כמעט! הספרה משמאל לנקודה סופרת שוקולדים שלמים.',
         null,
-        `כמעט! אומרים '${WH[2]}', לא '${b}'.`,
+        'כמעט! שכחת את השוקולדים השלמים שמשמאל לנקודה.',
       ];
       const o = options(list, (i, btn) => {
         o.btns.forEach((x) => x.classList.remove('good', 'wrong'));
