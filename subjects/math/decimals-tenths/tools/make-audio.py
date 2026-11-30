@@ -10,6 +10,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 UNIT = os.path.dirname(HERE)
 OUT = os.path.join(UNIT, 'audio')
 VOICE = 'he-IL-AvriNeural'
+# Without vowels the voice sometimes swallows the ayin ("תשע עשיריות" -> "...סיריות") or says "וארבעה".
+# If tools/verify-audio.py flags a file, remake it with --niqqud N (spoken text gets vowels on these words).
+NIQ = {'וארבע': 'וְאַרְבַּע', 'ותשע': 'וְתֵשַׁע', 'ושבע': 'וְשֶׁבַע', 'עשיריות': 'עֲשִׂירִיּוֹת', 'ושמונה': 'וּשְׁמוֹנֶה'}
 
 def phrases():
     js = ("import('./js/engine/words.js').then(m=>{const o={};for(let t=1;t<=59;t++){if(t%10)o[t]=m.phrase(t)}"
@@ -33,10 +36,13 @@ async def one(t, text):
 async def main():
     os.makedirs(OUT, exist_ok=True)
     every = '--all' in sys.argv
+    niq = [int(a) for a in sys.argv[sys.argv.index('--niqqud') + 1:]] if '--niqqud' in sys.argv else []
     bad = []
     for t, text in phrases().items():
+        if t in niq:
+            text = ' '.join(NIQ.get(w, w) for w in text.split())
         path = os.path.join(OUT, 'w%02d.mp3' % t)
-        if not every and os.path.exists(path) and os.path.getsize(path) > 2000:
+        if not every and t not in niq and os.path.exists(path) and os.path.getsize(path) > 2000:
             continue
         if not await one(t, text):
             bad.append(t)
