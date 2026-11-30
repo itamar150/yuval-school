@@ -258,7 +258,10 @@ button.cell { cursor: pointer; }
 .seg-lab { font-family: var(--font-head); font-weight: 600; font-size: 17px; fill: var(--c-deep); }
 .frog-box { fill: none; stroke: none; }
 .frog-box.ok { fill: var(--good-soft); stroke: var(--good); stroke-width: 3; }
-.line-svg.draggable { touch-action: none; cursor: grab; -webkit-tap-highlight-color: transparent; }
+.line-svg.draggable { touch-action: pan-y; cursor: grab; -webkit-tap-highlight-color: transparent; } /* a vertical swipe still scrolls the page; the drag is horizontal */
+.line-svg.draggable .tick.hl { stroke-width: 7; stroke-linecap: round; }
+.drag-stem { stroke: var(--good); stroke-width: 2.5; stroke-dasharray: 3 3; }
+@media (max-width: 520px) { .line-wrap.place { margin-inline: -18px; } } /* the line may use the card's padding: a bigger frog and wider tick spacing on phones */
 .line-svg:focus { outline: none; }
 .line-svg:focus-visible { outline: 4px solid #ffd54a; outline-offset: 2px; }
 .line-svg[data-pointer]:focus-visible { outline: none; }
@@ -347,6 +350,7 @@ button.cell { cursor: pointer; }
 @media (max-width: 360px) {
   main { padding: 8px 4px 20px; }
   .card { padding: 8px 4px; border-width: 0; }
+  .line-wrap.place { margin-inline: -4px; }
   .pad { grid-template-columns: repeat(3, 60px); }
 }
 @media (prefers-reduced-motion: reduce) {

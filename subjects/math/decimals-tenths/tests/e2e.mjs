@@ -66,7 +66,7 @@ async function enter(item, ans, phase = 0) {
       const svg = await page.$('.line-svg');
       await svg.evaluate((e) => e.scrollIntoView({ block: 'center' }));
       const box = await svg.boundingBox();
-      await page.mouse.click(box.x + ((20 + ans * 18) / 400) * box.width, box.y + box.height * 0.6);
+      await page.mouse.click(box.x + ((36 + ans * 18) / 432) * box.width, box.y + box.height * 0.6);
       break;
     }
     case 'cmp': await click(`.sign-btn[data-sign="${ans}"]`); break;
@@ -1590,7 +1590,7 @@ console.log('lp question (QUIZ-003): a frog on the line - drag with mouse and to
   const geo = async () => {
     await page.$eval('.line-svg', (e) => e.scrollIntoView({ block: 'center' }));
     const sv = await (await page.$('.line-svg')).boundingBox();
-    return { sv, X: (i) => sv.x + ((20 + i * 18) / 400) * sv.width, Y: sv.y + sv.height * 0.6, step: (18 / 400) * sv.width };
+    return { sv, X: (i) => sv.x + ((36 + i * 18) / 432) * sv.width, Y: sv.y + sv.height * 0.6, rowY: sv.y + sv.height * (132 / 182), step: (18 / 432) * sv.width };
   };
   const open = async (w, hgt) => {
     await page.setViewport({ ...phone, width: w, height: hgt });
@@ -1612,7 +1612,10 @@ console.log('lp question (QUIZ-003): a frog on the line - drag with mouse and to
     eq(await text('[data-role="chip"]'), '0.5', name + ': the number to place is written on top');
     eq(await page.$$eval('.line-svg .mk', (a) => a.length), 0, name + ': no marker and no line from the chip');
     ok(g.sv.height >= 44, name + ': the touch area is at least 44px high (' + Math.round(g.sv.height) + ')');
-    eq(await page.$eval('.line-svg', (e) => getComputedStyle(e).touchAction), 'none', name + ': touch-action none on the line');
+    eq(await page.$eval('.line-svg', (e) => getComputedStyle(e).touchAction), 'pan-y', name + ': touch-action pan-y on the line (a vertical swipe scrolls the page)');
+    const fsz = await page.$eval('.frog-box', (e) => { const r = e.getBoundingClientRect(); return [Math.round(r.width * 10) / 10, Math.round(r.height * 10) / 10]; });
+    ok(fsz[0] >= 44 && fsz[1] >= 44, name + ': the frog is at least 44px on screen: ' + fsz.join('x'));
+    console.log('  [measure] lp ' + name + ': svg ' + Math.round(g.sv.width) + 'px wide, tick spacing ' + (Math.round(g.step * 10) / 10) + 'px, frog ' + fsz.join('x') + 'px');
     await checkScreen('lp before ' + name, item0);
     if (w !== 820) await lpShot('quiz003-lp-before-' + name);
     // drag with the mouse from the frog's side: the nearest tick lights up, the frog follows
@@ -1624,6 +1627,12 @@ console.log('lp question (QUIZ-003): a frog on the line - drag with mouse and to
     await page.mouse.up(); await pause(320);
     st = await state();
     ok(st.sel === '7' && st.hl.length === 0 && !st.drag && !st.checkOff && !st.parked, name + ': release snaps to tick 7, the light goes off, check is on: ' + JSON.stringify(st));
+    // the frog never covers the number chip (ticks 8..12 are under it)
+    for (const i of [8, 10, 12]) {
+      await page.mouse.click(g.X(i), g.Y); await pause(320);
+      const hit = await page.evaluate(() => { const a = document.querySelector('.frog-box').getBoundingClientRect(); const b = document.querySelector('.chip-box').getBoundingClientRect(); return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; });
+      ok(!hit, name + ': the frog on tick ' + i + ' does not cover the number chip');
+    }
     // the frog is never clipped at 0 and at 2
     await page.mouse.click(g.X(0), g.Y); await pause(320);
     ok((await state()).sel === '0' && await frogInside(), name + ': the frog on 0 is not clipped');
@@ -1648,8 +1657,31 @@ console.log('lp question (QUIZ-003): a frog on the line - drag with mouse and to
   await open(390, 800);
   {
     let g = await geo();
+    // a finger moves in many small steps (puppeteer's touchMove is one jump, which Chrome may treat as a scroll)
+    const cdp = await page.createCDPSession();
+    const tStart = (x, y) => cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    const tMove = async (x0, y0, x1, y1, n = 8) => { for (let k = 1; k <= n; k += 1) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x0 + ((x1 - x0) * k) / n, y: y0 + ((y1 - y0) * k) / n }] }); await pause(16); } };
+    const tEnd = () => cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     const dragTo = async (from, toX) => { await page.mouse.move(g.X(from), g.Y); await page.mouse.down(); await page.mouse.move(Math.max(1, Math.min(388, toX)), g.Y, { steps: 5 }); await page.mouse.up(); await pause(300); };
-    await dragTo(0, g.X(9) - 0.3 * g.step);
+    // the waiting frog: a tap on it does not place it; a vertical swipe does not move it; the slider says so
+    const fb0 = await page.$eval('.frog-box', (e) => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+    await page.mouse.click(fb0[0], fb0[1]); await pause(200);
+    let st0 = await state();
+    ok(st0.parked && st0.sel === null && st0.checkOff, 'a tap on the waiting frog does not place it');
+    await page.touchscreen.tap(fb0[0], fb0[1]); await pause(200);
+    st0 = await state();
+    ok(st0.parked && st0.sel === null, 'a touch tap on the waiting frog does not place it');
+    await tStart(g.X(10), g.rowY);
+    await tMove(g.X(10), g.rowY, g.X(10) + 3, g.rowY + 90);
+    st0 = await state();
+    ok(st0.parked && st0.sel === null && !st0.drag && st0.hl.length === 0, 'a vertical swipe does not move the frog: ' + JSON.stringify(st0));
+    await tEnd(); await pause(250);
+    st0 = await state();
+    ok(st0.parked && st0.sel === null, 'after a vertical swipe nothing is placed');
+    eq(await page.$eval('.line-svg', (e) => [e.getAttribute('aria-valuemin'), e.getAttribute('aria-valuemax'), e.getAttribute('aria-valuenow'), e.getAttribute('aria-valuetext')]), ['0', '20', null, 'הצפרדע עוד לא על הישר'], 'slider before placing: min, max, no value, text');
+    await page.mouse.click(g.X(9), g.Y); await pause(300);
+    eq(await page.$eval('.line-svg', (e) => [e.getAttribute('aria-valuenow'), e.getAttribute('aria-valuetext')]), ['9', '0.9'], 'slider after placing: now and text');
+    await dragTo(9, g.X(9) - 0.3 * g.step);
     eq((await state()).sel, '9', 'mouse: released between 8 and 9 (closer to 9) snaps to 9');
     await dragTo(9, g.X(2) + 0.3 * g.step);
     eq((await state()).sel, '2', 'mouse: released between 2 and 3 (closer to 2) snaps to 2');
@@ -1667,6 +1699,18 @@ console.log('lp question (QUIZ-003): a frog on the line - drag with mouse and to
     ok(st.drag && st.hl.join() === '3', 'touch: dragging lights the nearest tick (3): ' + JSON.stringify(st));
     await page.touchscreen.touchEnd(); await pause(300);
     eq((await state()).sel, '3', 'touch: release snaps to 3');
+    g = await geo(); // the page may have scrolled since
+    // a held touch drag lifts the frog well above the finger, with a stem down to the lit tick
+    await tStart(g.X(8), g.rowY);
+    await tMove(g.X(8), g.rowY, g.X(11), g.rowY);
+    const lift = await page.evaluate(() => { const f = document.querySelector('.frog-box').getBoundingClientRect(); const t = document.querySelector('.tick.hl'); const tr = t && t.getBoundingClientRect(); const sm = document.querySelector('.drag-stem'); return { frogBottom: f.bottom, hlTop: tr ? tr.top : null, hlH: tr ? tr.height : null, hl: t ? t.dataset.i : null, stem: sm.getAttribute('visibility'), hlStroke: t ? getComputedStyle(t).stroke : null }; });
+    ok(lift.frogBottom <= g.rowY - 40, 'touch drag: the frog is at least 40px above the finger (bottom ' + Math.round(lift.frogBottom) + ' vs finger ' + Math.round(g.rowY) + ')');
+    ok(lift.stem === 'visible' && lift.hl === '11', 'touch drag: a stem and the lit tick 11: ' + JSON.stringify(lift));
+    ok(lift.hlH >= 30 && lift.hlStroke === 'rgb(31, 157, 98)', 'touch drag: the lit tick is tall and green');
+    await lpShot('quiz003-lp-touchdrag-390');
+    await tEnd(); await pause(300);
+    eq((await state()).sel, '11', 'touch: release after the lifted drag snaps to 11');
+    ok(await page.$eval('.drag-stem', (e) => e.getAttribute('visibility')) === 'hidden', 'the stem is gone after release');
     await page.touchscreen.tap(g.X(15), g.Y); await pause(300);
     eq((await state()).sel, '15', 'touch: a tap hops to 15');
     // arrows

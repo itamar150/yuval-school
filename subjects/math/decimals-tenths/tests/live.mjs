@@ -37,7 +37,7 @@ async function enter(item, ans, phase) {
       const svg = await page.$('.line-svg');
       await svg.evaluate((e) => e.scrollIntoView({ block: 'center' }));
       const box = await svg.boundingBox();
-      await page.mouse.click(box.x + ((20 + ans * 18) / 400) * box.width, box.y + box.height * 0.6);
+      await page.mouse.click(box.x + ((36 + ans * 18) / 432) * box.width, box.y + box.height * 0.6);
       break;
     }
     case 'cmp': await click(`.sign-btn[data-sign="${ans}"]`); break;

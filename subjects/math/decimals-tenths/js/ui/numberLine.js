@@ -3,7 +3,6 @@ import { h } from './dom.js';
 import { fmt } from '../engine/tenths.js';
 
 const NS = 'http://www.w3.org/2000/svg';
-const VB_W = 400;
 const X0 = 20;
 const STEP = 18;
 export const tickX = (i) => X0 + i * STEP;
@@ -15,15 +14,24 @@ const svg = (tag, attrs = {}, text) => {
 };
 
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-const FROG_Y = 46;
-const PARK = { x: tickX(0), y: 32 }; // mode 'place': the frog waits above and left of the 0, off the line
-const LIFT = 4; // while dragging the frog is a little above its place on the line
 const MOVE_PX = 5; // a press that moves less than this is a tap
 const HOLD_MS = 400; // long press on an arrow: the first repeat comes after this long
 const REPEAT_MS = 180; // ... then one hop every this long
+const FROG_PX = 46; // mode 'place': the frog is at least this many screen px wide
+const KMAX = 1.8; // ... by scaling it up to this much
+const TOUCH_LIFT_PX = 45; // a frog dragged by a finger rides this many screen px above the contact point
+const MOUSE_LIFT = 4; // ... with the mouse a little above the line
+
+/** What a press that has moved (dx, dy in screen px) is: a tap, a drag along the line, or (touch only) a vertical swipe
+ *  that belongs to page scrolling. Exported so the decision can be unit-tested. */
+export function gestureKind(dx, dy, pointerType = 'mouse') {
+  if (Math.hypot(dx, dy) < MOVE_PX) return 'tap';
+  if (pointerType === 'touch' && Math.abs(dy) > Math.abs(dx)) return 'scroll';
+  return 'drag';
+}
 
 /** mode 'place' (QUIZ-003): a number chip on top; the frog waits off the line; the child drags it (pointer events: mouse, touch, pen), taps the line,
- *  uses the arrows (long press repeats) or the keyboard (left/right) to put it on a tick.
+ *  uses the arrows (long press repeats) or the keyboard (left/right) to put it on a tick. The frog is scaled up to be at least FROG_PX wide on screen.
  *  mode 'read': an arrow marks t, the child types it.
  *  Lesson modes: 'walk' = the frog stands on the chosen tick and hops with the arrows or a tap (drag: true adds dragging);
  *  'view' = display only, segment = [from, to] ticks drawn thick. */
@@ -31,11 +39,15 @@ export function createLine({ mode, t, segment = null, drag = false, onChange = (
   const place = mode === 'place';
   const walk = mode === 'walk';
   const hasFrog = walk || place;
-  const oy = place ? 24 : 0; // 'place': the line sits lower, so the frog never covers the number chip on top
   const draggable = place || (walk && drag);
   let selected = walk ? 0 : null;
   let locked = false;
-  const root = svg('svg', { class: 'line-svg', viewBox: `0 0 ${VB_W} ${110 + oy}`, role: 'img', 'aria-label': 'ישר מספרים מ-0 עד 2', 'data-mode': mode });
+  // 'place' has room above the line for the chip, the big frog and a lifted frog, and room left and right so the frog is never clipped at 0 and 2
+  const oy = place ? 72 : 0;
+  const vbx = place ? -16 : 0;
+  const vbw = place ? 432 : 400;
+  const vbh = 110 + oy;
+  const root = svg('svg', { class: 'line-svg', viewBox: `${vbx} 0 ${vbw} ${vbh}`, role: 'img', 'aria-label': 'ישר מספרים מ-0 עד 2', 'data-mode': mode });
   if (segment) {
     root.append(svg('line', { class: 'seg', x1: tickX(segment[0]), y1: 70, x2: tickX(segment[1]), y2: 70 }));
   }
@@ -61,21 +73,27 @@ export function createLine({ mode, t, segment = null, drag = false, onChange = (
   };
   let frog = null;
   let frogBox = null;
-  let frogPos = null; // { x, y }: where the frog is drawn now
+  let stem = null; // a thin line from a lifted frog down to the lit tick
+  let frogPos = null; // { x, y }: where the frog is drawn now (y = its feet line; the box reaches 30k above and 6k below)
   let hop = null;
-  let dragHl = null; // the tick that is lit while dragging
+  let dragHl = null; // { i, y1 }: the tick lit while dragging, and the y1 it had before
+  let fk = place ? 1.5 : 1; // frog scale
   if (hasFrog) {
+    stem = svg('line', { class: 'drag-stem', visibility: 'hidden' });
     frogBox = svg('rect', { class: 'frog-box', x: -18, y: -30, width: 36, height: 36, rx: 10 });
     frog = svg('g', { class: 'frog', 'aria-hidden': 'true' });
     frog.append(frogBox, svg('text', { x: 0, y: -4, 'text-anchor': 'middle', 'font-size': 26 }, '🐸'));
-    root.append(frog);
+    root.append(stem, frog);
   }
-  const css = (p) => `translate(${p.x}px, ${p.y}px)`;
+  const css = (p) => `translate(${p.x}px, ${p.y}px) scale(${fk})`;
+  const scale = () => (root.getBoundingClientRect().width || 300) / vbw; // screen px per view unit
+  const lineY = () => 52 + oy - 6 * fk; // the frog's feet line when it stands on the line: the bottom of its box touches the top of the ticks
+  const parkY = () => 2 + 30 * fk;
   /** put the frog at p, with a small hop from where it was (none with reduced motion) */
   const placeFrog = (p) => {
     hop?.cancel();
     if (frogPos && (frogPos.x !== p.x || frogPos.y !== p.y) && !reduced() && frog.animate) {
-      const top = Math.max(PARK.y, Math.min(frogPos.y, p.y) - 16); // the arc never leaves the picture (the frog box is 30 above its y)
+      const top = Math.max(parkY(), Math.min(frogPos.y, p.y) - 16); // the arc never leaves the picture
       hop = frog.animate([{ transform: css(frogPos) }, { transform: css({ x: (frogPos.x + p.x) / 2, y: top }) }, { transform: css(p) }], { duration: 250 });
     }
     frog.style.transform = css(p);
@@ -83,22 +101,42 @@ export function createLine({ mode, t, segment = null, drag = false, onChange = (
   };
   const moveFrog = () => {
     if (selected === null) {
-      placeFrog(PARK);
+      placeFrog({ x: tickX(0), y: parkY() });
       frog.classList.add('parked');
       root.removeAttribute('data-selected');
       return;
     }
     frog.classList.remove('parked');
-    placeFrog({ x: tickX(selected), y: FROG_Y + oy });
+    placeFrog({ x: tickX(selected), y: lineY() });
     root.setAttribute('data-selected', selected);
   };
   const draw = () => {
-    if (hasFrog) { moveFrog(); return; }
+    if (hasFrog) {
+      moveFrog();
+      if (place) {
+        root.setAttribute('aria-valuetext', selected === null ? 'הצפרדע עוד לא על הישר' : fmt(selected));
+        if (selected === null) root.removeAttribute('aria-valuenow'); else root.setAttribute('aria-valuenow', selected);
+      }
+      return;
+    }
     while (dyn.firstChild) dyn.removeChild(dyn.firstChild);
     if (mode === 'read') arrowAt(t, '');
   };
   draw();
   if (walk) root.setAttribute('data-selected', 0);
+  // the frog is scaled to its on-screen size: follow the width of the line
+  let ro = null;
+  if (place && typeof ResizeObserver !== 'undefined') {
+    ro = new ResizeObserver(() => {
+      const k = Math.max(1, Math.min(KMAX, FROG_PX / (36 * scale())));
+      if (Math.abs(k - fk) < 0.01) return;
+      fk = k;
+      frogPos = null;
+      hop?.cancel();
+      draw();
+    });
+    ro.observe(root);
+  }
 
   const select = (i) => {
     if (locked) return;
@@ -107,57 +145,78 @@ export function createLine({ mode, t, segment = null, drag = false, onChange = (
     onChange();
   };
   const nearest = (vx) => Math.max(0, Math.min(20, Math.round((vx - X0) / STEP)));
-  const toView = (e) => { const r = root.getBoundingClientRect(); return ((e.clientX - r.left) / r.width) * VB_W; };
-  /** the tick that is lit while dragging: green and taller */
+  const toView = (e) => { const r = root.getBoundingClientRect(); return vbx + ((e.clientX - r.left) / r.width) * vbw; };
+  const toViewY = (e) => { const r = root.getBoundingClientRect(); return ((e.clientY - r.top) / r.height) * vbh; };
+  /** the tick that is lit while dragging: coloured, taller (each tick gets back its own y1 afterwards) */
   const lightTick = (i) => {
-    if (dragHl === i) return;
-    if (dragHl !== null) {
-      const o = root.querySelector(`.tick[data-i="${dragHl}"]`);
+    if (dragHl && dragHl.i === i) return;
+    if (dragHl) {
+      const o = root.querySelector(`.tick[data-i="${dragHl.i}"]`);
       o?.classList.remove('hl');
-      o?.setAttribute('y1', (dragHl % 10 === 0 ? 52 : 60) + oy);
+      o?.setAttribute('y1', dragHl.y1);
+      dragHl = null;
     }
-    dragHl = i;
     const n = i === null ? null : root.querySelector(`.tick[data-i="${i}"]`);
-    n?.classList.add('hl');
-    n?.setAttribute('y1', 46 + oy);
+    if (n) {
+      dragHl = { i, y1: n.getAttribute('y1') };
+      n.classList.add('hl');
+      n.setAttribute('y1', 30 + oy);
+    }
   };
   /** one hop; off the line the right arrow lands on 0.1 and the left one on 0 */
   const hopBy = (d) => select(selected === null ? (d > 0 ? 1 : 0) : selected + d);
 
+  let cancelPress = () => {};
   if (draggable) {
     // A press that barely moves is a tap (the frog hops to the nearest tick); a longer one is a drag (the frog follows,
-    // the nearest tick is lit, release snaps). Both end in pointerup, so one code path serves mouse, touch and pen.
-    let press = null; // { id, x0, y0 }
-    const endPress = () => { press = null; lightTick(null); frog.classList.remove('drag'); };
+    // the nearest tick is lit, release snaps). A touch that moves mostly up/down is page scrolling: the frog does not move.
+    let press = null; // { id, x0, y0, type, kind, onFrog }
+    const endPress = () => { press = null; lightTick(null); frog.classList.remove('drag'); stem.setAttribute('visibility', 'hidden'); };
+    cancelPress = () => { if (press) { endPress(); draw(); } };
     root.addEventListener('pointerdown', (e) => {
       if (locked || (e.pointerType === 'mouse' && e.button !== 0)) return;
-      press = { id: e.pointerId, x0: e.clientX, y0: e.clientY };
+      press = { id: e.pointerId, x0: e.clientX, y0: e.clientY, type: e.pointerType, kind: 'tap', onFrog: selected === null && Boolean(e.target.closest?.('.frog')) };
       root.setPointerCapture?.(e.pointerId);
       root.dataset.pointer = '1';
       root.focus({ preventScroll: true });
-      e.preventDefault();
+      if (e.pointerType === 'mouse') e.preventDefault();
     });
     root.addEventListener('pointermove', (e) => {
       if (!press || e.pointerId !== press.id) return;
-      if (frogPos && !frog.classList.contains('drag') && Math.hypot(e.clientX - press.x0, e.clientY - press.y0) < MOVE_PX) return;
+      if (press.kind === 'tap') press.kind = gestureKind(e.clientX - press.x0, e.clientY - press.y0, press.type);
+      if (press.kind !== 'drag') return;
       const vx = toView(e);
+      const near = nearest(vx);
+      const x = Math.max(tickX(0), Math.min(tickX(20), vx));
+      let y = lineY() - MOUSE_LIFT;
+      if (press.type === 'touch') {
+        // above the finger, but never out of the picture
+        const feet = Math.min(lineY() - MOUSE_LIFT, toViewY(e) - TOUCH_LIFT_PX / scale() - 6 * fk);
+        y = Math.max(parkY(), feet);
+      }
       frog.classList.remove('parked');
       frog.classList.add('drag');
       hop?.cancel();
-      frogPos = { x: Math.max(tickX(0), Math.min(tickX(20), vx)), y: FROG_Y + oy - LIFT };
+      frogPos = { x, y };
       frog.style.transform = css(frogPos);
-      lightTick(nearest(vx));
+      lightTick(near);
+      const lit = 30 + oy; // the top of the lit tick
+      if (press.type === 'touch' && y < lineY() - 8) {
+        for (const [k, v] of Object.entries({ x1: x, y1: y + 6 * fk, x2: tickX(near), y2: lit })) stem.setAttribute(k, v);
+        stem.setAttribute('visibility', 'visible');
+      } else stem.setAttribute('visibility', 'hidden');
     });
     root.addEventListener('pointerup', (e) => {
       if (!press || e.pointerId !== press.id) return;
+      const { kind, onFrog } = press;
       const vx = toView(e);
       endPress();
+      if (kind === 'scroll' || (kind === 'tap' && onFrog)) { draw(); return; } // a swipe for the page, or a tap on the waiting frog: nothing is placed
       select(nearest(vx));
     });
     root.addEventListener('pointercancel', (e) => {
       if (!press || e.pointerId !== press.id) return;
-      endPress();
-      draw();
+      cancelPress();
     });
     root.classList.add('draggable');
     // keyboard: the line is a slider, the arrow keys move one tick
@@ -165,6 +224,7 @@ export function createLine({ mode, t, segment = null, drag = false, onChange = (
     root.setAttribute('tabindex', '0');
     root.setAttribute('aria-valuemin', 0);
     root.setAttribute('aria-valuemax', 20);
+    draw();
     root.addEventListener('keydown', (e) => {
       delete root.dataset.pointer;
       const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
@@ -188,6 +248,7 @@ export function createLine({ mode, t, segment = null, drag = false, onChange = (
       stopRepeat();
       timers.hold = setTimeout(() => {
         timers.hold = null;
+        if (!root.isConnected || locked) return;
         repeating = true;
         hopBy(d);
         timers.rep = setInterval(() => { if (!root.isConnected || locked) stopRepeat(); else hopBy(d); }, REPEAT_MS);
@@ -209,14 +270,15 @@ export function createLine({ mode, t, segment = null, drag = false, onChange = (
   const controls = hasFrog ? h('div', { class: 'line-ctl', dir: 'ltr' }, left, right) : null;
 
   return {
-    el: h('div', { class: 'line-wrap' }, root, controls),
+    el: h('div', { class: 'line-wrap' + (place ? ' place' : '') }, root, controls),
     svg: root,
     get selected() { return selected; },
     select,
     /** lesson helpers: a green tick, a green frame around the frog */
     markTick(i, on) { root.querySelector(`.tick[data-i="${i}"]`)?.classList.toggle('hl', on); },
     frogOk(on) { frogBox?.classList.toggle('ok', on); },
-    lock(b) { locked = b; left.disabled = b; right.disabled = b; if (b) stopRepeat(); },
+    /** locking in the middle of a drag drops the drag: the frog goes back to the tick it was on */
+    lock(b) { locked = b; left.disabled = b; right.disabled = b; if (b) { stopRepeat(); cancelPress(); } },
     /** the frog stands on tick i whatever the lock says, tick and frame green (a right answer, or the solution) */
     showFrogAt(i) {
       selected = i; draw();
@@ -227,6 +289,6 @@ export function createLine({ mode, t, segment = null, drag = false, onChange = (
       dyn.append(svg('circle', { class: 'mk sol', cx: tickX(t), cy: 70 + oy, r: 7, 'data-role': 'solution', 'data-i': t }));
       this.showFrogAt(t);
     },
-    destroy() { stopRepeat(); hop?.cancel(); },
+    destroy() { stopRepeat(); hop?.cancel(); ro?.disconnect(); },
   };
 }
