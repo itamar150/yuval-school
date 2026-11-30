@@ -346,10 +346,17 @@ button.cell { cursor: pointer; }
 .lf-card { background: #fff; border-radius: 16px; overflow: hidden; }
 .lf-line { display: block; width: 100%; height: auto; user-select: none; }
 .lf-conn { stroke: var(--c-deep); stroke-width: 2; }
-.lf-row { position: relative; height: 58px; direction: ltr; }
-.lf-lab, .lf-hint { position: absolute; top: 4px; height: 48px; line-height: 48px; transform: translateX(-50%); font-size: 1.05rem; color: var(--ink); }
+.lf-conn.blank { stroke-width: 3.5; }
+.lf-conn.active { stroke: var(--c); stroke-width: 5; }
+.lf-tick-hint { stroke: var(--c-deep); stroke-width: 3; }
+.lf-tick-blank { stroke: var(--c-deep); stroke-width: 4; }
+.lf-tick-active { stroke: var(--c); stroke-width: 6; }
+.lf-row { position: relative; height: 66px; direction: ltr; }
+.lf-stem { position: absolute; top: 0; width: 4px; height: 14px; transform: translateX(-50%); background: var(--c-deep); border-radius: 2px; }
+.lf-stem.active { width: 6px; background: var(--c); }
+.lf-lab, .lf-hint { position: absolute; top: 12px; height: 48px; line-height: 48px; transform: translateX(-50%); font-size: 1.05rem; color: var(--ink); }
 .lf-hint { color: var(--c-deep); }
-.lf-box { position: absolute; top: 5px; width: 12%; height: 48px; min-width: 0; transform: translateX(-50%); padding: 0; border: 2.5px dashed var(--c-deep); border-radius: 12px; background: var(--c-soft); color: var(--ink); font-size: 1.05rem; touch-action: manipulation; cursor: pointer; }
+.lf-box { position: absolute; top: 13px; width: 12%; height: 48px; min-width: 0; transform: translateX(-50%); padding: 0; border: 2.5px dashed var(--c-deep); border-radius: 12px; background: var(--c-soft); color: var(--ink); font-size: 1.05rem; touch-action: manipulation; cursor: pointer; }
 .lf-box.filled { border-style: solid; background: #fff; }
 .lf-box.active { border-style: solid; border-width: 4px; border-color: var(--c); box-shadow: 0 0 0 3px var(--c-soft); }
 .lf-box.good { border-style: solid; border-color: var(--good); background: var(--good-soft); color: #0e6b40; opacity: 1; }

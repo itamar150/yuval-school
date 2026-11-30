@@ -23,6 +23,7 @@ export function runRound({ items, mode, root, onFinish, onExit }) {
   let itemFirstTry = true;
   let itemCorrect = true;
   let answers = [];
+  let hinted = null; // the serialized answer that got the hint: "check" stays off until the answer really changes
   const results = [];
   let destroyed = false;
 
@@ -53,7 +54,7 @@ export function runRound({ items, mode, root, onFinish, onExit }) {
 
   const updateCheck = () => {
     const b = card.querySelector('#check');
-    if (b && !busy) b.disabled = !widget.ready();
+    if (b && !busy) b.disabled = !widget.ready() || (hinted !== null && JSON.stringify(widget.get()) === hinted);
   };
 
   function checkButton() {
@@ -64,7 +65,7 @@ export function runRound({ items, mode, root, onFinish, onExit }) {
     const item = items[idx];
     widget?.destroy?.();
     stopSpeaking();
-    phase = 0; attempts = 0; busy = false; advancing = false; itemFirstTry = true; itemCorrect = true; answers = [];
+    phase = 0; attempts = 0; busy = false; advancing = false; itemFirstTry = true; itemCorrect = true; answers = []; hinted = null;
     widget = createWidget(item, { changed: updateCheck, speak: mode !== 'mock' });
     main.querySelector('#progress').textContent = `שאלה ${idx + 1} מתוך ${items.length}` + (item.bonus ? ' (בונוס)' : '');
     const labelParts = [];
@@ -119,6 +120,7 @@ export function runRound({ items, mode, root, onFinish, onExit }) {
       showNext();
     } else if (attempts === 0) {
       attempts = 1; itemFirstTry = false;
+      hinted = JSON.stringify(answer);
       widget.markResult?.(r); // lets a multi-part widget colour the right and the wrong parts
       feedback('hint', hint(item, answer, phase), h('span', { class: 'try-again' }, 'נסי שוב.'));
       busy = false; updateCheck();
@@ -147,7 +149,7 @@ export function runRound({ items, mode, root, onFinish, onExit }) {
     advancing = true;
     const item = items[idx];
     if (phase + 1 < item.phases) {
-      phase += 1; attempts = 0; busy = false;
+      phase += 1; attempts = 0; busy = false; hinted = null;
       widget.nextPhase();
       feedback(null);
       const actions = card.querySelector('.actions');

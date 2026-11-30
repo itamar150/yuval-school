@@ -142,7 +142,7 @@ const GEN = {
   lr: (rng) => { const t = rng.int(1, 18); return { type: 'lr', t: t >= 10 ? t + 1 : t }; },
   d2f: (rng) => ({ type: 'd2f', d: rng.int(1, 9) }),
   f2d: (rng) => ({ type: 'f2d', d: rng.int(1, 9) }),
-  lf: (rng) => rng.pick(LF_ITEMS),
+  lf: (rng) => { const it = rng.pick(LF_ITEMS); return { ...it, hints: [...it.hints], blanks: [...it.blanks] }; }, // copies: items never share the table's arrays
   /** a simple fraction n/10 against a decimal; force 'eq' = the same value */
   cmpf: (rng, force) => {
     const n = rng.int(1, 9);
@@ -476,10 +476,10 @@ export function explain(item, answer, phase = 0) {
         : `${x} זה שלם אחד ${vtc(d)}: מתחילים ב-${N('1')} וסופרים ${ticks(d)} ימינה.`) + gloss;
     }
     case 'lf': {
-      const wrong = Array.isArray(answer) && answer.length === item.blanks.length ? item.blanks.filter((t, i) => answer[i] !== fmt(t)) : [];
-      const list = wrong.length ? wrong : item.blanks;
-      const seq = (t) => N([t - 1, t, t + 1].map((v) => fmt(v)).join(', '));
-      return `סופרים בקפיצות של עשירית: ${list.map(seq).join(' ; ')}.`;
+      const idxs = item.blanks.map((_, i) => i);
+      const wrong = Array.isArray(answer) && answer.length === item.blanks.length ? idxs.filter((i) => answer[i] !== fmt(item.blanks[i])) : [];
+      const seq = (i) => `משבצת ${i + 1}: ${N([item.blanks[i] - 1, item.blanks[i], item.blanks[i] + 1].map((v) => fmt(v)).join(', '))}`;
+      return `סופרים בקפיצות של עשירית, משמאל לימין. ${(wrong.length ? wrong : idxs).map(seq).join('; ')}.`;
     }
     case 'd2f': return `${x} זה ${tc(item.d)}, ובשבר פשוט: ${F(item.d)}.`;
     case 'f2d': return `${F(item.d)} = ${tc(item.d)} = ${x}. אין שלמים, ולכן כותבים 0 לפני הנקודה.`;
@@ -497,7 +497,7 @@ export function explain(item, answer, phase = 0) {
       if (s === '=') why = 'הם אותו מספר, ולכן הם שווים.';
       else if (kind === 'whole-same') why = `יש להם אותו מספר שלמים, וב-${N(big.text)} יש יותר עשיריות, ולכן ${N(big.text)} גדול מ-${N(small.text)}.`;
       else why = `ב-${N(big.text)} יש יותר שלמים, ולכן ${N(big.text)} גדול מ-${N(small.text)}.`;
-      if (hasFrac) why = `${F(f.frac)} = ${N(fmt(f.t))}. ${why}`;
+      if (hasFrac) return s === '=' ? `${F(f.frac)} = ${N(fmt(f.t))}. ${why}` : `${head}. ${F(f.frac)} = ${N(fmt(f.t))}. ${why}` + ' הצד הפתוח של הסימן פונה אל המספר הגדול.'; // an equal pair: the conversion is the whole statement, said once
       if (kind === 'int-dec' && s !== '=') {
         const whole = item.a.text.includes('.') ? item.b : item.a;
         const w = Math.floor(whole.t / 10);
@@ -524,6 +524,8 @@ export function explain(item, answer, phase = 0) {
 
 // ---------------------------------------------------------------- summary of mistakes (mock test)
 const SHAPE = { strip: 'רצועה', rect: 'מלבן', two: 'שתי רצועות' };
+/** lf values, each with its box number (boxes are counted from the left) */
+const lfSlots = (vals) => vals.map((v, i) => `משבצת ${i + 1}: ${N(v)}`).join('; ');
 export function describeItem(item) {
   switch (item.type) {
     case 'w2n': return `קראו: ${phrase(item.t)}`;
@@ -535,7 +537,7 @@ export function describeItem(item) {
     case 'd2f': return `הפכו לשבר פשוט שהמכנה שלו 10: ${num(item.d)}`;
     case 'f2d': return `הפכו למספר עשרוני: ${F(item.d)}`;
     case 'cmp': return exCmp(item.a, '◯', item.b);
-    case 'lf': return `השלימו את המספרים החסרים על ישר המספרים. כתובים על הישר: ${N(fmt(item.hints[0]))} ו-${N(fmt(item.hints[1]))}`;
+    case 'lf': return `על הישר כתובים ${N(fmt(item.hints[0]))} ו-${N(fmt(item.hints[1]))}, ויש 3 משבצות להשלמה`;
     case 'between': return EX(fmt(item.a), '<', '□', '<', fmt(item.b));
     case 'problem': return withNumbers(item.tpl, item.a, item.b);
     default: return '';
@@ -550,7 +552,7 @@ export function describeAnswer(item, answer, phase = 0) {
     case 'lp': return N(fmt(answer));
     case 'd2f': return F(answer);
     case 'cmp': return exCmp(item.a, answer, item.b);
-    case 'lf': return N(answer.map((v) => (v === '' ? '□' : v)).join(', '));
+    case 'lf': return lfSlots(answer.map((v) => (v === '' ? '□' : v)));
     case 'problem':
       return phase === 1 ? item.options[answer].html : EX(fmt(answer.n1), answer.op === '+' ? '+' : '−', fmt(answer.n2), '=', answer.res);
     default: return '';
@@ -565,7 +567,7 @@ export function describeCorrect(item, phase = 0) {
     case 'd2f': return F(item.d);
     case 'f2d': return N(fmt(item.d));
     case 'cmp': return exCmp(item.a, signOf(item.a.t, item.b.t), item.b);
-    case 'lf': return N(item.blanks.map((t) => fmt(t)).join(', '));
+    case 'lf': return lfSlots(item.blanks.map((t) => fmt(t)));
     case 'between': return `למשל ${N(fmt(item.a + 1))}`;
     case 'problem': return phase === 1 ? item.options.find((o) => o.kind === 'correct').html : EX(fmt(item.a), item.op === '+' ? '+' : '−', fmt(item.b), '=', fmt(item.r));
     default: return '';

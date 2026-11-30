@@ -82,6 +82,24 @@ async function enter(item, ans, phase = 0) {
     default: throw new Error(item.type);
   }
 }
+const changedAnswer = async (item) => {
+  if (item.type === 'pic-color') return Array.from({ length: item.strips * 10 }, (_, i) => i > 0 && i < (item.t === 1 ? 2 : item.t - 1));
+  if (item.type === 'lf') return [fmt(item.blanks[0] + 2), fmt(item.blanks[1] + 1), fmt(item.blanks[2] + 1)];
+  return wrongFor(item, 0);
+};
+async function changeWrong(item, wrong, p = 0) {
+  const alt = wrongAnswers(item, p).find((a) => JSON.stringify(a) !== JSON.stringify(wrong) && !(Array.isArray(a) && (a.length === 0 || a.every((x) => x === false))));
+  switch (item.type) {
+    case 'w2n': case 'lr': case 'pic-id': case 'f2d': case 'between': case 'd2f': await clearEntry(item); await typePad(alt); break;
+    case 'n2w': await click('.tile-row .tile'); break;
+    case 'pic-color': await click('.cell[data-i="0"]'); break;
+    case 'lp': case 'cmp': await enter(item, alt); break;
+    case 'lf': await click('.lf-box[data-k="0"]'); for (let i = 0; i < 4; i += 1) await click('.key[data-k="back"]'); await typePad(fmt(item.blanks[0] + 2)); break;
+    case 'problem': for (let i = 0; i < 4; i += 1) await click('.key[data-k="back"]'); await typePad(fmt(item.r + 2)); break;
+    default: throw new Error(item.type);
+  }
+}
+const nudge = async (pg) => { const t = await pg.$('.tile-pool .tile'); if (t) await t.click(); else { await pg.click('.key[data-k="back"]'); await pg.click('.key[data-k="3"]'); } }; // changes the answer: after a hint "check" waits for a change
 const wrongFor = (item, p) => wrongAnswers(item, p).find((a) => !(Array.isArray(a) && a.length === 0));
 async function clearEntry(item) {
   if (['w2n', 'lr', 'pic-id', 'f2d', 'between', 'd2f'].includes(item.type)) for (let i = 0; i < 4; i += 1) await click('.key[data-k="back"]');
@@ -1139,7 +1157,7 @@ await page.goto(BASE + '?seed=500', { waitUntil: 'networkidle2' });
     if (i === 0) { // two wrong answers in a row: the right sign is shown, no point
       const wrong = wrongFor(item, 0);
       await enter(item, wrong); await click('#check'); await page.waitForSelector('.fb.hint');
-      await click('#check'); await page.waitForSelector('.fb.reveal');
+      await changeWrong(item, wrong); await click('#check'); await page.waitForSelector('.fb.reveal');
     } else {
       await enter(item, solution(item)); await click('#check'); await page.waitForSelector('.fb.good');
     }
@@ -1219,9 +1237,13 @@ console.log('a deliberate mistake in every kind of question: hint, then the answ
       await page.waitForSelector('.fb.hint');
       eq(await plainOf('.fb.hint .fb-text'), textOf(hint(item, wrong, p)), `hint for ${item.type}`);
       await checkScreen(`hint ${item.type}`, item);
+      ok(await page.$eval('#check', (b) => b.disabled), `check stays off after the hint until the answer changes (${item.type})`);
+      await changeWrong(item, wrong, p);
+      ok(!(await page.$eval('#check', (b) => b.disabled)), `check is on again after a change (${item.type})`);
       await click('#check');
       await page.waitForSelector('.fb.reveal');
-      eq(await plainOf('.fb.reveal .fb-text'), textOf(explain(item, wrong, p)), `explanation for ${item.type}`);
+      const shown = await changedAnswer(item);
+      eq(await plainOf('.fb.reveal .fb-text'), textOf(explain(item, shown, p)), `explanation for ${item.type}`);
       ok(await has('#next'), `next button after reveal (${item.type})`);
       await checkScreen(`reveal ${item.type}`, item);
       if (item.type === 'pic-color') eq((await page.$$('.cell.sol')).length, item.t, 'green frame on the right cells');
@@ -1380,9 +1402,12 @@ const playTo = async (station, items, index, viewport) => {
   const lf2 = items[second];
   const w2 = wrongAnswers(lf2)[1]; // first box right, the others wrong
   await enter(lf2, w2); await click('#check'); await page.waitForSelector('.fb.hint');
+  ok(await page.$eval('#check', (b) => b.disabled), 'lf: check stays off after the hint');
   eq(await page.$$eval('.lf-box', (a) => a.map((e) => (e.classList.contains('good') ? 'good' : e.classList.contains('bad') ? 'bad' : 'idle'))), ['good', 'bad', 'bad'], 'partly right: green, red, red');
+  await click('.lf-box[data-k="1"]'); for (let i = 0; i < 4; i += 1) await click('.key[data-k="back"]'); await typePad(fmt(lf2.blanks[1] + 2));
+  const w2b = [w2[0], fmt(lf2.blanks[1] + 2), w2[2]];
   await click('#check'); await page.waitForSelector('.fb.reveal');
-  eq(await plainOf('.fb.reveal .fb-text'), textOf(explain(lf2, w2)), 'lf explanation');
+  eq(await plainOf('.fb.reveal .fb-text'), textOf(explain(lf2, w2b)), 'lf explanation');
   eq(await page.$$eval('.lf-box.good', (a) => a.map((b) => b.textContent)), solution(lf2), 'solution shown in the boxes');
   ok(await has('#next'), 'next after the solution');
   eq(await bidiProblems(), [], 'lf bidi');
@@ -1390,11 +1415,38 @@ const playTo = async (station, items, index, viewport) => {
   for (const [vp, name] of [[narrow, 320], [phone, 390], [tablet, 820]]) {
     await playTo('line', items, first, vp);
     await checkScreen(`lf ${name}`, lf);
-    await click('.lf-box[data-k="1"]'); await typePad('1.9');
-    await checkScreen(`lf ${name} with a number`, lf);
-    if (name === 320) await shot('lf-320');
-    if (name === 820) await shot('lf-820');
+    await shot(`lf-${name}`);
+    const wl = wrongAnswers(lf)[1];
+    await enter(lf, wl);
+    await checkScreen(`lf ${name} with numbers`, lf);
+    await click('#check'); await page.waitForSelector('.fb.hint');
+    await checkScreen(`lf ${name} hint`, lf);
+    await shot(`lf-${name}-hint`);
   }
+}
+
+console.log('after a hint, check stays off until the answer changes (double tap never uses the second try)');
+{
+  const items = practiceRound('compare', 500);
+  const it = items[0];
+  await page.setViewport(phone);
+  await page.goto(BASE + '?seed=500', { waitUntil: 'networkidle2' });
+  await startStation('compare', '#start-practice');
+  const [w1, w2] = wrongAnswers(it);
+  await enter(it, w1);
+  await click('#check');
+  await page.waitForSelector('.fb.hint');
+  await page.click('#check', { count: 2, delay: 20 }).catch(() => {});
+  await pause(150);
+  ok(!(await has('.fb.reveal')), 'a double tap after the hint does not reveal the answer');
+  ok(await page.$eval('#check', (b) => b.disabled), 'check is off while the answer is the one that got the hint');
+  await enter(it, w2);
+  ok(!(await page.$eval('#check', (b) => b.disabled)), 'a different answer turns check on');
+  await enter(it, w1);
+  ok(await page.$eval('#check', (b) => b.disabled), 'going back to the hinted answer turns check off again');
+  await enter(it, w2); await click('#check');
+  await page.waitForSelector('.fb.reveal');
+  ok(await has('.fb.reveal'), 'a changed (still wrong) answer reaches the explanation');
 }
 
 console.log('QUIZ-002: fraction against decimal in the compare station');
@@ -1424,9 +1476,9 @@ console.log('QUIZ-002: fraction against decimal in the compare station');
       await enter(it, wrong); await click('#check'); await page.waitForSelector('.fb.hint');
       eq(await plainOf('.fb.hint .fb-text'), textOf(hint(it, wrong)), 'fraction hint');
       ok((await page.$$eval('.fb.hint .frac-n', (a) => a.length)) === 1, 'the hint shows the fraction stacked');
-      await click('#check'); await page.waitForSelector('.fb.reveal');
+      await changeWrong(it, wrong); await click('#check'); await page.waitForSelector('.fb.reveal');
       eq(await plainOf('.fb.reveal .fb-text'), textOf(explain(it, wrong)), 'fraction explanation');
-      ok((await page.$$eval('.fb.reveal .frac-n', (a) => a.length)) === 2, 'the explanation shows the fraction twice, stacked');
+      ok((await page.$$eval('.fb.reveal .frac-n', (a) => a.length)) === (it.a.t === it.b.t ? 1 : 2), 'the explanation shows the fraction stacked (once for an equal pair, twice otherwise)');
       await checkScreen('frac compare reveal', it);
       eq(await bidiProblems(), [], 'frac compare bidi');
       await shot('cmp-frac-reveal-390');
@@ -1550,7 +1602,7 @@ console.log('listen button (words station): Avri at rate 1, practice only, never
       eq(await visibleSpeak(), 0, `n2w ${t}: no listen button before answering`);
       await p3.click('.tile-pool .tile');
     }
-    for (let k = 0; k < 3 && !(await p3.$('#next')); k += 1) { await p3.click('#check'); await pause(60); }
+    for (let k = 0; k < 3 && !(await p3.$('#next')); k += 1) { await p3.click('#check'); await pause(60); if (!(await p3.$('#next'))) await nudge(p3); }
     if (type === 'n2w') {
       eq(await visibleSpeak(), 1, `n2w ${t}: listen button after the question is over`);
       await p3.click('#feedback .speak-btn');
@@ -1584,7 +1636,7 @@ console.log('listen button (words station): Avri at rate 1, practice only, never
   for (let i = 0; i < 8; i += 1) {
     const type = await p4.$eval('#instruction', (e) => e.dataset.type);
     if (type === 'w2n') { for (const k of ['0', '.', '1']) await p4.click(`.key[data-k="${k}"]`); } else await p4.click('.tile-pool .tile');
-    for (let k = 0; k < 3 && !(await p4.$('#next')); k += 1) { await p4.click('#check'); await pause(60); }
+    for (let k = 0; k < 3 && !(await p4.$('#next')); k += 1) { await p4.click('#check'); await pause(60); if (!(await p4.$('#next'))) await nudge(p4); }
     if (type === 'n2w') n2wDone += 1;
     eq(await shown4(), 0, `no Hebrew voice: still nothing after a ${type} question`);
     await p4.click('#next'); await pause(80);
@@ -1600,7 +1652,7 @@ console.log('listen button (words station): Avri at rate 1, practice only, never
   for (let i = 0; i < 8; i += 1) {
     if (await p5.$eval('#instruction', (e) => e.dataset.type) === 'w2n') { metW2n = true; break; }
     await p5.click('.tile-pool .tile');
-    for (let k = 0; k < 3 && !(await p5.$('#next')); k += 1) { await p5.click('#check'); await pause(60); }
+    for (let k = 0; k < 3 && !(await p5.$('#next')); k += 1) { await p5.click('#check'); await pause(60); if (!(await p5.$('#next'))) await nudge(p5); }
     await p5.click('#next'); await pause(80);
   }
   ok(metW2n, 'he_IL run met a w2n question');

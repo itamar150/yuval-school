@@ -39,7 +39,11 @@ export function createLineFill({ item, onChange = () => {} }) {
     const long = i % 10 === 0;
     line.append(svgEl('line', { class: 'tick', 'data-i': i, x1: tickX(i), x2: tickX(i), y1: long ? 52 : 60, y2: 70 }));
   }
-  for (const i of [...hints, ...blanks]) line.append(svgEl('line', { class: 'lf-conn', x1: tickX(i), x2: tickX(i), y1: 70, y2: VB_H }));
+  // the tick of every box is tall and coloured (the active box's tick is the strongest); given ticks are lightly marked
+  const tickOf = (i) => line.querySelector(`.tick[data-i="${i}"]`);
+  for (const i of hints) { tickOf(i).classList.add('lf-tick-hint'); tickOf(i).setAttribute('y1', 50); }
+  for (const i of blanks) { tickOf(i).classList.add('lf-tick-blank'); tickOf(i).setAttribute('y1', 44); }
+  for (const i of [...hints, ...blanks]) line.append(svgEl('line', { class: `lf-conn${blanks.includes(i) ? ' blank' : ''}`, 'data-i': i, x1: tickX(i), x2: tickX(i), y1: 70, y2: VB_H }));
 
   // labels and boxes share one row under the line (the row of the 0 / 1 / 2 labels)
   const at = (i, node) => { node.style.left = pct(i); return node; };
@@ -48,7 +52,7 @@ export function createLineFill({ item, onChange = () => {} }) {
     hints.map((i) => at(i, h('span', { class: 'lf-hint num', 'data-i': i, 'data-role': 'hint' }, fmt(i)))));
   const boxes = blanks.map((t, k) => {
     const b = h('button', { class: 'lf-box num', type: 'button', 'data-i': t, 'data-k': k, 'data-role': 'box', 'aria-label': `משבצת ${k + 1}`, onclick: () => choose(k) });
-    row.append(at(t, b));
+    row.append(at(t, h('span', { class: 'lf-stem', 'data-i': t })), at(t, b));
     return b;
   });
 
@@ -60,6 +64,10 @@ export function createLineFill({ item, onChange = () => {} }) {
       b.classList.toggle('bad', state[k] === 'bad');
       b.classList.toggle('filled', vals[k] !== '');
       b.disabled = locked || state[k] === 'ok';
+      const on = k === active && !locked && state[k] !== 'ok';
+      tickOf(blanks[k]).classList.toggle('lf-tick-active', on);
+      line.querySelector(`.lf-conn[data-i="${blanks[k]}"]`).classList.toggle('active', on);
+      row.querySelector(`.lf-stem[data-i="${blanks[k]}"]`).classList.toggle('active', on);
     });
   }
   function choose(k) {

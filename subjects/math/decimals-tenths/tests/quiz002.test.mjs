@@ -72,7 +72,7 @@ test('cmp fraction-vs-decimal: practice has exactly 2 (one equal at least), mock
 
 test('cmp fraction-vs-decimal: hint, explanation and descriptions use a stacked fraction in one ltr island', () => {
   assert.equal(textOf(hint(mk(dec(3), fr(3)), '<')), 'קודם הופכים את השבר למספר עשרוני: 3/10 = 0.3. עכשיו השווי.');
-  assert.equal(textOf(explain(mk(dec(3), fr(3)))), '0.3 = 3/10. 3/10 = 0.3. הם אותו מספר, ולכן הם שווים.');
+  assert.equal(textOf(explain(mk(dec(3), fr(3)))), '3/10 = 0.3. הם אותו מספר, ולכן הם שווים.');
   assert.equal(textOf(explain(mk(fr(7), dec(12)))), '7/10 < 1.2. 7/10 = 0.7. ב-1.2 יש יותר שלמים, ולכן 1.2 גדול מ-0.7. הצד הפתוח של הסימן פונה אל המספר הגדול.');
   assert.equal(textOf(explain(mk(dec(5), fr(8)))), '0.5 < 8/10. 8/10 = 0.8. יש להם אותו מספר שלמים, וב-0.8 יש יותר עשיריות, ולכן 0.8 גדול מ-0.5. הצד הפתוח של הסימן פונה אל המספר הגדול.');
   const item = mk(fr(7), dec(12));
@@ -80,6 +80,7 @@ test('cmp fraction-vs-decimal: hint, explanation and descriptions use a stacked 
   assert.ok(html.includes('<span class="frac-n">7</span><span class="frac-d">10</span>'));
   assert.ok(html.startsWith('<span class="num" dir="ltr"><span class="num" dir="ltr"><span class="frac-wrap"'), 'the fraction sits inside the single island of the expression');
   assert.ok(html.includes('&lt; 1.2'), 'the sign and the decimal are in the same island');
+  assert.equal(textOf(explain(mk(fr(6), dec(6)))).split('6/10 = 0.6').length, 2, 'an equal pair says the conversion once');
   assert.equal(textOf(describeItem(item)), '7/10 ◯ 1.2');
   assert.equal(textOf(describeAnswer(item, '>')), '7/10 > 1.2');
   assert.equal(textOf(describeCorrect(item)), '7/10 < 1.2');
@@ -131,12 +132,12 @@ test('lf: evaluate (right, partly wrong, format), solution and texts', () => {
   }
   assert.equal(evaluate(it, ['1.5', '0.3', '1.8']).status, 'wrong'); // every box has its own tick
   assert.equal(textOf(hint(it, ['0.3', '1.4', '1.9'])), 'כל שנתה קטנה היא עשירית. התחילי ממספר שאת יודעת וספרי שנתות: ממנו קדימה מוסיפים עשירית, ואחורה מורידים עשירית.');
-  assert.equal(textOf(explain(it, ['0.3', '1.4', '1.9'])), 'סופרים בקפיצות של עשירית: 1.4, 1.5, 1.6 ; 1.7, 1.8, 1.9.');
-  assert.equal(textOf(explain(it)), 'סופרים בקפיצות של עשירית: 0.2, 0.3, 0.4 ; 1.4, 1.5, 1.6 ; 1.7, 1.8, 1.9.');
-  assert.equal(textOf(describeItem(it)), 'השלימו את המספרים החסרים על ישר המספרים. כתובים על הישר: 0.6 ו-1.2');
-  assert.equal(textOf(describeAnswer(it, ['0.3', '', '1.9'])), '0.3, □, 1.9');
-  assert.equal(textOf(describeCorrect(it)), '0.3, 1.5, 1.8');
+  assert.equal(textOf(explain(it, ['0.3', '1.4', '1.9'])), 'סופרים בקפיצות של עשירית, משמאל לימין. משבצת 2: 1.4, 1.5, 1.6; משבצת 3: 1.7, 1.8, 1.9.');
+  assert.equal(textOf(explain(it)), 'סופרים בקפיצות של עשירית, משמאל לימין. משבצת 1: 0.2, 0.3, 0.4; משבצת 2: 1.4, 1.5, 1.6; משבצת 3: 1.7, 1.8, 1.9.');
+  assert.equal(textOf(describeItem(it)), 'על הישר כתובים 0.6 ו-1.2, ויש 3 משבצות להשלמה');
+  assert.equal(textOf(describeAnswer(it, ['0.3', '', '1.9'])), 'משבצת 1: 0.3; משבצת 2: □; משבצת 3: 1.9');
+  assert.equal(textOf(describeCorrect(it)), 'משבצת 1: 0.3; משבצת 2: 1.5; משבצת 3: 1.8');
   for (const w of wrongAnswers(it)) assert.equal(evaluate(it, w).status, 'wrong');
   // around 1 the sequence shows "1", never "1.0"
-  assert.equal(textOf(explain({ type: 'lf', hints: [3, 16], blanks: [9, 12, 18] }, ['0.8', '1.2', '1.8'])), 'סופרים בקפיצות של עשירית: 0.8, 0.9, 1.');
+  assert.equal(textOf(explain({ type: 'lf', hints: [3, 16], blanks: [9, 12, 18] }, ['0.8', '1.2', '1.8'])), 'סופרים בקפיצות של עשירית, משמאל לימין. משבצת 1: 0.8, 0.9, 1.');
 });
