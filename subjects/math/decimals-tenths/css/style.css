@@ -295,6 +295,9 @@ button.cell { cursor: pointer; }
 .cr-num { font-size: clamp(1.4rem, 7vw, 2rem); }
 .cr-slot { flex: none; width: 72px; height: 72px; border: 3px solid var(--ink); border-radius: 50%; display: grid; place-items: center; font-family: var(--font-head); font-weight: 700; font-size: 2rem; background: #fff; }
 .cr-slot.good { border-color: var(--good); background: var(--good-soft); }
+.cr-slot.bad { border-color: #c0392b; background: #fde8e8; color: #8a1f1f; }
+.signs[hidden] { display: none; }
+@media (max-width: 220px) { .signs { flex-wrap: wrap; gap: 8px; } } /* 200% zoom of a 320 screen */
 .croc { width: 62px; height: 62px; display: block; transition: transform 0.25s; }
 .croc.flip { transform: scaleX(-1); }
 .choco-btn { width: 100%; max-width: 130px; padding: 6px; border: 3px solid transparent; border-radius: 16px; background: transparent; }
