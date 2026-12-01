@@ -177,8 +177,9 @@ test('level specifics from the table: words, pictures, line, fractions, compare,
   assert.ok(all('between', 1).every((i) => [3, 4].includes(i.b - i.a)));
   assert.ok(all('between', 2).every((i) => i.b - i.a === 2));
   for (const items of rounds('between', 3)) { assert.ok(items.every((i) => i.b - i.a === 2)); assert.equal(items.filter((i) => crosses(i.a, i.b)).length, 2); assert.equal(items.filter((i) => i.a % 10 === 0 || i.b % 10 === 0).length, 3); }
-  // problems: level 1 sums up to 1, level 2 sums cross 1, level 3 numbers with a whole
-  assert.ok(all('problems', 1).filter((i) => i.op === '+').every((i) => i.r <= 10));
+  // problems: level 1 = the original range without 0.1 (a little harder), level 2 sums cross 1, level 3 numbers with a whole
+  assert.ok(all('problems', 1).every((i) => i.a >= 2 && i.b >= 2 && (i.op === '+' || i.a - i.b >= 2)));
+  assert.ok(all('problems', 2).filter((i) => i.op === '-').every((i) => i.a >= 6 && i.b >= 2 && i.a - i.b >= 3));
   assert.ok(all('problems', 2).filter((i) => i.op === '+').every((i) => i.r > 10));
   assert.ok(all('problems', 3).filter((i) => i.op === '-').every((i) => i.a > 10 && i.r < 10 && i.r >= 1));
 });

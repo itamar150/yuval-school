@@ -239,8 +239,11 @@ const GEN = {
   problem: (rng, force, level) => {
     const tpl = rng.int(1, 6);
     const add = PROBLEMS[tpl].op === '+';
-    if (level === 1 && add) { const a = rng.int(2, 8); return { type: 'problem', tpl, a, b: rng.int(2, 10 - a) }; } // the sum stays up to 1
+    // level 1 is a little harder than the original draw: no 0.1 at all, a sum may cross 1, a difference is at least 0.2 apart
+    if (level === 1 && add) return { type: 'problem', tpl, a: rng.int(2, 9), b: rng.int(2, 9) };
+    if (level === 1) { const a = rng.int(4, 9); return { type: 'problem', tpl, a, b: rng.int(2, a - 2) }; }
     if (level === 2 && add) { const a = rng.int(2, 9); return { type: 'problem', tpl, a, b: rng.int(Math.max(2, 11 - a), 9) }; } // the sum crosses 1 (0.7 + 0.6)
+    if (level === 2) { const a = rng.int(6, 9); return { type: 'problem', tpl, a, b: rng.int(2, a - 3) }; } // bigger numbers, e.g. 0.9 - 0.4
     if (level === 3) { // numbers with a whole: 1.2 + 0.5, and 1.2 - 0.5 (the difference goes below 1)
       if (add) return { type: 'problem', tpl, a: rng.int(11, 19), b: rng.int(1, 9) };
       const a = rng.int(11, 18); return { type: 'problem', tpl, a, b: rng.int(Math.max(2, a - 9), 9) };
