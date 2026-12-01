@@ -266,6 +266,7 @@ button.cell { cursor: pointer; }
 .line-svg:focus-visible { outline: 4px solid #ffd54a; outline-offset: 2px; }
 .line-svg[data-pointer]:focus-visible { outline: none; }
 .frog.invite .frog-in { animation: frog-invite 1.6s ease-in-out infinite; }
+.frog.drag .frog-in { animation: none; }
 @keyframes frog-invite { 0%, 55%, 100% { transform: translate(0, 0); } 18% { transform: translate(9px, -9px); } 36% { transform: translate(18px, 0); } 37% { transform: translate(18px, 0); } 50% { transform: translate(0, 0); } }
 .lp-cue rect { fill: #fff; stroke: var(--c-deep); stroke-width: 2; }
 .lp-cue text { font-family: var(--font-head); font-weight: 700; fill: var(--c-deep); }

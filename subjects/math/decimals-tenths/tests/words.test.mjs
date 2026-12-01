@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { phrase, wordsOf, makeTiles, distractors, diagnoseWords, isReversal } from '../js/engine/words.js';
+import { phrase, wordsOf, makeTiles, distractors, diagnoseWords, isReversal, acceptedRows } from '../js/engine/words.js';
 import { mulberry32 } from '../js/engine/rng.js';
 import { textOf } from '../js/engine/text.js';
 
@@ -119,7 +119,7 @@ test('diagnosis talks about the digits, never about grammar', () => {
   for (let t = 1; t <= 59; t += 1) {
     if (t % 10 === 0) continue;
     const { a, b } = distractors(t);
-    for (const row of [[a, ...wordsOf(t).slice(1)], [b], wordsOf(t).slice().reverse()]) {
+    for (const row of [[a, ...wordsOf(t).slice(1)], [b], wordsOf(t).slice().reverse()].filter((r) => !diagnoseWords(t, r).ok)) {
       assert.doesNotMatch(d(t, row), /לשון|זכר|נקבה/, `t=${t}`);
     }
   }
@@ -131,4 +131,17 @@ test('digit reversal: d.W instead of W.d', () => {
   assert.equal(isReversal(3, 30), false);
   assert.equal(isReversal(14, 14), false);
   assert.equal(isReversal(14, 15), false);
+});
+
+test('the same number in another word order is accepted (1 whole, 0.1), and every accepted row is buildable from the tiles', () => {
+  assert.equal(diagnoseWords(11, ['אחד', 'שלם', 'ועשירית', 'אחת']).ok, true);
+  assert.equal(diagnoseWords(14, ['אחד', 'שלם', 'וארבע', 'עשיריות']).ok, true);
+  assert.equal(diagnoseWords(1, ['אחת', 'עשירית']).ok, true);
+  assert.equal(diagnoseWords(14, ['שלם', 'אחד', 'וארבע', 'עשיריות']).ok, true);
+  assert.equal(diagnoseWords(25, ['שלמים', 'שניים', 'וחמש', 'עשיריות']).ok, false);
+  for (let t = 1; t <= 59; t += 1) {
+    if (t % 10 === 0) continue;
+    const pool = wordsOf(t).slice().sort().join('|');
+    for (const r of acceptedRows(t)) assert.equal(r.slice().sort().join('|'), pool, `t=${t}`);
+  }
 });

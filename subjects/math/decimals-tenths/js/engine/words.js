@@ -52,9 +52,22 @@ export function makeTiles(t, rng) {
 }
 
 /** Checks the row (array of texts). Returns { ok: true } or { ok: false, reason, html }. */
+/**
+ * Every right reading that can be built from the tiles. Besides the teacher's order, "אחד שלם" (for 1 whole) and
+ * "אחת עשירית" (for 0.1) are the same number in another word order - accepted, the quiz tests math, not wording.
+ */
+export function acceptedRows(t) {
+  const { W, d } = split(t);
+  const correct = wordsOf(t);
+  const rows = [correct];
+  if (W === 1) rows.push(['אחד', 'שלם', ...correct.slice(2)]);
+  if (W === 0 && d === 1) rows.push(['אחת', 'עשירית']);
+  return rows;
+}
+
 export function diagnoseWords(t, row) {
   const correct = wordsOf(t);
-  if (row.length === correct.length && row.every((x, i) => x === correct[i])) return { ok: true };
+  if (acceptedRows(t).some((ok) => row.length === ok.length && row.every((x, i) => x === ok[i]))) return { ok: true };
   const { W, d } = split(t);
   const { a, b } = distractors(t);
   const fail = (reason, html) => ({ ok: false, reason, html });

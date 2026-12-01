@@ -1631,7 +1631,7 @@ console.log('lp question (QUIZ-003): a frog on the line - drag with mouse and to
   const lpShot = (n) => page.screenshot({ path: new URL(n + '.png', SHOTS).pathname.replace(/^\/(\w:)/, '$1') });
   const state = () => page.evaluate(() => {
     const f = document.querySelector('.frog');
-    return { sel: document.querySelector('.line-svg').getAttribute('data-selected'), invite: f.classList.contains('invite'), cue: Boolean(document.querySelector('.lp-cue')), drag: f.classList.contains('drag'), hl: [...document.querySelectorAll('.tick.hl')].map((t) => t.dataset.i), checkOff: document.querySelector('#check')?.disabled };
+    return { sel: document.querySelector('.line-svg').getAttribute('data-selected'), invite: f.classList.contains('invite'), cue: Boolean(document.querySelector('.lp-cue')) && document.querySelector('.lp-cue').getAttribute('visibility') !== 'hidden', drag: f.classList.contains('drag'), hl: [...document.querySelectorAll('.tick.hl')].map((t) => t.dataset.i), checkOff: document.querySelector('#check')?.disabled };
   });
   const geo = async () => {
     await page.$eval('.line-svg', (e) => e.scrollIntoView({ block: 'center' }));

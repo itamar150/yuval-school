@@ -307,7 +307,7 @@ export function solution(item, phase = 0) {
 export function wrongAnswers(item, phase = 0) {
   switch (item.type) {
     case 'w2n': case 'lr': case 'pic-id': return [fmt(item.t + 1), fmt(item.t - 1 < 0 ? item.t + 2 : item.t - 1), '0'].filter((x) => parse(x).t !== item.t);
-    case 'n2w': return [[], wordsOf(item.t).slice().reverse(), wordsOf(item.t).slice(0, -1)];
+    case 'n2w': return [[], wordsOf(item.t).slice().reverse(), wordsOf(item.t).slice(0, -1)].filter((r) => !diagnoseWords(item.t, r).ok); // 0.1 reversed is a right reading
     case 'pic-color': return [new Array(item.strips * 10).fill(false).map((_, i) => i < (item.t === 1 ? 2 : item.t - 1)), new Array(item.strips * 10).fill(false)];
     case 'lp': return [item.t + 1, Math.max(0, item.t - 1), 0].filter((x) => x !== item.t);
     case 'lf': return [item.blanks.map((t) => fmt(t + 1)), [fmt(item.blanks[0]), fmt(item.blanks[1] + 1), fmt(item.blanks[2] + 1)]];

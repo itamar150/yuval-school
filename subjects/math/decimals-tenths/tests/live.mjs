@@ -106,7 +106,7 @@ const OWN = {
   words: ['נגעי בספרה משמאל לנקודה.', '.wd-digit[data-role="w"]'],
   line: [null, '.arrow-btn[data-dir="right"]'],
   fractions: ['נגעי בקוביות וראי את שני השמות.', '.ls-stage button.cell'],
-  compare: ['נגעי בשוקולד שיש בו יותר.', '.choco-btn[data-v="7"]'],
+  compare: ['איזה סימן מתאים? הסתכלי על השוקולדים.', '.sign-btn[data-sign="<"]'],
   between: ['מה מסתתר בין 0.2 ל-0.5?', '#lesson-zoom'],
   problems: [null, '.sign-btn[data-op="+"]'],
 };

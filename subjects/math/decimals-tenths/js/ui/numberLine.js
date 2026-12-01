@@ -30,7 +30,7 @@ export function gestureKind(dx, dy, pointerType = 'mouse') {
   return 'drag';
 }
 
-/** mode 'place' (QUIZ-003): a number chip on top; the frog waits off the line; the child drags it (pointer events: mouse, touch, pen), taps the line,
+/** mode 'place' (QUIZ-003): a number chip on top; the frog starts on 0 and wiggles with a "drag me" cue until the first real move; the child drags it (pointer events: mouse, touch, pen), taps the line,
  *  uses the arrows (long press repeats) or the keyboard (left/right) to put it on a tick. The frog is scaled up to be at least FROG_PX wide on screen.
  *  mode 'read': an arrow marks t, the child types it.
  *  Lesson modes: 'walk' = the frog stands on the chosen tick and hops with the arrows or a tap (drag: true adds dragging);
@@ -173,7 +173,7 @@ export function createLine({ mode, t, segment = null, drag = false, onChange = (
       n.setAttribute('y1', 30 + oy);
     }
   };
-  /** one hop; off the line the right arrow lands on 0.1 and the left one on 0 */
+  /** one hop of one tick (clamped to 0..2) */
   const hopBy = (d) => select(selected + d);
 
   let cancelPress = () => {};
@@ -181,7 +181,7 @@ export function createLine({ mode, t, segment = null, drag = false, onChange = (
     // A press that barely moves is a tap (the frog hops to the nearest tick); a longer one is a drag (the frog follows,
     // the nearest tick is lit, release snaps). A touch that moves mostly up/down is page scrolling: the frog does not move.
     let press = null; // { id, x0, y0, type, kind }
-    const endPress = () => { press = null; lightTick(null); frog.classList.remove('drag'); stem.setAttribute('visibility', 'hidden'); };
+    const endPress = () => { press = null; lightTick(null); frog.classList.remove('drag'); stem.setAttribute('visibility', 'hidden'); if (cue) { cue.removeAttribute('visibility'); frog.classList.add('invite'); } };
     cancelPress = () => { if (press) { endPress(); draw(); } };
     root.addEventListener('pointerdown', (e) => {
       if (locked || (e.pointerType === 'mouse' && e.button !== 0)) return;
@@ -204,7 +204,8 @@ export function createLine({ mode, t, segment = null, drag = false, onChange = (
         const feet = Math.min(lineY() - MOUSE_LIFT, toViewY(e) - TOUCH_LIFT_PX / scale() - 6 * fk);
         y = Math.max(parkY(), feet);
       }
-      dismissCue();
+      cue?.setAttribute('visibility', 'hidden'); // out of the way while dragging; gone for good only on a real move
+      if (!moved) frog.classList.remove('invite');
       frog.classList.add('drag');
       hop?.cancel();
       frogPos = { x, y };
