@@ -33,10 +33,10 @@ function chocoButton(v, onTap) {
   return h('button', { class: 'choco-btn', type: 'button', 'aria-label': `שוקולד של ${fmt(v)}`, 'data-v': v, onclick: onTap }, c.wrap);
 }
 /** one side of the "fraction = decimal" step: a button with the number on top and its own empty chocolate under it */
-function fdSide(kind, numHtml, label, onTap) {
-  const c = chocolate({ cells: Array(10).fill(false), interactive: false, hidden: true });
+function fdSide(kind, numHtml, label) {
+  const c = chocolate({ cells: Array.from({ length: 10 }, (_, i) => i < 6), interactive: false, hidden: true });
   c.box.classList.add('small');
-  const btn = h('button', { class: 'fd-side', type: 'button', 'data-role': kind, 'aria-label': label, onclick: onTap }, h('span', { class: 'fd-num', html: numHtml }), c.wrap);
+  const btn = h('div', { class: 'fd-side', role: 'img', 'data-role': kind, 'aria-label': label }, h('span', { class: 'fd-num', html: numHtml }), c.wrap);
   return { btn, pic: c.pic };
 }
 const numEl = (v, role) => h('span', { class: 'num cr-num', dir: 'ltr', 'data-role': role }, fmt(v));
@@ -78,40 +78,29 @@ function signPicker(ctx, { slot, right, hint, okContent, onRight }) {
 }
 
 export function compareSteps() {
-  let done1 = false; // pick: touched the bigger chocolate
   let ok1 = false; // pick: chose the right sign
   let swapped = false;
   let swappedOnce = false;
-  let done3 = false; // wholes: touched the number with more wholes
-  let ok3 = false;
-  let ok4 = false; // same: chose =
-  const fdDone = { frac: false, dec: false };
-  let ok5 = false;
-  const WHICH_BIGGER = 'הסימן פתוח אל המספר הגדול. מי גדול יותר?';
+  let ok3 = false; // wholes
+  let ok4 = false; // same
+  let ok5 = false; // fraction against decimal
   const SAME_CHECK = 'בדקי שוב: יש ביניהם הבדל?';
 
+  // the sign is the task: the buttons are there from the start; the chocolates and numbers are only something to look at (a tap on them is a hint)
   const pick = {
-    say: 'נגעי בשוקולד שיש בו יותר.',
+    say: 'איזה סימן מתאים? הסתכלי על השוקולדים.',
     action: true,
     mount(ctx) {
       const slot = slotOf();
-      const small = chocoButton(2, () => {
-        ctx.fb('hint', 'ספרי את הקוביות הצהובות בכל שוקולד.');
-      });
-      const big = chocoButton(7, () => win());
+      const hint = () => { if (!ok1) ctx.fb('hint', 'ספרי את הקוביות הצהובות: איפה יש יותר? הסימן פתוח אל הגדול.'); };
+      const small = chocoButton(2, hint);
+      const big = chocoButton(7, hint);
       const signs = signPicker(ctx, {
-        slot, right: '<', hint: WHICH_BIGGER, okContent: () => croc(false),
-        onRight: () => { ok1 = true; ctx.fb('good', `נכון! הפה פתוח אל ${N('0.7')}.`); ctx.unlock(); },
+        slot, right: '<', hint: 'ספרי את הקוביות הצהובות: איפה יש יותר? הסימן פתוח אל הגדול.', okContent: () => croc(false),
+        onRight: () => { ok1 = true; big.classList.add('good'); ctx.fb('good', `נכון! ב-${N('0.7')} יש יותר קוביות, והפה פתוח אליו.`); ctx.unlock(); },
       });
-      const win = () => {
-        if (ok1) return;
-        done1 = true;
-        big.classList.add('good');
-        signs.show();
-        ctx.fb('good', `נכון! ב-${N('0.7')} יש יותר קוביות. עכשיו בחרי סימן.`);
-      };
       ctx.stage.append(row(side(small, numEl(2, 'left')), slot, side(big, numEl(7, 'right'))), signs.el);
-      if (done1) { big.classList.add('good'); signs.show(); }
+      signs.show();
       if (ok1) signs.choose('<');
     },
   };
@@ -142,25 +131,20 @@ export function compareSteps() {
   };
 
   const wholes = {
-    say: 'קודם בודקים: למי יש יותר שוקולדים שלמים?',
+    say: 'איזה סימן מתאים? קודם בודקים את השלמים.',
     action: true,
     mount(ctx) {
       const slot = slotOf();
-      const a = numButton(fmt(19), 'left', () => { if (!ok3) ctx.fb('hint', `ל-${N('1.9')} יש רק ${N(1)} שוקולד שלם, ול-${N('2.4')} יש ${N(2)}.`); });
-      const b = numButton(fmt(24), 'right', () => win());
+      const hintText = `ל-${N('1.9')} יש רק ${N(1)} שוקולד שלם, ול-${N('2.4')} יש ${N(2)}. הסימן פתוח אל הגדול.`;
+      const hint = () => { if (!ok3) ctx.fb('hint', hintText); };
+      const a = numButton(fmt(19), 'left', hint);
+      const b = numButton(fmt(24), 'right', hint);
       const signs = signPicker(ctx, {
-        slot, right: '<', hint: WHICH_BIGGER, okContent: () => croc(false),
-        onRight: () => { ok3 = true; ctx.fb('good', `נכון! הפה פתוח אל ${N('2.4')}.`); ctx.unlock(); },
+        slot, right: '<', hint: hintText, okContent: () => croc(false),
+        onRight: () => { ok3 = true; b.classList.add('good'); ctx.fb('good', `נכון! ${wc(2)} זה יותר מ${WH[1]}, והפה פתוח אל ${N('2.4')}.`); ctx.unlock(); },
       });
-      const win = () => {
-        if (ok3) return;
-        done3 = true;
-        b.classList.add('good');
-        signs.show();
-        ctx.fb('good', `${wc(2)} זה יותר מ${WH[1]}. עכשיו בחרי סימן.`);
-      };
       ctx.stage.append(row(side(a), slot, side(b)), signs.el);
-      if (done3) { b.classList.add('good'); signs.show(); }
+      signs.show();
       if (ok3) signs.choose('<');
     },
   };
@@ -182,31 +166,25 @@ export function compareSteps() {
     },
   };
 
-  // a fraction and a decimal can be the same number: touching each one colours its own chocolate (QUIZ-003 part B), then the sign
+  // a fraction and a decimal can be the same number: both chocolates already show 6 cubes, the child only chooses the sign (QUIZ-003 part B)
   const fracDec = {
-    say: 'שבר ומספר עשרוני יכולים להיות אותו מספר.',
+    say: 'שבר ומספר עשרוני: איזה סימן מתאים?',
     action: true,
     mount(ctx) {
       const slot = slotOf();
-      const paint = (sd, kind) => { sd.pic.set(Array.from({ length: 10 }, (_, i) => i < 6)); sd.btn.classList.add('good'); fdDone[kind] = true; };
+      const frac = fdSide('frac', F(6), 'שבר: 6 מתוך 10');
+      const dec = fdSide('dec', N(fmt(6)), 'מספר עשרוני 0.6');
       const signs = signPicker(ctx, {
-        slot, right: '=', hint: SAME_CHECK,
+        slot, right: '=', hint: 'הסתכלי על השוקולדים: יש ביניהם הבדל?',
         onRight: () => {
           ok5 = true;
-          ctx.fb('good', `לכן <span class="eq-inline" dir="ltr">${F(6)} ${N('=')} ${N(fmt(6))}</span>.`);
+          frac.btn.classList.add('good'); dec.btn.classList.add('good');
+          ctx.fb('good', `אותה כמות! לכן <span class="eq-inline" dir="ltr">${F(6)} ${N('=')} ${N(fmt(6))}</span>.`);
           ctx.unlock();
         },
       });
-      const settle = (text) => {
-        if (ok5) return;
-        if (fdDone.frac && fdDone.dec) { signs.show(); ctx.fb('good', 'אותה כמות! עכשיו בחרי סימן.'); } else ctx.fb('reveal', text);
-      };
-      const frac = fdSide('frac', F(6), 'שבר: 6 מתוך 10', () => { paint(frac, 'frac'); settle(`${F(6)}: ${tc(6)}.`); });
-      const dec = fdSide('dec', N(fmt(6)), 'מספר עשרוני 0.6', () => { paint(dec, 'dec'); settle(`${N(fmt(6))}: ${tc(6)}.`); });
       ctx.stage.append(row(side(frac.btn), slot, side(dec.btn)), signs.el);
-      if (fdDone.frac) paint(frac, 'frac');
-      if (fdDone.dec) paint(dec, 'dec');
-      if (fdDone.frac && fdDone.dec) signs.show();
+      signs.show();
       if (ok5) signs.choose('=');
     },
   };

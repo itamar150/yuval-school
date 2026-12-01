@@ -743,7 +743,7 @@ const META = {
   words: { n: 4, say: 'נגעי בספרה משמאל לנקודה.' },
   line: { n: 5, say: 'כל קפיצה קטנה היא עשירית אחת.' },
   fractions: { n: 4, say: 'נגעי בקוביות וראי את שני השמות.' },
-  compare: { n: 6, say: 'נגעי בשוקולד שיש בו יותר.' },
+  compare: { n: 6, say: 'איזה סימן מתאים? הסתכלי על השוקולדים.' },
   between: { n: 4, say: 'מה מסתתר בין 0.2 ל-0.5?' },
   problems: { n: 4, say: "שומעים 'בסך הכול'? שמים הכול ביחד: פלוס!" },
 };
@@ -1032,29 +1032,28 @@ console.log('compare lesson: crocodile mouth, order measured by x');
   eq(await page.$$eval('.choco-btn', (a) => a.map((e) => e.querySelectorAll('.cell.on').length)), [2, 7], 'compare step 1: yellow cubes 2 and 7');
   const xs1 = await ltrOrder(['.choco-btn[data-v="2"]', slot, '.choco-btn[data-v="7"]'], 'compare step 1: 0.2, circle, 0.7 run left to right');
   await ltrOrder(['[data-role="left"]', slot, '[data-role="right"]'], 'compare step 1: numbers around the circle');
+  eq(norm(await ls.say()), 'איזה סימן מתאים? הסתכלי על השוקולדים.', 'compare step 1: sentence');
   ok(await ls.nextOff(), 'compare step 1: locked');
+  ok(await page.$eval('.signs', (e) => getComputedStyle(e).display !== 'none'), 'compare step 1: the sign buttons are there from the start');
+  await shot('quiz003-compare-sign-open-390');
   await click('.choco-btn[data-v="2"]');
-  eq(await ls.fb(), 'ספרי את הקוביות הצהובות בכל שוקולד.', 'compare step 1: wrong choice hint');
+  eq(await ls.fb(), 'ספרי את הקוביות הצהובות: איפה יש יותר? הסימן פתוח אל הגדול.', 'compare step 1: a touch on a chocolate is only a hint');
   ok(await ls.nextOff(), 'compare step 1: still locked');
-  eq(await page.$eval('.signs', (e) => getComputedStyle(e).display), 'none', 'compare step 1: the sign buttons wait for the first touch');
-  await click('.choco-btn[data-v="7"]');
-  eq(await ls.fb(), 'נכון! ב-0.7 יש יותר קוביות. עכשיו בחרי סימן.', 'compare step 1: good, now choose a sign');
-  eq(await page.$eval('.choco-btn[data-v="7"]', (e) => getComputedStyle(e).borderTopColor), 'rgb(31, 157, 98)', 'compare step 1: ring on the bigger chocolate');
-  ok(await ls.nextOff(), 'compare step 1: still locked until the right sign');
   const signsOf = () => page.$$eval('.signs .sign-btn', (a) => a.map((b) => { const r = b.getBoundingClientRect(); return [b.dataset.sign, b.getAttribute('aria-label'), b.getAttribute('dir'), r.width >= 44 && r.height >= 44]; }));
   eq(await signsOf(), [['<', 'קטן מ', 'ltr', true], ['=', 'שווה ל', 'ltr', true], ['>', 'גדול מ', 'ltr', true]], 'compare step 1: three sign buttons, ltr, 44px or more');
   await ltrOrder(['.sign-btn[data-sign="<"]', '.sign-btn[data-sign="="]', '.sign-btn[data-sign=">"]'], 'compare step 1: the signs run < = > left to right');
   const slotNow = () => page.$eval('.cr-slot', (e) => [e.textContent.trim(), e.classList.contains('bad'), e.classList.contains('good'), Boolean(e.querySelector('.croc')), e.querySelector('.num')?.getAttribute('dir') ?? null]);
   await click('.sign-btn[data-sign=">"]');
   eq(await slotNow(), ['>', true, false, false, 'ltr'], 'compare step 1: a wrong sign goes into the middle, soft red, in an ltr island');
-  eq(await ls.fb(), 'הסימן פתוח אל המספר הגדול. מי גדול יותר?', 'compare step 1: wrong sign hint');
+  eq(await ls.fb(), 'ספרי את הקוביות הצהובות: איפה יש יותר? הסימן פתוח אל הגדול.', 'compare step 1: wrong sign hint');
   ok(await ls.nextOff(), 'compare step 1: locked after a wrong sign');
   await shot('quiz003-compare-sign-wrong-390');
   await click('.sign-btn[data-sign="="]');
   eq((await slotNow()).slice(0, 2), ['=', true], 'compare step 1: = also goes in, red');
   await click('.sign-btn[data-sign="<"]');
   eq(await slotNow(), ['', false, true, true, null], 'compare step 1: the right sign turns the slot green with the crocodile');
-  eq(await ls.fb(), 'נכון! הפה פתוח אל 0.7.', 'compare step 1: good');
+  eq(await ls.fb(), 'נכון! ב-0.7 יש יותר קוביות, והפה פתוח אליו.', 'compare step 1: good');
+  eq(await page.$eval('.choco-btn[data-v="7"]', (e) => getComputedStyle(e).borderTopColor), 'rgb(31, 157, 98)', 'compare step 1: ring on the bigger chocolate');
   eq(await page.$eval('.croc', (e) => [e.getAttribute('role'), e.getAttribute('aria-label'), getComputedStyle(e).transform]), ['img', 'קטן מ', 'none'], 'compare step 1: the mouth opens to the right (not mirrored)');
   ok(!(await ls.nextOff()), 'compare step 1: unlocked after the right sign');
   await shot('quiz003-compare-sign-right-390');
@@ -1080,19 +1079,20 @@ console.log('compare lesson: crocodile mouth, order measured by x');
   console.log(`  [measure] compare step 3 at 390: x(1.9)=${Math.round(xs3[0])} < x(circle)=${Math.round(xs3[1])} < x(2.4)=${Math.round(xs3[2])}`);
   eq(await page.$eval('.nw', (e) => getComputedStyle(e).backgroundColor), 'rgb(215, 243, 251)', 'compare step 3: whole digits on --c-soft');
   eq(await page.$eval('.nt', (e) => getComputedStyle(e).color), 'rgb(85, 96, 138)', 'compare step 3: tenths digits in --ink-soft (a colour, not opacity)');
+  eq(norm(await ls.say()), 'איזה סימן מתאים? קודם בודקים את השלמים.', 'compare step 3: sentence');
   ok(await ls.nextOff(), 'compare step 3: locked');
+  ok(await page.$eval('.signs', (e) => getComputedStyle(e).display !== 'none'), 'compare step 3: the sign buttons are there from the start');
   await click('[data-role="left"]');
-  eq(await ls.fb(), 'ל-1.9 יש רק 1 שוקולד שלם, ול-2.4 יש 2.', 'compare step 3: wrong hint');
+  eq(await ls.fb(), 'ל-1.9 יש רק 1 שוקולד שלם, ול-2.4 יש 2. הסימן פתוח אל הגדול.', 'compare step 3: a touch on a number is only a hint');
   await click('[data-role="right"]');
-  eq(await ls.fb(), '2 שלמים זה יותר משלם אחד. עכשיו בחרי סימן.', 'compare step 3: good, now choose a sign');
   ok(await ls.nextOff(), 'compare step 3: locked until the right sign');
   await click('.sign-btn[data-sign=">"]');
   eq(await page.$eval('.cr-slot', (e) => [e.textContent.trim(), e.classList.contains('bad')]), ['>', true], 'compare step 3: a wrong sign goes into the middle, red');
-  eq(await ls.fb(), 'הסימן פתוח אל המספר הגדול. מי גדול יותר?', 'compare step 3: wrong sign hint');
+  eq(await ls.fb(), 'ל-1.9 יש רק 1 שוקולד שלם, ול-2.4 יש 2. הסימן פתוח אל הגדול.', 'compare step 3: wrong sign hint');
   ok(await ls.nextOff(), 'compare step 3: locked after a wrong sign');
   await click('.sign-btn[data-sign="<"]');
   ok(await page.$eval('.cr-slot', (e) => e.classList.contains('good') && Boolean(e.querySelector('.croc'))), 'compare step 3: the right sign: green slot with the crocodile');
-  eq(await ls.fb(), 'נכון! הפה פתוח אל 2.4.', 'compare step 3: good');
+  eq(await ls.fb(), 'נכון! 2 שלמים זה יותר משלם אחד, והפה פתוח אל 2.4.', 'compare step 3: good');
   ok(!(await ls.nextOff()), 'compare step 3: unlocked');
   await ls.next(); await ls.prev();
   ok(await page.$eval('.cr-slot', (e) => e.classList.contains('good')) && !(await ls.nextOff()), 'compare step 3: coming back keeps the finished step');
@@ -1120,28 +1120,21 @@ console.log('compare lesson: crocodile mouth, order measured by x');
     // QUIZ-003 part B: a fraction and a decimal that are the same number, two chocolates
     const fbPlain = () => page.$eval('.ls-fb', (el) => { const c = el.cloneNode(true); c.querySelectorAll('.frac-wrap').forEach((f) => f.replaceWith(f.dataset.plain)); return c.textContent.replace(/\s+/g, ' ').trim(); });
     const lit = () => page.$$eval('.fd-side', (a) => a.map((e) => [e.dataset.role, e.querySelectorAll('.cell.on').length]));
-    eq(norm(await ls.say()), 'שבר ומספר עשרוני יכולים להיות אותו מספר.', 'compare fraction step: sentence');
+    eq(norm(await ls.say()), 'שבר ומספר עשרוני: איזה סימן מתאים?', 'compare fraction step: sentence');
     eq(await ls.dots(), 'שלב 5 מתוך 6', 'compare fraction step: dots');
-    eq(await lit(), [['frac', 0], ['dec', 0]], 'compare fraction step: two empty chocolates');
+    eq(await lit(), [['frac', 6], ['dec', 6]], 'compare fraction step: both chocolates show 6 cubes from the start');
+    ok(await page.$eval('.signs', (e) => getComputedStyle(e).display !== 'none'), 'compare fraction step: the sign buttons are there from the start');
+    eq(await page.$$eval('.fd-side', (a) => a.map((e) => e.tagName)), ['DIV', 'DIV'], 'compare fraction step: the sides are display only');
     eq(await page.$eval('.fd-side[data-role="frac"] .frac-wrap', (e) => e.dataset.plain), '6/10', 'compare fraction step: the fraction is 6/10');
     ok(await page.evaluate(() => { const n = document.querySelector('.fd-side .frac-n').getBoundingClientRect(); const d = document.querySelector('.fd-side .frac-d').getBoundingClientRect(); return n.y < d.y; }), 'compare fraction step: the fraction is stacked');
     eq(await stageText('.fd-side[data-role="dec"] .fd-num'), '0.6', 'compare fraction step: the decimal is 0.6');
     await ltrOrder(['.fd-side[data-role="frac"]', '.cr-slot', '.fd-side[data-role="dec"]'], 'compare fraction step: fraction, =, decimal run left to right');
-    ok(await ls.nextOff(), 'compare fraction step: locked');
-    await click('.fd-side[data-role="frac"]');
-    eq(await lit(), [['frac', 6], ['dec', 0]], 'compare fraction step: touching the fraction colours 6 cubes of its chocolate');
-    eq(await fbPlain(), '6/10: 6 עשיריות.', 'compare fraction step: message after the fraction');
-    ok(await ls.nextOff(), 'compare fraction step: still locked after one');
-    eq(await page.$eval('.signs', (e) => getComputedStyle(e).display), 'none', 'compare fraction step: no sign buttons after one side');
-    await click('.fd-side[data-role="dec"]');
-    eq(await lit(), [['frac', 6], ['dec', 6]], 'compare fraction step: touching the decimal colours 6 cubes of its chocolate');
-    eq(await fbPlain(), 'אותה כמות! עכשיו בחרי סימן.', 'compare fraction step: same amount, now choose a sign');
     ok(await ls.nextOff(), 'compare fraction step: locked until the right sign');
     await click('.sign-btn[data-sign="<"]');
     eq(await page.$eval('.cr-slot', (e) => [e.textContent.trim(), e.classList.contains('bad')]), ['<', true], 'compare fraction step: a wrong sign goes into the middle, red');
-    eq(await fbPlain(), 'בדקי שוב: יש ביניהם הבדל?', 'compare fraction step: wrong sign hint');
+    eq(await fbPlain(), 'הסתכלי על השוקולדים: יש ביניהם הבדל?', 'compare fraction step: wrong sign hint');
     await click('.sign-btn[data-sign="="]');
-    eq(await fbPlain(), 'לכן 6/10 = 0.6.', 'compare fraction step: therefore 6/10 = 0.6');
+    eq(await fbPlain(), 'אותה כמות! לכן 6/10 = 0.6.', 'compare fraction step: same amount, therefore 6/10 = 0.6');
     ok(await page.$eval('.cr-slot', (e) => e.classList.contains('good') && e.textContent.trim() === '='), 'compare fraction step: the = circle is green');
     ok(!(await ls.nextOff()), 'compare fraction step: unlocked after the right sign');
     await ls.prev(); await ls.prev(); await ls.next(); await ls.next();
@@ -1840,8 +1833,9 @@ console.log('lp question (QUIZ-003): a frog on the line - drag with mouse and to
   await open(390, 800);
   {
     const g = await geo();
+    await page.evaluate(() => { window.__anim = 0; const f = document.querySelector('.frog'); const o = f.animate.bind(f); f.animate = (...a) => { window.__anim += 1; return o(...a); }; });
     await page.mouse.click(g.X(8), g.Y);
-    ok(await page.evaluate(() => document.querySelector('.frog').getAnimations().length) >= 1, 'normal motion: the tap makes the frog hop (animation)');
+    ok(await page.evaluate(() => window.__anim) >= 1, 'normal motion: the tap makes the frog hop (a hop animation is started)');
     await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
     await pause(320);
     await page.mouse.click(g.X(12), g.Y);
