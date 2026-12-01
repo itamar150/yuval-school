@@ -3,6 +3,7 @@
 import puppeteer from 'puppeteer-core';
 import { existsSync } from 'node:fs';
 import { STATIONS, worksheetRound, solution } from '../js/engine/stations.js';
+import { fmt } from '../js/engine/tenths.js';
 
 const url = process.argv[2];
 if (!url) { console.error('usage: node tests/live.mjs <url>'); process.exit(2); }
@@ -43,9 +44,8 @@ async function enter(item, ans, phase) {
     case 'cmp': await click(`.sign-btn[data-sign="${ans}"]`); break;
     case 'problem':
       if (phase === 0) {
-        const first = ans.n1 === item.a ? 0 : 1;
-        await click(`.chip[data-chip="${first}"]`); await click(`.chip[data-chip="${1 - first}"]`);
-        await click(`.sign-btn[data-op="${ans.op}"]`); await typePad(ans.res);
+        const t = (v) => (typeof v === 'number' ? fmt(v) : v); // QUIZ-004 guided entry: number, sign, number, result
+        await typePad(t(ans.n1)); await click(`.sign-btn[data-op="${ans.op}"]`); await typePad(t(ans.n2)); await typePad(ans.res);
       } else await click(`.opt[data-opt="${ans}"]`);
       break;
     default: throw new Error(item.type);
