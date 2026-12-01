@@ -132,81 +132,131 @@ const LF_ITEMS = (() => {
   pick(0, []);
   return out;
 })();
+/** level 3 of the line: the same ticks, but only ONE number is given (3 boxes to fill, 4 ticks in all) */
+const LF1_ITEMS = (() => {
+  const cand = [2, 3, 4, 5, 6, 7, 8, 12, 13, 14, 15, 16, 17, 18];
+  const out = [];
+  const pick = (from, chosen) => {
+    if (chosen.length === 4) {
+      for (let i = 0; i < 4; i += 1) {
+        const blanks = chosen.filter((_, k) => k !== i);
+        if (blanks.some((t) => t < 10) && blanks.some((t) => t > 10)) out.push({ type: 'lf', hints: [chosen[i]], blanks });
+      }
+      return;
+    }
+    for (let k = from; k < cand.length; k += 1) if (!chosen.length || cand[k] - chosen[chosen.length - 1] >= 3) pick(k + 1, [...chosen, cand[k]]);
+  };
+  pick(0, []);
+  return out;
+})();
+// ---- numbers by level (QUIZ-004). No level = the original generators (the mock test and the worksheet use those).
+export const swapDigits = (t) => (t % 10) * 10 + Math.floor(t / 10); // 25 -> 52
+export const trapT = (rng) => { for (;;) { const W = rng.int(1, 5); const d = rng.int(1, 5); if (W !== d) return W * 10 + d; } }; // 2.5 and 5.2 are both fine numbers
+const LV3_WORDS = [11, 22, 33, 44, 55, 18, 19, 28, 29, 38, 39, 48, 49, 58, 59, 12, 21, 13, 31, 14, 41, 15, 51, 23, 32, 34, 43, 45, 54, 35, 53, 24, 42, 25, 52];
+const wordsT = (rng, level) => {
+  if (level === 1) return (rng.chance(0.2) ? 0 : rng.int(1, 5)) * 10 + rng.int(1, 9); // fewer 0.x
+  if (level === 2) return rng.chance(0.7) ? trapT(rng) : wholeThenTenth(rng);
+  if (level === 3) return rng.pick(LV3_WORDS); // 1.1, 2.2, 4.4, 5.9, ...
+  return wholeThenTenth(rng);
+};
+// a tick of the line (1..19, never 10); level 2 mostly above 1, level 3 right next to 1
+const tickT = (rng, level) => {
+  if (level === 2) return rng.chance(0.7) ? rng.int(11, 19) : rng.int(1, 9);
+  if (level === 3) return rng.pick([7, 8, 9, 11, 12, 13]);
+  const t = rng.int(level === 1 ? 2 : 1, 18); return t >= 10 ? t + 1 : t;
+};
+// level 3 of the fractions: mostly the digits that get mixed up (1 and 9, 2 and 8)
+const fracD = (rng, level) => (level === 3 && rng.chance(0.75) ? rng.pick([1, 9, 2, 8]) : rng.int(1, 9));
 const GEN = {
-  w2n: (rng) => ({ type: 'w2n', t: wholeThenTenth(rng) }),
-  n2w: (rng) => ({ type: 'n2w', t: wholeThenTenth(rng) }),
-  'pic-id': (rng) => {
-    const shape = rng.pick(['strip', 'rect', 'two']);
-    return { type: 'pic-id', shape, t: shape === 'two' ? rng.int(11, 20) : rng.int(1, 10), fill: rng.chance(0.5) ? 'run' : 'scatter', seed: rng.int(0, 2 ** 30) };
+  w2n: (rng, force, level) => ({ type: 'w2n', t: wordsT(rng, level) }),
+  n2w: (rng, force, level) => ({ type: 'n2w', t: wordsT(rng, level) }),
+  'pic-id': (rng, force, level) => {
+    const twoP = level === 3 ? 1 : level === 2 ? 0.6 : null;
+    const shape = twoP === null ? rng.pick(['strip', 'rect', 'two']) : (rng.chance(twoP) ? 'two' : rng.pick(['strip', 'rect']));
+    const t = shape === 'two' ? (level === 3 ? rng.int(11, 19) : rng.int(11, 20)) : rng.int(1, 10);
+    return { type: 'pic-id', shape, t, fill: level ? 'scatter' : rng.chance(0.5) ? 'run' : 'scatter', seed: rng.int(0, 2 ** 30) }; // levels: no easy "run" pictures
   },
-  'pic-color': (rng) => (rng.chance(0.5) ? { type: 'pic-color', t: rng.int(1, 10), shape: 'one' } : { type: 'pic-color', t: rng.int(11, 20), shape: 'two' }),
-  lp: (rng) => { const t = rng.int(1, 18); return { type: 'lp', t: t >= 10 ? t + 1 : t }; },
-  lr: (rng) => { const t = rng.int(1, 18); return { type: 'lr', t: t >= 10 ? t + 1 : t }; },
-  d2f: (rng) => ({ type: 'd2f', d: rng.int(1, 9) }),
-  f2d: (rng) => ({ type: 'f2d', d: rng.int(1, 9) }),
-  lf: (rng) => { const it = rng.pick(LF_ITEMS); return { ...it, hints: [...it.hints], blanks: [...it.blanks] }; }, // copies: items never share the table's arrays
+  'pic-color': (rng, force, level) => {
+    const twoP = level === 3 ? 1 : level === 2 ? 0.6 : 0.5;
+    return rng.chance(twoP) ? { type: 'pic-color', t: level === 3 ? rng.int(11, 19) : rng.int(11, 20), shape: 'two' } : { type: 'pic-color', t: rng.int(1, 10), shape: 'one' };
+  },
+  lp: (rng, force, level) => ({ type: 'lp', t: tickT(rng, level) }),
+  lr: (rng, force, level) => ({ type: 'lr', t: tickT(rng, level) }),
+  d2f: (rng, force, level) => ({ type: 'd2f', d: fracD(rng, level) }),
+  f2d: (rng, force, level) => ({ type: 'f2d', d: fracD(rng, level) }),
+  lf: (rng, force, level) => { const it = rng.pick(level === 3 ? LF1_ITEMS : LF_ITEMS); return { ...it, hints: [...it.hints], blanks: [...it.blanks] }; }, // copies: items never share the table's arrays
   /** a simple fraction n/10 against a decimal; force 'eq' = the same value */
-  cmpf: (rng, force) => {
+  cmpf: (rng, force, level) => {
     const n = rng.int(1, 9);
     const frac = { t: n, text: `${n}/10`, frac: n };
     const dec = (t) => ({ t, text: fmt(t) });
     let d;
-    if (force === 'eq' || (!force && rng.chance(1 / 3))) d = dec(n);
+    if (force === 'eq' || (!force && rng.chance(level === 3 ? 1 / 6 : 1 / 3))) d = dec(n);
     else {
       const trap = n >= 2 && rng.chance(0.4); // 7/10 against 1.2: the numerator is bigger than the tenths digit, yet the decimal is bigger
       for (;;) {
-        const t = trap ? rng.int(11, 10 + n - 1) : (rng.chance(2 / 3) ? rng.int(1, 9) : rng.int(11, 19));
+        const t = trap ? rng.int(11, 10 + n - 1) : (rng.chance(level === 3 ? 0.35 : 2 / 3) ? rng.int(1, 9) : rng.int(11, 19)); // level 3: more of them against 1.x
         if (t !== n && t !== 10) { d = dec(t); break; }
       }
     }
     const pair = rng.chance(0.5) ? [frac, d] : [d, frac];
     return { type: 'cmp', a: pair[0], b: pair[1] };
   },
-  cmp: (rng) => {
+  cmp: (rng, force, level) => {
+    // cut points of the pair kinds: same whole | trap | whole against decimal | identical | W against W.0
+    const cuts = level === 1 ? [0.3, 0.6, 0.75, 0.87] : level === 2 ? [0.3, 0.75, 0.85, 0.93] : level === 3 ? [0.3, 0.65, 0.9, 0.95] : [0.25, 0.5, 0.7, 0.85];
     const side = (p, q) => (rng.chance(0.5) ? [p, q] : [q, p]);
     const mk = ([a, b]) => ({ type: 'cmp', a: { t: a.t, text: a.text }, b: { t: b.t, text: b.text } });
     const dec = (t) => ({ t, text: fmt(t) });
     const r = rng();
-    if (r < 0.25) { // same whole, different tenths
+    if (r < cuts[0]) { // same whole, different tenths
       const W = rng.int(0, 4); const d1 = rng.int(1, 9); let d2 = rng.int(1, 9); while (d2 === d1) d2 = rng.int(1, 9);
       return mk(side(dec(W * 10 + d1), dec(W * 10 + d2)));
     }
-    if (r < 0.5) { // trap: the smaller number has the bigger tenths digit
+    if (r < cuts[1]) { // trap: the smaller number has the bigger tenths digit
       const W1 = rng.int(0, 3); const W2 = rng.int(W1 + 1, 4); const d2 = rng.int(1, 8); const d1 = rng.int(d2 + 1, 9);
       return mk(side(dec(W1 * 10 + d1), dec(W2 * 10 + d2)));
     }
-    if (r < 0.7) { // whole number against a decimal
+    if (r < cuts[2]) { // whole number against a decimal
       const W = rng.int(1, 5); let t = rng.int(1, 49); while (t % 10 === 0) t = rng.int(1, 49);
       return mk(side({ t: W * 10, text: String(W) }, dec(t)));
     }
-    if (r < 0.85) { // identical
+    if (r < cuts[3]) { // identical
       let t = rng.int(1, 49); while (t % 10 === 0) t = rng.int(1, 49);
       return mk([dec(t), dec(t)]);
     }
     const W = rng.int(1, 5); // W against W.0
     return mk(side({ t: W * 10, text: String(W) }, { t: W * 10, text: `${W}.0` }));
   },
-  between: (rng, force) => {
-    const g = rng.pick([2, 3, 4]);
+  between: (rng, force, level) => {
+    const g = level === 1 ? rng.pick([3, 4]) : level ? 2 : rng.pick([2, 3, 4]);
     if (force) {
       const W = rng.int(1, 5); const r = rng.int(1, g - 1);
       const a = W * 10 - r; return { type: 'between', a, b: a + g };
     }
     for (;;) { const a = rng.int(1, 55); if (a + g <= 59) return { type: 'between', a, b: a + g }; }
   },
-  problem: (rng) => {
+  problem: (rng, force, level) => {
     const tpl = rng.int(1, 6);
-    if (PROBLEMS[tpl].op === '+') return { type: 'problem', tpl, a: rng.int(1, 9), b: rng.int(1, 9) };
+    const add = PROBLEMS[tpl].op === '+';
+    if (level === 1 && add) { const a = rng.int(2, 8); return { type: 'problem', tpl, a, b: rng.int(2, 10 - a) }; } // the sum stays up to 1
+    if (level === 2 && add) { const a = rng.int(2, 9); return { type: 'problem', tpl, a, b: rng.int(Math.max(2, 11 - a), 9) }; } // the sum crosses 1 (0.7 + 0.6)
+    if (level === 3) { // numbers with a whole: 1.2 + 0.5, and 1.2 - 0.5 (the difference goes below 1)
+      if (add) return { type: 'problem', tpl, a: rng.int(11, 19), b: rng.int(1, 9) };
+      const a = rng.int(11, 18); return { type: 'problem', tpl, a, b: rng.int(Math.max(2, a - 9), 9) };
+    }
+    if (add) return { type: 'problem', tpl, a: rng.int(1, 9), b: rng.int(1, 9) };
     const a = rng.int(2, 9); return { type: 'problem', tpl, a, b: rng.int(1, a - 1) };
   },
 };
 export const crosses = (a, b) => { for (let W = 1; W <= 6; W += 1) if (a < W * 10 && W * 10 < b) return true; return false; };
 
-function draw(type, rng, used, force) {
+function draw(type, rng, used, force, level, avoid) {
   for (let i = 0; i < 500; i += 1) {
-    const spec = GEN[type](rng, force);
+    const spec = GEN[type](rng, force, level);
     if (force && type === 'between' && !crosses(spec.a, spec.b)) continue;
     const k = keyOf(spec);
+    if (avoid && i < 300 && avoid.has(k)) continue; // a question of the last rounds: only when there is nothing else
     if (type !== 'problem' && used.has(k)) continue;
     if (type === 'problem' && [...used].some((u) => u.startsWith(`pr:${spec.tpl}:`))) continue; // different template each time
     used.add(k);
@@ -225,22 +275,56 @@ const PLAN = {
   between: [['between', 8]],
   problems: [['problem', 4]],
 };
+/** the mix of question types per level (QUIZ-004); level 1 is a little harder than the old rounds, each level harder than the one before */
+const LEVEL_PLAN = {
+  1: PLAN,
+  2: { ...PLAN, words: [['w2n', 3], ['n2w', 5]], line: [['lp', 3], ['lr', 2], ['lf', 3]], compare: [['cmp', 5], ['cmpf', 3]] },
+  3: { ...PLAN, words: [['w2n', 2], ['n2w', 6]], line: [['lp', 3], ['lr', 2], ['lf', 3]], compare: [['cmp', 4], ['cmpf', 4]] },
+};
 
-/** A practice round of a station. */
-export function practiceRound(stationId, seed) {
+/** A practice round of a station. opts: level 1..3 (default 1) and recent = keys of the questions of the last rounds (they are not repeated while there is anything else). */
+export function practiceRound(stationId, seed, { level = 1, recent = [] } = {}) {
   const rng = mulberry32(seed);
   const used = new Set();
+  const avoid = new Set(recent);
+  const plan = LEVEL_PLAN[level] || PLAN;
   let specs = [];
-  for (const [type, n] of PLAN[stationId]) {
-    if (type === 'between') {
-      const forced = [];
-      for (let i = 0; i < 3; i += 1) forced.push(draw('between', rng, used, true));
-      const rest = [];
-      for (let i = 3; i < n; i += 1) rest.push(draw('between', rng, used, false));
-      specs.push(...rng.shuffle([...forced, ...rest]));
-    } else for (let i = 0; i < n; i += 1) specs.push(draw(type, rng, used, type === 'cmpf' && i === 0 ? 'eq' : false)); // the first fraction-vs-decimal pair is always an equal one
+  const take = (type, force) => draw(type, rng, used, force, level, avoid);
+  if (stationId === 'words' && level === 2) { // reversal traps come in pairs: 2.5 and 5.2 in the same round
+    for (let i = 0; i < 2; i += 1) {
+      let t; let tries = 0;
+      do { t = trapT(rng); tries += 1; } while ((used.has(`w:${t}`) || used.has(`w:${swapDigits(t)}`) || (tries < 100 && (avoid.has(`w:${t}`) || avoid.has(`w:${swapDigits(t)}`)))) && tries < 200);
+      const [x, y] = [t, swapDigits(t)];
+      used.add(`w:${x}`); used.add(`w:${y}`);
+      specs.push({ type: i === 0 ? 'w2n' : 'n2w', t: x }, { type: i === 0 ? 'n2w' : 'w2n', t: y });
+    }
   }
-  if (stationId === 'words' || stationId === 'compare') specs = rng.shuffle(specs);
+  if (stationId === 'fractions' && level === 2) { // 0.5 and 5/10 are in every round, in one of the two directions
+    const dirs = ['d2f', 'f2d'].filter((ty) => !avoid.has(`${ty}:5`));
+    specs.push({ type: rng.pick(dirs.length ? dirs : ['d2f', 'f2d']), d: 5 });
+    used.add('d2f:5'); used.add('f2d:5');
+  }
+  const have = (type) => specs.filter((s) => s.type === type).length;
+  for (const [type, n] of plan[stationId]) {
+    if (type === 'between') {
+      if (level === 3) { // two apart: across a whole (1.9 _ 2.1), with a whole as an end (0.8 _ 1, 1 _ 1.2), and next to the ends of the line
+        const crossing = [9, 19, 29, 39, 49].map((a) => ({ type: 'between', a, b: a + 2 }));
+        const wholeEnd = [8, 18, 28, 38, 48, 10, 20, 30, 40, 50].map((a) => ({ type: 'between', a, b: a + 2 }));
+        const edges = [[1, 3], [2, 4], [3, 5], [4, 6], [5, 7], [54, 56], [55, 57], [56, 58], [57, 59]].map(([a, b]) => ({ type: 'between', a, b }));
+        // the questions of the last rounds come last in line
+        const pool = (list, k) => { const fresh = rng.shuffle(list.filter((s) => !avoid.has(keyOf(s)))); const old = rng.shuffle(list.filter((s) => avoid.has(keyOf(s)))); return [...fresh, ...old].slice(0, k); };
+        specs.push(...rng.shuffle([...pool(crossing, 2), ...pool(wholeEnd, 3), ...pool(edges, 3)]));
+        continue;
+      }
+      const forced = [];
+      const nForced = level === 2 ? 2 : 3;
+      for (let i = 0; i < nForced; i += 1) forced.push(take('between', true));
+      const rest = [];
+      for (let i = nForced; i < n; i += 1) rest.push(take('between', false));
+      specs.push(...rng.shuffle([...forced, ...rest]));
+    } else for (let i = have(type); i < n; i += 1) specs.push(take(type, type === 'cmpf' && i === 0 ? 'eq' : false)); // the first fraction-vs-decimal pair is always an equal one
+  }
+  if (stationId === 'words' || stationId === 'compare' || (stationId === 'fractions' && level >= 2)) specs = rng.shuffle(specs);
   return specs.map((s) => buildItem(s, rng));
 }
 
@@ -318,7 +402,8 @@ export function wrongAnswers(item, phase = 0) {
     case 'problem': {
       if (phase === 1) return item.options.map((o, i) => (o.kind === 'correct' ? -1 : i)).filter((i) => i >= 0);
       const good = solution(item, 0);
-      return [{ ...good, op: good.op === '+' ? '-' : '+' }, { ...good, res: fmt(item.r + 1) }, ...(item.op === '-' ? [{ ...good, n1: item.b, n2: item.a }] : [])];
+      // the wrong result comes first: it is the one mistake whose box can be edited again (a right sign is green and stays)
+      return [{ ...good, res: fmt(item.r + 1) }, { ...good, op: good.op === '+' ? '-' : '+' }, ...(item.op === '-' ? [{ ...good, n1: item.b, n2: item.a }] : [])];
     }
     default: return [];
   }
@@ -326,6 +411,7 @@ export function wrongAnswers(item, phase = 0) {
 
 /** { status: 'correct' | 'wrong' | 'format', note?, kind? } */
 export function evaluate(item, answer, phase = 0) {
+  const typedOrT = (v) => (typeof v === 'number' ? { ok: true, t: v } : v === null || v === undefined || v === '' ? { ok: false, status: 'wrong', kind: 'operands' } : typed(v));
   const typed = (s) => {
     const p = parse(s);
     if (p.ok) return p;
@@ -362,11 +448,27 @@ export function evaluate(item, answer, phase = 0) {
     }
     case 'problem': {
       if (phase === 1) return item.options[answer]?.kind === 'correct' ? yes : { status: 'wrong', kind: item.options[answer]?.kind };
+      // the child types both numbers, picks the sign and types the result: n1 / n2 / res are what she wrote ("0.9"), or tenths counts (tests)
+      const p1 = typedOrT(answer.n1); if (!p1.ok) return p1;
+      const p2 = typedOrT(answer.n2); if (!p2.ok) return p2;
       const p = typed(answer.res); if (!p.ok) return p;
-      if (answer.op !== item.op) return no('sign');
-      if (item.op === '-' && !(answer.n1 === item.a && answer.n2 === item.b)) return no('order');
-      if (item.op === '+' && !((answer.n1 === item.a && answer.n2 === item.b) || (answer.n1 === item.b && answer.n2 === item.a))) return no('operands');
-      return p.t === item.r ? yes : no('result');
+      const [n1, n2] = [p1.t, p2.t];
+      const same = n1 === item.a && n2 === item.b;
+      const swapped = n1 === item.b && n2 === item.a;
+      // which boxes are right: [first number, sign, second number, result]
+      const marks = [
+        item.op === '+' ? (n1 === item.a || n1 === item.b) : same || n1 === item.a,
+        answer.op === item.op,
+        item.op === '+' ? (n2 === item.a || n2 === item.b) && !(n1 === n2 && item.a !== item.b) : same || n2 === item.b,
+        p.t === item.r,
+      ];
+      if (item.op === '-' && swapped && item.a !== item.b) { marks[0] = false; marks[2] = false; }
+      const bad = (kind) => ({ status: 'wrong', kind, marks });
+      if (answer.op !== item.op) return bad('sign');
+      if (item.op === '-' && swapped && item.a !== item.b) return bad('order');
+      if (item.op === '-' && !same) return bad('operands');
+      if (item.op === '+' && !(same || swapped)) return bad('operands');
+      return p.t === item.r ? yes : bad('result');
     }
     default: throw new Error(item.type);
   }
@@ -437,9 +539,10 @@ export function hint(item, answer, phase = 0) {
         return 'בדקי שוב את החישוב.';
       }
       const r = evaluate(item, answer, 0);
-      if (r.kind === 'sign') return "מילים כמו 'בסך הכול' או 'יחד' אומרות שמחברים. מילים כמו 'נשארו' אומרות שמחסרים.";
-      if (r.kind === 'order') return 'בחיסור כותבים קודם את מה שהיה, ואחר כך את מה שירד.';
-      return `חשבי בעשיריות: ${N(fmt(item.a))} זה ${tc(item.a)}, ${N(fmt(item.b))} זה ${tc(item.b)}.`;
+      if (r.kind === 'sign') return item.op === '+' ? 'בדקי: חיבור או חיסור? כשמחפשים את הכול ביחד, מחברים.' : 'בדקי: חיבור או חיסור? כשמחפשים מה נשאר, מחסרים.';
+      if (r.kind === 'operands') return 'בדקי שוב את המספרים שבסיפור.';
+      if (r.kind === 'order') return 'בחיסור מתחילים מהמספר הגדול.';
+      return 'התרגיל נכון! בדקי שוב את החישוב.';
     }
     default: throw new Error(item.type);
   }
@@ -559,7 +662,7 @@ export function describeAnswer(item, answer, phase = 0) {
     case 'cmp': return exCmp(item.a, answer, item.b);
     case 'lf': return lfSlots(answer.map((v) => (v === '' ? '□' : v)));
     case 'problem':
-      return phase === 1 ? item.options[answer].html : EX(fmt(answer.n1), answer.op === '+' ? '+' : '−', fmt(answer.n2), '=', answer.res);
+      return phase === 1 ? item.options[answer].html : EX(...[answer.n1, answer.n2].map((v) => (typeof v === 'number' ? fmt(v) : v || '□')).flatMap((v, i) => (i === 0 ? [v, answer.op === '+' ? '+' : '−'] : [v])), '=', answer.res);
     default: return '';
   }
 }

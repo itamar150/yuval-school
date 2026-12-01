@@ -6,7 +6,7 @@ import { serve } from '../../../../tools/serve.mjs';
 import { STATIONS, worksheetRound, practiceRound, mockRound, solution, wrongAnswers, hint, explain, evaluate, starsFor } from '../js/engine/stations.js';
 import { REMINDER_PLAIN } from '../js/engine/stations.js';
 import { textOf } from '../js/engine/text.js';
-import { fmt } from '../js/engine/tenths.js';
+import { fmt, FORMAT_NOTES } from '../js/engine/tenths.js';
 import { phrase, WH, TE } from '../js/engine/words.js';
 
 const PORT = 5186;
@@ -50,6 +50,11 @@ const clickText = async (sel, t) => {
   await el.evaluate((e) => e.scrollIntoView({ block: 'center' }));
   await el.click();
 };
+/** the practice round the app will play for this seed: the saved level and recent questions of the page are part of the draw (QUIZ-004) */
+const practiceNow = async (id, seed) => {
+  const d = await page.evaluate(() => { try { return JSON.parse(localStorage.getItem('tenths.v1') || '{}'); } catch { return {}; } });
+  return practiceRound(id, seed, { level: d.stations?.[id]?.level || 1, recent: d.recent?.[id] || [] });
+};
 const typePad = async (str) => { for (const c of str) await click(`.key[data-k="${c}"]`); };
 const plainOf = (sel) => page.$eval(sel, (el) => {
   const c = el.cloneNode(true);
@@ -72,11 +77,9 @@ async function enter(item, ans, phase = 0) {
     case 'cmp': await click(`.sign-btn[data-sign="${ans}"]`); break;
     case 'lf': for (let k = 0; k < ans.length; k += 1) { await click(`.lf-box[data-k="${k}"]`); await typePad(ans[k]); } break;
     case 'problem':
-      if (phase === 0) {
-        const first = ans.n1 === item.a ? 0 : 1;
-        await click(`.chip[data-chip="${first}"]`); await click(`.chip[data-chip="${1 - first}"]`);
-        await click(`.sign-btn[data-op="${ans.op}"]`);
-        await typePad(ans.res);
+      if (phase === 0) { // QUIZ-004: the cursor moves by itself after a number with its tenths digit and after the sign
+        const t = (v) => (typeof v === 'number' ? fmt(v) : v);
+        await typePad(t(ans.n1)); await click(`.sign-btn[data-op="${ans.op}"]`); await typePad(t(ans.n2)); await typePad(ans.res);
       } else await click(`.opt[data-opt="${ans}"]`);
       break;
     default: throw new Error(item.type);
@@ -95,7 +98,12 @@ async function changeWrong(item, wrong, p = 0) {
     case 'pic-color': await click('.cell[data-i="0"]'); break;
     case 'lp': case 'cmp': await enter(item, alt); break;
     case 'lf': await click('.lf-box[data-k="0"]'); for (let i = 0; i < 4; i += 1) await click('.key[data-k="back"]'); await typePad(fmt(item.blanks[0] + 2)); break;
-    case 'problem': for (let i = 0; i < 4; i += 1) await click('.key[data-k="back"]'); await typePad(fmt(item.r + 2)); break;
+    case 'problem': { // the result box is never green after a wrong answer: edit it
+      await click('.pbox[data-k="3"]');
+      const n = await page.$eval('.pbox[data-k="3"]', (e) => e.textContent.length);
+      for (let i = 0; i < n; i += 1) await click('.key[data-k="back"]');
+      await typePad(fmt(item.r + 2)); break;
+    }
     default: throw new Error(item.type);
   }
 }
@@ -125,7 +133,7 @@ const layoutProblems = (item) => page.evaluate((type) => {
     const r = el.getBoundingClientRect();
     if (r.width && (r.width < minW - 0.5 || r.height < minH - 0.5)) out.push(`${sel} too small ${Math.round(r.width)}x${Math.round(r.height)}`);
   });
-  small('.key:not(.blank)', 44, 44); small('.tile', 44, 44); small('.sign-btn', 44, 44); small('.arrow-btn', 44, 44);
+  small('.key:not(.blank)', 44, 44); small('.pbox', 44, 44); small('.op-big', 44, 44); small('.tile', 44, 44); small('.sign-btn', 44, 44); small('.arrow-btn', 44, 44);
   small('.cell:not(.choco.mini .cell, .choco.small .cell)', 30, 20);
   const rect = (sel) => document.querySelector(sel)?.getBoundingClientRect();
   if (type === 'cmp') {
@@ -203,6 +211,7 @@ async function playSheet(id, { shots = [] } = {}) {
     eq(await text('#q-label'), `שאלה ${item.q}${item.part ? ` – חלק ${item.part}` : ''}`, `${id} label`);
     if (item.type === 'problem') ok(await page.$eval('.story', (e) => e.textContent.replace(/\u00a0/g, ' ')) === textOf(item.story), `${id} story ${item.key}`);
     await checkScreen(`${id}#${i + 1} (${item.type})`, item);
+    if (i === 0) ok(!(await has('#level-tag')), `${id}: the worksheet has no level tag`);
     if (shots.includes(`${item.q}`) && item.indexInQ === 1) await shot(`q${item.q}-${page.viewport().width}`);
     for (let p = 0; p < item.phases; p += 1) {
       await enter(item, solution(item, p), p);
@@ -215,6 +224,7 @@ async function playSheet(id, { shots = [] } = {}) {
   await page.waitForSelector('#score');
   eq(await text('#score'), `${items.length} מתוך ${items.length} נכונות בפעם הראשונה`, `${id} summary score`);
   eq(await page.$eval('.stars', (e) => e.dataset.stars), '3', `${id} three stars`);
+  ok(!(await has('#level-msg')), `${id}: no level message after the worksheet`);
   const bp = await bidiProblems();
   ok(bp.length === 0, `${id} summary bidi`);
   return items.length;
@@ -1276,7 +1286,7 @@ await page.setViewport(phone);
 console.log('two stars survive a reload (compare practice with one reveal)');
 await page.goto(BASE + '?seed=500', { waitUntil: 'networkidle2' });
 {
-  const items = practiceRound('compare', 500);
+  const items = await practiceNow('compare', 500);
   await startStation('compare', '#start-practice');
   for (let i = 0; i < items.length; i += 1) {
     const item = items[i];
@@ -1298,13 +1308,13 @@ await page.goto(BASE + '?seed=500', { waitUntil: 'networkidle2' });
   await go('#/');
   await page.waitForSelector('.stations');
   eq(await page.$eval('.st-card[data-station="compare"] .stars', (e) => e.dataset.stars), '2', 'two stars after reload');
-  eq(await page.evaluate(() => JSON.parse(localStorage.getItem('tenths.v1')).stations.compare), { stars: 2, bestPct: 88 }, 'stored value');
+  eq(await page.evaluate(() => JSON.parse(localStorage.getItem('tenths.v1')).stations.compare), { stars: 2, bestPct: 88, level: 2 }, 'stored value (7 of 8 on the first try also moved the practice level up)');
 }
 
 console.log('format notes are not attempts; double taps count once');
 {
   await page.goto(BASE + '?seed=7', { waitUntil: 'networkidle2' });
-  const items = practiceRound('between', 7);
+  const items = await practiceNow('between', 7);
   await startStation('between', '#start-practice');
   const item = items[0];
   await typePad('.5'); await click('#check');
@@ -1341,18 +1351,18 @@ console.log('a deliberate mistake in every kind of question: hint, then the answ
 {
   await page.goto(BASE + '?seed=100', { waitUntil: 'networkidle2' });
   const seen = new Set();
-  const lr = practiceRound('line', 100).find((i) => i.type === 'lr');
+  const lr = (await practiceNow('line', 100)).find((i) => i.type === 'lr');
   const targets = [];
   for (const st of STATIONS) {
     for (const it of worksheetRound(st.id)) if (!seen.has(it.type)) { seen.add(it.type); targets.push({ st: st.id, it, mode: 'sheet' }); }
   }
   targets.push({ st: 'line', it: lr, mode: 'practice' });
-  targets.push({ st: 'line', it: practiceRound('line', 100).find((i) => i.type === 'lf'), mode: 'practice' });
+  targets.push({ st: 'line', it: (await practiceNow('line', 100)).find((i) => i.type === 'lf'), mode: 'practice' });
   eq(targets.length, 12, 'twelve question types');
   for (const { st, it, mode } of targets) {
     await page.goto(BASE + '?seed=100', { waitUntil: 'networkidle2' });
     await startStation(st, mode === 'sheet' ? '#start-sheet' : '#start-practice');
-    const items = mode === 'sheet' ? worksheetRound(st) : practiceRound('line', 100);
+    const items = mode === 'sheet' ? worksheetRound(st) : await practiceNow('line', 100);
     const index = items.findIndex((x) => x.key === it.key);
     for (let i = 0; i < index; i += 1) { await enter(items[i], solution(items[i])); await click('#check'); await page.waitForSelector('.fb.good'); await click('#next'); }
     const item = items[index];
@@ -1482,7 +1492,7 @@ const playTo = async (station, items, index, viewport) => {
   for (let i = 0; i < index; i += 1) { await enter(items[i], solution(items[i])); await click('#check'); await page.waitForSelector('.fb.good'); await click('#next'); }
 };
 {
-  const items = practiceRound('line', 100);
+  const items = await practiceNow('line', 100);
   const first = items.findIndex((i) => i.type === 'lf');
   const lf = items[first];
   const second = items.findIndex((i, k) => k > first && i.type === 'lf');
@@ -1558,7 +1568,7 @@ const playTo = async (station, items, index, viewport) => {
 
 console.log('after a hint, check stays off until the answer changes (double tap never uses the second try)');
 {
-  const items = practiceRound('compare', 500);
+  const items = await practiceNow('compare', 500);
   const it = items[0];
   await page.setViewport(phone);
   await page.goto(BASE + '?seed=500', { waitUntil: 'networkidle2' });
@@ -1582,7 +1592,7 @@ console.log('after a hint, check stays off until the answer changes (double tap 
 
 console.log('QUIZ-002: fraction against decimal in the compare station');
 {
-  const items = practiceRound('compare', 500);
+  const items = await practiceNow('compare', 500);
   const idx = items.findIndex((i) => i.a.frac || i.b.frac);
   const it = items[idx];
   const fside = it.a.frac ? 'left' : 'right';
@@ -1850,6 +1860,244 @@ console.log('lp question (QUIZ-003): a frog on the line - drag with mouse and to
   await go('#/');
   await page.waitForSelector('.stations');
   await page.setViewport(phone);
+}
+
+console.log('QUIZ-004: the word-problem exercise is entered box by box');
+{
+  const savedRaw = await page.evaluate(() => localStorage.getItem('tenths.v1'));
+  const fresh = async (seed, vp = phone) => {
+    await page.setViewport(vp);
+    await page.goto(BASE + `?seed=${seed}`, { waitUntil: 'networkidle2' });
+    await page.evaluate(() => localStorage.removeItem('tenths.v1'));
+    await startStation('problems', '#start-practice');
+  };
+  const seedOf = (op) => { for (let s = 300; s < 500; s += 1) { const it = practiceRound('problems', s, { level: 1 })[0]; if (it.op === op) return [s, it]; } throw new Error('no seed'); };
+  const [subSeed, sub] = seedOf('-');
+  const [addSeed, add] = seedOf('+');
+  const boxes = () => page.$$eval('.pbox', (a) => a.map((e) => ({ t: e.textContent, active: e.classList.contains('active'), good: e.classList.contains('good'), bad: e.classList.contains('bad'), off: e.disabled })));
+  const activeK = async () => (await boxes()).findIndex((b) => b.active);
+  const guide = () => page.$eval('[data-role="guide"]', (e) => (e.hidden ? '' : e.textContent.trim()));
+  const shown = (sel) => page.$eval(sel, (e) => !e.hidden && getComputedStyle(e).display !== 'none');
+  const checkOff = () => page.$eval('#check', (b) => b.disabled);
+  const hintPlain = () => plainOf('.fb.hint .fb-text');
+  const t = (v) => (typeof v === 'number' ? fmt(v) : v);
+
+  for (const [name, vp] of [['390', phone], ['320', { ...phone, width: 320, height: 640 }]]) {
+    await fresh(subSeed, vp);
+    eq(await text('#instruction'), sub.instruction, name + ': heading');
+    eq(await page.$$eval('.chip', (a) => a.length), 0, name + ': no number chips any more');
+    eq(await page.$$eval('.pbox', (a) => a.length), 4, name + ': four boxes');
+    eq((await boxes()).map((b) => b.t), ['', '?', '', ''], name + ': nothing is filled in for her');
+    eq([await activeK(), await guide()], [0, 'כתבי את המספר הראשון בתרגיל.'], name + ': step 1');
+    ok(await shown('.pad-wrap') && !(await shown('[data-role="opbtns"]')), name + ': step 1 shows the keypad');
+    ok(await checkOff(), name + ': check is off');
+    await ltrOrder(['.pbox[data-k="0"]', '.pbox[data-k="1"]', '.pbox[data-k="2"]', '.pbox[data-k="3"]'], name + ': the boxes run left to right');
+    await checkScreen(name + ' guided 1', sub);
+    await shot('quiz004-problem-1-' + name);
+    await typePad(fmt(sub.a));
+    eq([await activeK(), await guide()], [1, 'חיבור או חיסור? בחרי סימן.'], name + ': step 2 after a number with its tenths digit');
+    ok(!(await shown('.pad-wrap')) && (await shown('[data-role="opbtns"]')), name + ': step 2 shows the two sign buttons instead of the keypad');
+    eq(await page.$$eval('.op-big', (a) => a.map((e) => e.textContent.trim())), ['+מחברים', '−מחסרים'], name + ': the sign buttons are named');
+    await ltrOrder(['.op-big[data-op="+"] .num', '.op-big[data-op="+"] span[dir="rtl"]'], name + ': the sign comes before its word, on the left');
+    await checkScreen(name + ' guided 2', sub);
+    await shot('quiz004-problem-2-' + name);
+    await click('.sign-btn[data-op="-"]');
+    eq([await activeK(), await guide(), (await boxes())[1].t], [2, 'כתבי את המספר השני.', '−'], name + ': step 3 after the sign');
+    await checkScreen(name + ' guided 3', sub);
+    await shot('quiz004-problem-3-' + name);
+    await typePad(fmt(sub.b));
+    eq([await activeK(), await guide()], [3, 'כמה יוצא? כתבי את התוצאה.'], name + ': step 4');
+    ok(await checkOff(), name + ': check is off until all four are full');
+    await typePad(fmt(sub.r));
+    ok(!(await checkOff()), name + ': check is on when all four are full');
+    eq((await boxes()).map((b) => b.t), [fmt(sub.a), '−', fmt(sub.b), fmt(sub.r)], name + ': the exercise');
+    await checkScreen(name + ' guided 4', sub);
+    await shot('quiz004-problem-4-' + name);
+  }
+
+  // editing: a tap on any box edits it; backspace on an empty box goes back
+  await fresh(subSeed);
+  await typePad(fmt(sub.a)); await click('.sign-btn[data-op="-"]'); await typePad(fmt(sub.b)); await typePad(fmt(sub.r));
+  await click('.pbox[data-k="0"]');
+  eq([await activeK(), (await boxes())[0].t], [0, fmt(sub.a)], 'a tap on a filled box makes it the active one');
+  for (let i = 0; i < 3; i += 1) await click('.key[data-k="back"]');
+  eq([(await boxes())[0].t, await checkOff()], ['', true], 'deleting a number empties its box and check goes off');
+  await typePad(fmt(sub.a));
+  eq(await activeK(), 0, 'nothing else is empty: the cursor stays on the box she fixed');
+  await click('.pbox[data-k="2"]');
+  for (let i = 0; i < 3; i += 1) await click('.key[data-k="back"]');
+  eq([await activeK(), (await boxes())[2].t], [2, ''], 'box 3 is empty');
+  await click('.key[data-k="back"]');
+  eq([await activeK(), await guide()], [1, 'חיבור או חיסור? בחרי סימן.'], 'backspace on an empty box goes back to the sign');
+  await click('.sign-btn[data-op="-"]');
+  eq(await activeK(), 2, 'choosing the sign again moves on to the next empty box');
+  await typePad(fmt(sub.b));
+  ok(!(await checkOff()), 'all four are full again');
+  await click('.pbox[data-k="3"]');
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('Backspace');
+  eq([(await boxes())[3].t, await checkOff()], ['', true], 'the keyboard Backspace works too');
+  for (const c of fmt(sub.r)) await page.keyboard.press(c);
+  eq([(await boxes())[3].t, await checkOff()], [fmt(sub.r), false], 'and so do the digit keys');
+
+  // every kind of mistake: its hint, its colours; subtraction only with the bigger number first
+  const cases = [
+    ['sign', { n1: sub.a, op: '+', n2: sub.b, res: fmt(sub.a + sub.b) }],
+    ['operands', { n1: sub.a, op: '-', n2: sub.b === 1 ? 2 : sub.b - 1, res: fmt(sub.a - (sub.b === 1 ? 2 : sub.b - 1)) }],
+    ['order', { n1: sub.b, op: '-', n2: sub.a, res: fmt(sub.r) }],
+    ['result', { n1: sub.a, op: '-', n2: sub.b, res: fmt(sub.r + 1) }],
+  ];
+  const HINTS = { sign: 'בדקי: חיבור או חיסור? כשמחפשים מה נשאר, מחסרים.', operands: 'בדקי שוב את המספרים שבסיפור.', order: 'בחיסור מתחילים מהמספר הגדול.', result: 'התרגיל נכון! בדקי שוב את החישוב.' };
+  for (const [kind, a] of cases) {
+    await fresh(subSeed);
+    await enter(sub, a, 0);
+    await click('#check');
+    await page.waitForSelector('.fb.hint');
+    const r = evaluate(sub, a, 0);
+    eq(r.kind, kind, kind + ': the engine kind');
+    eq(await hintPlain(), HINTS[kind], kind + ': the hint');
+    eq((await boxes()).map((b) => (b.good ? 'good' : b.bad ? 'bad' : 'idle')), r.marks.map((m) => (m ? 'good' : 'bad')), kind + ': right boxes green, wrong ones red');
+    ok(await checkOff(), kind + ': check is off after the hint');
+    eq(await activeK(), r.marks.findIndex((m) => !m), kind + ': the cursor waits on the first wrong box');
+    if (kind === 'sign') {
+      eq(await guide(), 'חיבור או חיסור? בחרי סימן.', 'the wrong sign: the guide asks for the sign again');
+      await shot('quiz004-problem-hint-390');
+      await checkScreen('guided hint', sub);
+      await page.setViewport({ ...phone, width: 320, height: 640 }); await pause(150);
+      await shot('quiz004-problem-hint-320');
+      await checkScreen('guided hint 320', sub);
+      await page.setViewport(phone);
+      const before = await boxes();
+      await click('.pbox[data-k="0"]').catch(() => {});
+      eq((await boxes()).map((b) => b.t), before.map((b) => b.t), 'a green box cannot be edited');
+      await click('.sign-btn[data-op="-"]'); // fix the sign; the result still has to be fixed
+      eq((await boxes())[1].bad, false, 'a new sign takes the red away');
+      await click('.pbox[data-k="3"]');
+      for (let i = 0; i < 3; i += 1) await click('.key[data-k="back"]');
+      await typePad(fmt(sub.r));
+      ok(!(await checkOff()), 'check is on after the change');
+      await click('#check');
+      await page.waitForSelector('.fb.good');
+      eq((await boxes()).map((b) => b.good), [true, true, true, true], 'a right answer: all four boxes green');
+      ok(await page.$eval('.part2', (e) => !e.hidden) === false, 'the sentence part comes after "next"');
+      await click('#next');
+      ok(await page.$eval('.part2', (e) => !e.hidden), 'then the sentence part (3 sentences)');
+      eq(await page.$$eval('.part2 .opt', (a) => a.length), 3, 'three sentences');
+    }
+    if (kind === 'result') { // a second wrong answer shows the whole exercise
+      await click('.pbox[data-k="3"]');
+      for (let i = 0; i < 3; i += 1) await click('.key[data-k="back"]');
+      await typePad(fmt(sub.r + 2));
+      await click('#check');
+      await page.waitForSelector('.fb.reveal');
+      eq((await boxes()).map((b) => b.t), [fmt(sub.a), '−', fmt(sub.b), fmt(sub.r)], 'the second wrong answer: the whole exercise is shown');
+      eq((await boxes()).map((b) => b.good), [true, true, true, true], 'the solution is green');
+      eq(await plainOf('.fb.reveal .fb-text'), textOf(explain(sub, null, 0)), 'the explanation');
+    }
+  }
+  // addition: both orders are right
+  for (const [x, y] of [[add.a, add.b], [add.b, add.a]]) {
+    await fresh(addSeed);
+    await enter(add, { n1: x, op: '+', n2: y, res: fmt(add.r) }, 0);
+    await click('#check');
+    await page.waitForSelector('.fb.good');
+    eq((await boxes()).map((b) => b.good), [true, true, true, true], `addition ${fmt(x)} + ${fmt(y)} is right`);
+  }
+  // a badly written number is not an attempt
+  await fresh(addSeed);
+  await page.keyboard.type('.'); await page.keyboard.type('5');
+  await click('.pbox[data-k="1"]'); await click('.sign-btn[data-op="+"]');
+  await typePad('0.1'); await typePad('0.2');
+  await click('#check');
+  await page.waitForSelector('.fb.note');
+  eq(await page.$eval('.fb.note .fb-text', (e) => e.textContent.trim()), FORMAT_NOTES['leading-dot'], 'a number written as .5 gets a format note, not a try');
+  if (savedRaw === null) await page.evaluate(() => localStorage.removeItem('tenths.v1')); else await page.evaluate((v) => localStorage.setItem('tenths.v1', v), savedRaw);
+}
+
+console.log('QUIZ-004: levels in practice (badge, round head, summary, rule, memory, no repeats, saved across a reload)');
+{
+  const savedRaw = await page.evaluate(() => localStorage.getItem('tenths.v1'));
+  const store = () => page.evaluate(() => JSON.parse(localStorage.getItem('tenths.v1') || '{}'));
+  const round = async (id, seed, wrongFirst, { vp = phone, shotName = null } = {}) => {
+    await page.setViewport(vp);
+    await page.goto(BASE + `?seed=${seed}`, { waitUntil: 'networkidle2' });
+    const items = await practiceNow(id, seed);
+    await startStation(id, '#start-practice');
+    const level = (await store()).stations?.[id]?.level || 1;
+    eq(await text('#level-tag'), `רמה ${level}`, `${id} round head shows the level`);
+    eq(await text('#progress'), `שאלה 1 מתוך ${items.length}`, `${id} progress text is unchanged`);
+    eq(await page.$eval('#q', (e) => e.dataset.key), items[0].key, `${id} the first question is the one the engine draws for level ${level}`);
+    for (let i = 0; i < items.length; i += 1) {
+      const item = items[i];
+      if (i < wrongFirst) { await enter(item, wrongFor(item, 0)); await click('#check'); await page.waitForSelector('.fb.hint'); }
+      await enter(item, solution(item)); await click('#check'); await page.waitForSelector('.fb.good'); await click('#next');
+    }
+    await page.waitForSelector('#score');
+    if (shotName) await shot(shotName);
+    return items;
+  };
+  await page.goto(BASE, { waitUntil: 'networkidle2' });
+  await page.evaluate(() => localStorage.setItem('tenths.v1', JSON.stringify({ v: 1, stations: { compare: { stars: 3, bestPct: 100 } }, mock: { best: 0, stars: 0 }, lessons: {} }))); // old data: no level, no history
+  await openIntro('compare');
+  eq(await text('#level-badge'), 'רמה 1 מתוך 3●○○', 'old data without a level: level 1');
+  await page.evaluate(() => localStorage.removeItem('tenths.v1'));
+  await page.goto(BASE, { waitUntil: 'networkidle2' });
+  await openIntro('compare');
+  eq(await page.$eval('#level-badge', (e) => e.firstChild.textContent), 'רמה 1 מתוך 3', 'the intro shows the level');
+  await checkScreen('intro with a level badge');
+  await shot('quiz004-intro-level-390');
+  ok((await text('#start-practice')).startsWith('תרגול נוסף'), 'the practice button still starts with its name');
+
+  // 8 of 8 on the first try: up
+  const r1 = await round('compare', 701, 0);
+  eq(await text('#level-msg'), 'כל הכבוד! עלית לרמה 2!', 'level up message');
+  await checkScreen('summary with a level message');
+  await shot('quiz004-summary-up-390');
+  await page.setViewport({ ...phone, width: 320, height: 640 }); await pause(150);
+  await shot('quiz004-summary-up-320');
+  await page.setViewport(phone);
+  let d = await store();
+  eq([d.stations.compare.level, d.recent.compare], [2, r1.map((i) => i.key)], 'saved: level 2 and the 8 keys of the round');
+  await page.reload({ waitUntil: 'networkidle2' });
+  await openIntro('compare');
+  eq(await page.$eval('#level-badge', (e) => e.firstChild.textContent), 'רמה 2 מתוך 3', 'the level survives a reload');
+  await shot('quiz004-intro-level2-390');
+  await page.setViewport({ ...phone, width: 320, height: 640 }); await pause(150);
+  await checkScreen('intro level badge 320');
+  await shot('quiz004-intro-level-320');
+  await page.setViewport(phone);
+
+  // level 2: the next questions are new; 6 of 8 stays
+  const r2 = await round('compare', 702, 2);
+  ok(r2.every((i) => !r1.some((j) => j.key === i.key)), 'no question of the last round comes back');
+  eq(await text('#level-msg'), 'נשארים ברמה 2 — עוד סבב ותעלי.', '6 of 8 stays');
+  d = await store();
+  eq([d.stations.compare.level, d.recent.compare.length, d.recent.compare.slice(-8)], [2, 16, r2.map((i) => i.key)], 'level 2 kept, 16 keys remembered');
+  // fewer than 5 of 8: down
+  const r3 = await round('compare', 703, 4);
+  ok(r3.every((i) => !r2.some((j) => j.key === i.key)), 'no question of the last round comes back (3)');
+  eq(await text('#level-msg'), 'חוזרים לרמה 1 כדי להתאמן.', '4 of 8 goes down');
+  d = await store();
+  eq([d.stations.compare.level, d.recent.compare.length], [1, 16], 'level 1, still at most 16 keys');
+  // level 1 cannot go lower
+  await round('compare', 704, 4);
+  eq(await text('#level-msg'), 'נשארים ברמה 1 — עוד סבב ותעלי.', 'level 1 stays at 1');
+  eq((await store()).stations.compare.level, 1, 'no level below 1');
+  // level 3: the top
+  await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('tenths.v1')); d.stations.compare.level = 3; localStorage.setItem('tenths.v1', JSON.stringify(d)); });
+  await round('compare', 705, 0);
+  eq(await text('#level-msg'), 'את ברמה הכי גבוהה!', 'level 3 with 8 of 8');
+  eq((await store()).stations.compare.level, 3, 'no level above 3');
+  // the other stations have their own level; the worksheet and the mock test do not use or move it
+  eq(await page.evaluate(() => JSON.parse(localStorage.getItem('tenths.v1')).stations.words?.level ?? 1), 1, 'another station is still at level 1');
+  await openIntro('compare');
+  await click('#start-sheet'); await page.waitForSelector('#instruction');
+  ok(!(await has('#level-tag')), 'the worksheet round has no level tag');
+  await go('#/');
+  await go('#/s/mock', '#start-mock'); await click('#start-mock'); await page.waitForSelector('#instruction');
+  ok(!(await has('#level-tag')), 'the mock test has no level tag');
+  eq((await store()).stations.compare.level, 3, 'sheet and mock leave the level alone');
+  await go('#/');
+  if (savedRaw === null) await page.evaluate(() => localStorage.removeItem('tenths.v1')); else await page.evaluate((v) => localStorage.setItem('tenths.v1', v), savedRaw);
 }
 
 console.log('mock test');

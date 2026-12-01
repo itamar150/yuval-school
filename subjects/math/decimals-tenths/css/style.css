@@ -165,6 +165,23 @@ button.cell { cursor: pointer; }
 .slot.filled { border-style: solid; border-color: var(--c); }
 .slot.good { border-color: var(--good); background: var(--good-soft); }
 .opbtns { direction: ltr; display: flex; justify-content: center; gap: 14px; margin: 6px 0; }
+.level-badge { display: block; margin-top: 6px; font-size: 0.9rem; font-weight: 700; color: var(--c-deep); }
+.level-dots { margin-inline-start: 8px; letter-spacing: 2px; }
+.level-tag { padding: 4px 12px; border-radius: 999px; background: var(--c-soft); color: var(--c-deep); font-weight: 700; font-size: 0.95rem; }
+.level-msg { text-align: center; font-weight: 700; font-size: 1.1rem; margin: 6px 0 10px; color: var(--c-deep); }
+.level-msg[data-change="up"] { color: #0e6b40; }
+.opbtns[hidden], .pad-wrap[hidden], .px-guide[hidden] { display: none; }
+/* word problem: the exercise is built one box at a time (QUIZ-004) */
+.px-guide { text-align: center; font-weight: 700; color: var(--c-deep); margin: 6px 0 2px; min-height: 1.6em; }
+.px-eq { gap: 6px; margin: 14px 0 10px; }
+.pbox { position: relative; flex: none; min-width: 56px; height: 56px; padding: 0 6px; border: 3px dashed var(--c-deep); border-radius: 12px; background: var(--c-soft); color: var(--ink); font: inherit; cursor: pointer; }
+.pbox.filled { border-style: solid; background: #fff; border-color: var(--line); }
+.pbox.active { border-style: solid; border-width: 4px; border-color: var(--c); background: #fff; box-shadow: 0 0 0 3px var(--c-soft); }
+.pbox.active::before { content: '\25BC'; position: absolute; left: 50%; top: -19px; transform: translateX(-50%); font-size: 0.8rem; color: var(--c); line-height: 1; }
+.pbox.good { border-style: solid; border-color: var(--good); background: var(--good-soft); color: #0e6b40; opacity: 1; }
+.pbox.bad { border-style: solid; border-color: #c0392b; background: #fde8e8; color: #8a1f1f; }
+.pbox:disabled { opacity: 1; cursor: default; }
+.sign-btn.op-big { display: inline-flex; align-items: center; justify-content: center; gap: 10px; width: auto; min-width: 140px; padding: 0 16px; font-size: 1.3rem; }
 .opt { text-align: start; width: 100%; min-height: 56px; padding: 10px 14px; border: 3px solid var(--line); border-radius: 16px; background: #fff; font-size: 1.05rem; margin-bottom: 8px; }
 .opt.sel { border-color: var(--c); background: var(--c-soft); }
 .opt.good { border-color: var(--good); background: var(--good-soft); }

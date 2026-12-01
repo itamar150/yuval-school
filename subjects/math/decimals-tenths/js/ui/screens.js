@@ -40,6 +40,7 @@ export function introScreen(root, store, id, { onSheet, onPractice, onMock, onHo
   }
   const st = STATIONS.find((s) => s.id === id);
   const n = worksheetCount(id);
+  const level = store.levelOf(id);
   root.replaceChildren(h('main', null, banner(store), top,
     h('h1', { id: 'station-title' }, st.name),
     onHow ? h('div', { class: 'how-row' }, h('button', { class: 'btn small', id: 'how-btn', type: 'button', onclick: onHow },
@@ -48,14 +49,15 @@ export function introScreen(root, store, id, { onSheet, onPractice, onMock, onHo
       h('button', { class: 'btn primary big', id: 'start-sheet', type: 'button', onclick: onSheet },
         'דף העבודה של המורה', h('span', { class: 'sub' }, `${n} שאלות מהדף, לפי הסדר`)),
       h('button', { class: 'btn big', id: 'start-practice', type: 'button', onclick: onPractice },
-        'תרגול נוסף', h('span', { class: 'sub' }, `${ROUND_SIZE[id]} שאלות חדשות בכל סבב`))),
+        'תרגול נוסף', h('span', { class: 'sub' }, `${ROUND_SIZE[id]} שאלות חדשות בכל סבב`),
+        h('span', { class: 'level-badge', id: 'level-badge', 'data-level': level }, `רמה ${level} מתוך 3`, h('span', { class: 'level-dots', 'aria-hidden': 'true' }, '●'.repeat(level) + '○'.repeat(3 - level))))),
     h('details', { class: 'reminder-wrap', id: 'reminder-wrap' },
       h('summary', { class: 'hint-text' }, 'התזכורת של המורה'),
       h('div', { class: 'reminder', id: 'reminder', html: reminderHtml() })),
     h('p', { class: 'hint-text' }, `${SHEET_TITLE}. ${SHEET_SUBTITLE}`)));
 }
 
-export function summaryScreen(root, store, { title, correct, total, stars, best, bonus, mistakes, mock, onAgain, onHome }) {
+export function summaryScreen(root, store, { title, correct, total, stars, best, bonus, mistakes, mock, levelMsg = null, onAgain, onHome }) {
   const list = mistakes.length
     ? h('ul', { class: 'mistakes', id: 'mistakes' }, mistakes.map((m, i) => h('li', { 'data-n': i + 1 },
       h('div', { class: 'lbl' }, `שאלה ${m.n}`),
@@ -72,6 +74,7 @@ export function summaryScreen(root, store, { title, correct, total, stars, best,
       bonus === undefined ? null : h('p', { class: 'big-score', id: 'bonus' }, `בונוס: ${bonus ? 'נכון' : 'לא נכון'}`),
       h('div', { style: 'text-align:center' }, starsEl(stars)),
       h('p', { class: 'hint-text', id: 'best', style: 'text-align:center' }, best),
+      levelMsg ? h('p', { class: 'level-msg', id: 'level-msg', 'data-change': levelMsg.change }, levelMsg.text) : null,
       h('div', { class: 'actions' },
         mock ? h('button', { class: 'btn primary', id: 'again', type: 'button', onclick: onAgain }, 'בוחן חדש') : h('button', { class: 'btn primary', id: 'again', type: 'button', onclick: onAgain }, 'עוד סבב'),
         h('button', { class: 'btn', id: 'to-stations', type: 'button', onclick: onHome }, 'לתחנות'))),

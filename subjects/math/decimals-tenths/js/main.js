@@ -5,6 +5,7 @@ import { homeScreen, introScreen, summaryScreen, mistakeRows } from './ui/screen
 import { runRound } from './ui/round.js';
 import { runLesson, LESSONS, hasLesson } from './ui/lessons.js';
 import { closeModal } from './ui/modal.js';
+import { nextLevel, levelMessage } from './engine/levels.js';
 
 const root = document.getElementById('app');
 let storage = null;
@@ -75,10 +76,13 @@ function start(id, mode) {
 
 function play() {
   const { id, mode } = current;
-  const items = mode === 'sheet' ? worksheetRound(id) : mode === 'mock' ? mockRound(seedFrom()) : practiceRound(id, seedFrom());
+  const level = mode === 'practice' ? store.levelOf(id) : null;
+  current.level = level; // the level this round was played at (the saved one may move after it)
+  const items = mode === 'sheet' ? worksheetRound(id) : mode === 'mock' ? mockRound(seedFrom()) : practiceRound(id, seedFrom(), { level, recent: store.recentOf(id) });
   active = runRound({
     items,
     mode: mode === 'mock' ? 'mock' : 'practice',
+    level,
     root,
     onExit: () => { location.hash = '#/'; },
     onFinish: (results) => { active = null; finish(results); },
@@ -107,10 +111,15 @@ function finish(results) {
   const correct = results.filter((r) => r.firstTry).length;
   const total = results.length;
   const stars = starsFor(correct, total);
-  const saved = store.saveStation(id, stars, (correct * 100) / total);
-  if (stars === 3) confetti();
+  // practice moves the level (7-8 of 8 up, fewer than 5 down); the worksheet never does
+  const practice = mode === 'practice';
+  const before = current.level || 1;
+  const moved = practice ? nextLevel(before, correct, total) : { level: before, change: 'same' };
+  const saved = store.saveStation(id, stars, (correct * 100) / total, practice ? { level: moved.level, keys: results.map((r) => r.item.key) } : null);
+  if (stars === 3 || moved.change === 'up') confetti();
   summaryScreen(root, store, {
     title: station.name, correct, total, stars, mistakes: [],
+    levelMsg: practice ? { text: levelMessage(before, moved.level, correct, total), change: moved.change } : null,
     best: `שיא: ${saved.stars ? '★'.repeat(saved.stars) : 'עוד אין כוכבים'} (${saved.bestPct}%)`,
     onAgain: () => start(id, 'practice'),
     onHome: () => { location.hash = '#/'; },

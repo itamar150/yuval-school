@@ -13,7 +13,7 @@ const SEEDS = 1000;
 const flat = (type) => {
   const out = [];
   for (let seed = 1; seed <= SEEDS; seed += 1) {
-    for (const st of STATIONS) for (const it of practiceRound(st.id, seed)) if (it.type === type) out.push(it);
+    for (const st of STATIONS) for (const it of practiceRound(st.id, seed, { level: 0 })) if (it.type === type) out.push(it);
   }
   return out;
 };

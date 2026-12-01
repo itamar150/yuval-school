@@ -12,7 +12,7 @@ const SECTION = { words: 'קוראים וכותבים במילים', pictures: '
  * opts: { items, mode: 'practice' | 'mock', root, onFinish(results), onExit() }
  * results (practice): [{ item, firstTry }]   results (mock): [{ item, correct, answers: [] }]
  */
-export function runRound({ items, mode, root, onFinish, onExit }) {
+export function runRound({ items, mode, root, level = null, onFinish, onExit }) {
   let idx = 0;
   let widget = null;
   let phase = 0;
@@ -28,7 +28,8 @@ export function runRound({ items, mode, root, onFinish, onExit }) {
 
   const head = h('div', { class: 'round-head' },
     h('button', { class: 'btn small', id: 'exit', type: 'button', onclick: () => confirmExit() }, 'יציאה'),
-    h('div', { class: 'progress', id: 'progress' }, ''));
+    h('div', { class: 'progress', id: 'progress' }, ''),
+    level ? h('div', { class: 'level-tag', id: 'level-tag', 'data-level': level }, `רמה ${level}`) : null);
   const card = h('section', { class: 'card q', id: 'q' });
   const main = h('main', { class: 'round' }, head, card);
   root.replaceChildren(main);
@@ -115,6 +116,7 @@ export function runRound({ items, mode, root, onFinish, onExit }) {
       const fixed = attempts > 0;
       if (fixed) itemFirstTry = false;
       feedback('good', fixed ? 'יפה שתיקנת!' : PRAISE[Math.floor(Math.random() * PRAISE.length)]);
+      widget.markCorrect?.();
       widget.lock(true);
       showNext();
     } else if (attempts === 0) {

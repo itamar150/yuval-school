@@ -9,7 +9,7 @@ const fake = (init = {}) => {
 
 test('missing key starts from zero', () => {
   const s = createStore(fake());
-  assert.deepEqual(s.load(), { v: 1, stations: {}, mock: { best: 0, stars: 0 }, lessons: {} });
+  assert.deepEqual(s.load(), { v: 1, stations: {}, mock: { best: 0, stars: 0 }, lessons: {}, recent: {} });
   assert.equal(s.persistent, true);
 });
 

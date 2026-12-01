@@ -120,7 +120,7 @@ export function createWidget(item, ctx) {
       const p = createProblem({ item, onChange: changed });
       return {
         el: p.el, get: () => p.get(), ready: () => p.ready(), lock: (b) => p.lock(b), showSolution: () => p.showSolution(),
-        nextPhase: () => p.nextPhase(), destroy: () => p.destroy(),
+        markResult: (r) => p.markResult(r), markCorrect: () => p.markCorrect(), nextPhase: () => p.nextPhase(), destroy: () => p.destroy(),
       };
     }
     default:

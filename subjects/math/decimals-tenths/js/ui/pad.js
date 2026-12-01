@@ -2,13 +2,14 @@
 import { h } from './dom.js';
 import { applyKey } from '../engine/tenths.js';
 
-export function createPad({ dot = true, onChange = () => {}, inline = false } = {}) {
+export function createPad({ dot = true, onChange = () => {}, onBackEmpty = null, inline = false } = {}) {
   const input = h('input', { class: 'pad-input num' + (inline ? ' inline' : ''), readonly: true, dir: 'ltr', inputmode: 'none', 'aria-label': 'התשובה שלך', 'data-role': 'pad-input', value: '' });
   const layout = [['7', '8', '9'], ['4', '5', '6'], ['1', '2', '3'], [dot ? '.' : '', '0', 'back']];
   let locked = false;
 
   const press = (key) => {
     if (locked) return;
+    if (key === 'back' && input.value === '' && onBackEmpty) { onBackEmpty(); return; } // QUIZ-004: backspace on an empty box goes back to the previous box
     const r = applyKey(input.value, key, { dot });
     input.value = r.value;
     if (r.rejected) {
