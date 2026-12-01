@@ -282,3 +282,22 @@ test('every problem of every level: the solution is accepted and each wrong box 
     assert.equal(wrongSign.marks[1], false);
   }
 });
+
+test('word-problem sentence options are always 3 real, different numbers at every level (no NaN, never the right one twice)', async () => {
+  const { mockRound, worksheetRound } = await import('../js/engine/stations.js');
+  const items = [];
+  for (let seed = 1; seed <= 400; seed += 1) {
+    for (const level of [1, 2, 3]) items.push(...practiceRound('problems', seed, { level, recent: [] }));
+    items.push(...mockRound(seed).filter((i) => i.type === 'problem'));
+  }
+  items.push(...worksheetRound('problems'));
+  for (const it of items) {
+    const texts = it.options.map((o) => textOf(o.html));
+    assert.equal(texts.length, 3);
+    for (const t of texts) assert.doesNotMatch(t, /NaN|undefined|null/, `${it.key}: ${t}`);
+    const nums = texts.map((t) => t.match(/\d+(\.\d)?/)[0]);
+    assert.equal(new Set(nums).size, 3, `${it.key}: ${nums}`);
+    assert.equal(it.options.filter((o) => o.kind === 'correct').length, 1);
+    assert.equal(nums[it.options.findIndex((o) => o.kind === 'correct')], fmt(it.r), `${it.key}`);
+  }
+});

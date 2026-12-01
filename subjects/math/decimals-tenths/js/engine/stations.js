@@ -47,7 +47,7 @@ export function problemOptions(tpl, a, b, op, r, rng) {
   const num = (t) => N(fmt(t));
   const sent = (t) => sentenceWith(tpl, num(t));
   const taken = new Set([r]);
-  const pickFrom = (cands) => { const v = cands.find((c) => c > 0 && c <= 20 && !taken.has(c)); taken.add(v); return v; };
+  const pickFrom = (cands) => { const v = cands.find((c) => c > 0 && c <= 59 && !taken.has(c)); if (v !== undefined) taken.add(v); return v; }; // up to 5.9, the top of the material
   const other = op === '+' ? (a !== b ? Math.abs(a - b) : null) : a + b; // the other operation (equal parts: nothing to subtract)
   const list = [{ html: sent(r), kind: 'correct' }];
   if (other !== null && pickFrom([other]) !== undefined) list.push({ html: sent(other), kind: 'wrong-op' });
