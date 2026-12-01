@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  STATIONS, ROUND_SIZE, practiceRound, mockRound, solution, wrongAnswers, evaluate, hint, explain,
+  STATIONS, ROUND_SIZE, practiceRound, mockRound, worksheetRound, solution, wrongAnswers, evaluate, hint, explain,
   describeItem, describeAnswer, describeCorrect, crosses, starsFor, buildItem,
 } from '../js/engine/stations.js';
 import { mulberry32 } from '../js/engine/rng.js';
@@ -151,7 +151,8 @@ test('problems: ranges, distinct templates, sentence options', () => {
     assert.ok(i.a >= 1 && i.a <= 9 && i.b >= 1 && i.b <= 9);
     if (i.op === '-') { assert.ok(i.a >= 2 && i.b < i.a); assert.equal(i.r, i.a - i.b); } else assert.equal(i.r, i.a + i.b);
     assert.equal(i.options.length, 3);
-    assert.deepEqual(i.options.map((o) => o.kind).sort(), ['correct', 'number-only', 'wrong-number']);
+    assert.equal(i.options.filter((o) => o.kind === 'correct').length, 1);
+    assert.ok(i.options.every((o) => ['correct', 'wrong-op', 'wrong-count'].includes(o.kind)));
   }
   for (let seed = 1; seed <= 100; seed += 1) {
     const keys = practiceRound('problems', seed).map((i) => i.tpl);
@@ -172,12 +173,14 @@ test('problem: answer rules for the equation', () => {
   assert.equal(evaluate(add, { n1: 3, op: '+', n2: 7, res: '1' }).status, 'correct');
   assert.equal(evaluate(add, { n1: 3, op: '+', n2: 7, res: '1.0' }).status, 'correct');
   assert.equal(textOf(explain(add, null, 0)), '7 עשיריות ועוד 3 עשיריות זה 10 עשיריות, כלומר 1. 10 עשיריות הן שלם אחד.');
-  const wrongSentence = add.options.findIndex((o) => o.kind === 'wrong-number');
-  assert.equal(textOf(add.options[wrongSentence].html), 'נועם שילם בסך הכול 0.4 ש"ח.');
-  const numberOnly = add.options.findIndex((o) => o.kind === 'number-only');
-  assert.equal(textOf(add.options[numberOnly].html), '1 ש"ח');
-  assert.equal(textOf(hint(add, numberOnly, 1)), 'בתשובה מילולית כותבים משפט שלם שעונה על השאלה, לא רק מספר.');
-  assert.equal(textOf(hint(add, wrongSentence, 1)), 'בדקי שהמספר במשפט הוא התוצאה של התרגיל.');
+  const wrongOp = add.options.findIndex((o) => o.kind === 'wrong-op');
+  assert.equal(textOf(add.options[wrongOp].html), 'נועם שילם בסך הכול 0.4 ש"ח.');
+  const slip = add.options.findIndex((o) => o.kind === 'wrong-count');
+  assert.equal(textOf(add.options[slip].html), 'נועם שילם בסך הכול 1.1 ש"ח.');
+  assert.equal(textOf(hint(add, wrongOp, 1)), 'בדקי: חיבור או חיסור? כשמחפשים את הכול ביחד, מחברים.');
+  assert.equal(textOf(hint(add, slip, 1)), 'בדקי שוב את החישוב.');
+  const take = buildItem({ type: 'problem', tpl: 3, a: 7, b: 3 }, mulberry32(1));
+  assert.equal(textOf(hint(take, take.options.findIndex((o) => o.kind === 'wrong-op'), 1)), 'בדקי: חיבור או חיסור? כשמחפשים מה נשאר, מחסרים.');
 });
 
 test('hints: exact strings after substituting the numbers (one per kind)', () => {
@@ -292,4 +295,36 @@ test('d2f accepts only a single digit', () => {
   const it = { type: 'd2f', d: 3 };
   assert.equal(evaluate(it, '3').status, 'correct');
   for (const bad of ['03', '3.', ' 3', '', '33']) assert.equal(evaluate(it, bad).status, 'wrong', bad);
+});
+
+test('problem options: every wrong option is a MATH mistake, never the right number in another form (500 seeds and every a, b, template)', () => {
+  const valueOf = (o) => Number(/(\d+(?:\.\d+)?)/.exec(textOf(o.html))[1]);
+  const check = (item, where) => {
+    const right = item.options.filter((o) => o.kind === 'correct');
+    assert.equal(right.length, 1, where);
+    assert.equal(item.options.length, 3, where);
+    const ok = valueOf(right[0]);
+    assert.equal(ok, item.r / 10, where);
+    const seen = new Set();
+    for (const o of item.options) {
+      const v = valueOf(o);
+      assert.ok(v > 0 && v <= 2, `${where}: ${v} out of range`);
+      assert.ok(!seen.has(v), `${where}: duplicate value ${v}`);
+      seen.add(v);
+      if (o.kind !== 'correct') assert.notEqual(v, ok, `${where}: a wrong option holds the right value`);
+      assert.ok(textOf(o.html).length > 12, `${where}: not a full sentence: ${textOf(o.html)}`);
+    }
+    assert.deepEqual(item.options.map((o) => o.kind).filter((k) => k !== 'correct').every((k) => k === 'wrong-op' || k === 'wrong-count'), true, where);
+  };
+  for (let seed = 1; seed <= 500; seed += 1) {
+    for (const i of [...practiceRound('problems', seed), ...mockRound(seed)].filter((x) => x.type === 'problem')) check(i, `seed ${seed}`);
+  }
+  for (const i of worksheetRound('problems').filter((x) => x.type === 'problem')) check(i, 'worksheet');
+  for (let tpl = 1; tpl <= 6; tpl += 1) {
+    const op = tpl <= 2 ? '+' : tpl === 4 ? '+' : '-';
+    for (let a = 1; a <= 9; a += 1) for (let b = 1; b <= 9; b += 1) {
+      if (op === '-' && !(a >= 2 && b < a)) continue;
+      check(buildItem({ type: 'problem', tpl, a, b }, mulberry32(a * 10 + b)), `tpl ${tpl} ${a},${b}`);
+    }
+  }
 });

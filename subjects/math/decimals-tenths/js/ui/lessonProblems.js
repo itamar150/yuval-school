@@ -84,10 +84,11 @@ export function problemsSteps() {
     say: 'בסוף עונים במשפט שלם.',
     action: true,
     mount(ctx) {
-      const list = [{ html: `למאיה נשארו ${N('0.4')} שוקולד.`, good: true }, { html: N('0.4') }];
+      // both answers are full sentences: the wrong one is a MATH mistake (added instead of subtracted), never the same number written differently
+      const list = [{ html: `למאיה נשארו ${N('0.4')} שוקולד.`, good: true }, { html: `למאיה נשארו ${N('1')} שוקולד.` }];
       const o = options(list, (i, btn) => {
         o.btns.forEach((x) => x.classList.remove('good', 'wrong'));
-        if (list[i].good) { done3 = true; btn.classList.add('good'); ctx.fb('good', 'נכון! משפט שלם.'); ctx.unlock(); } else { btn.classList.add('wrong'); ctx.fb('hint', 'זה רק מספר. בחרי משפט שלם.'); }
+        if (list[i].good) { done3 = true; btn.classList.add('good'); ctx.fb('good', 'נכון! משפט שלם.'); ctx.unlock(); } else { btn.classList.add('wrong'); ctx.fb('hint', "חיברת במקום לחסר. 'נשארו' אומר שמחסרים."); }
       });
       ctx.stage.append(story(STORY_TAKE), o.el);
       if (done3) { o.btns[0].classList.add('good'); ctx.fb('good', 'נכון! משפט שלם.'); ctx.unlock(); }

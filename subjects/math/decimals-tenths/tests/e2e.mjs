@@ -1250,10 +1250,10 @@ console.log('problems lesson: key words, signs, sentence');
   eq(await stageText('.pb-ex'), '0.7 − 0.3 = 0.4', 'problems step 2: the exercise');
   eq(await ls.fb(), 'נשארו 0.4.', 'problems step 2: good');
   await ls.next();
-  eq(await page.$$eval('.ls-stage .opt', (a) => a.map((e) => e.textContent)), ['למאיה נשארו 0.4 שוקולד.', '0.4'], 'problems step 3: options');
+  eq(await page.$$eval('.ls-stage .opt', (a) => a.map((e) => e.textContent)), ['למאיה נשארו 0.4 שוקולד.', 'למאיה נשארו 1 שוקולד.'], 'problems step 3: both options are full sentences, the wrong one is a math mistake');
   ok(await ls.nextOff(), 'problems step 3: locked');
   await click('.opt[data-opt="1"]');
-  eq(await ls.fb(), 'זה רק מספר. בחרי משפט שלם.', 'problems step 3: number-only hint');
+  eq(await ls.fb(), "חיברת במקום לחסר. 'נשארו' אומר שמחסרים.", 'problems step 3: added instead of subtracted hint');
   await click('.opt[data-opt="0"]');
   eq(await ls.fb(), 'נכון! משפט שלם.', 'problems step 3: good');
   ok(await page.$eval('.opt[data-opt="0"]', (e) => e.classList.contains('good')), 'problems step 3: sentence turns green');
@@ -1654,8 +1654,12 @@ console.log('lp question (QUIZ-003): a frog on the line - drag with mouse and to
     // before the first move: the frog stands on 0, wiggles, a cue invites a drag, check is off
     let st = await state();
     ok(st.sel === '0' && st.invite && st.cue && st.checkOff, name + ': the frog starts on 0 with the invitation, check is off: ' + JSON.stringify(st));
+    // the wiggle is a CSS animation: freeze it at its start (rest position) for the position check, and at its widest point (36%) for the overlap check
+    const freeze = (ms) => page.evaluate((t) => document.querySelector('.line-svg').getAnimations({ subtree: true }).forEach((a) => { a.pause(); a.currentTime = t; }), ms);
+    await freeze(0);
     ok(await page.evaluate(() => { const f = document.querySelector('.frog-box').getBoundingClientRect(); const t = document.querySelector('.tick[data-i="0"]').getBoundingClientRect(); return Math.abs(f.x + f.width / 2 - (t.x + t.width / 2)) < 2 && f.bottom <= t.top + 1; }), name + ': the frog stands right above tick 0');
     eq(await page.evaluate(() => document.querySelector('.frog-in').getAnimations().length), 1, name + ': the frog wiggles (CSS animation)');
+    await freeze(576);
     eq(await text('.lp-ask'), 'הזיזי את הצפרדע למקום של 0.5 על הישר.', name + ': the line under the instruction');
     eq(await text('#instruction'), item0.instruction, name + ': the teacher instruction is unchanged');
     ok(await page.evaluate(() => { const c = document.querySelector('.lp-cue').getBoundingClientRect(); const o = document.querySelector('.chip-box').getBoundingClientRect(); const f = document.querySelector('.frog-box').getBoundingClientRect(); const sv = document.querySelector('.line-svg').getBoundingClientRect(); const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; return !hit(c, o) && !hit(f, o) && !hit(c, f) && c.right <= sv.right && c.width > 90; }), name + ': the cue is visible and covers neither the chip nor the frog');

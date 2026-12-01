@@ -41,15 +41,17 @@ const sentenceWith = (tpl, numHtml) => {
   const p = PROBLEMS[tpl];
   return `${p.sentence.replace('{r}', `${numHtml}${nbsp}${p.unit}`)}${p.tail || ''}.`;
 };
-function problemOptions(tpl, a, b, op, r, rng) {
-  const wrong = op === '+' ? (a !== b ? Math.abs(a - b) : r + 1) : a + b;
+/** Three full-sentence answers: the right one and two MATH mistakes (never the right number in another form: no bare number, no missing unit).
+ *  '+': the other operation (|a-b|) and a counting slip (r+-1). '-': the other operation (a+b) and a counting slip. */
+export function problemOptions(tpl, a, b, op, r, rng) {
   const num = (t) => N(fmt(t));
   const sent = (t) => sentenceWith(tpl, num(t));
-  const list = [
-    { html: sent(r), kind: 'correct' },
-    { html: sent(wrong), kind: 'wrong-number' },
-    { html: `${num(r)}${nbsp}${PROBLEMS[tpl].unit}`, kind: 'number-only' },
-  ];
+  const taken = new Set([r]);
+  const pickFrom = (cands) => { const v = cands.find((c) => c > 0 && c <= 20 && !taken.has(c)); taken.add(v); return v; };
+  const other = op === '+' ? (a !== b ? Math.abs(a - b) : null) : a + b; // the other operation (equal parts: nothing to subtract)
+  const list = [{ html: sent(r), kind: 'correct' }];
+  if (other !== null && pickFrom([other]) !== undefined) list.push({ html: sent(other), kind: 'wrong-op' });
+  while (list.length < 3) list.push({ html: sent(pickFrom([r + 1, r - 1, r + 2, r - 2, r + 3, r - 3])), kind: 'wrong-count' });
   return rng.shuffle(list);
 }
 
@@ -430,7 +432,10 @@ export function hint(item, answer, phase = 0) {
       return `${N(fmt(t))} לא נמצא בין ${a} ל-${b}. צריך מספר שגדול מ-${a} וגם קטן מ-${b}.`;
     }
     case 'problem': {
-      if (phase === 1) return item.options[answer].kind === 'number-only' ? 'בתשובה מילולית כותבים משפט שלם שעונה על השאלה, לא רק מספר.' : 'בדקי שהמספר במשפט הוא התוצאה של התרגיל.';
+      if (phase === 1) {
+        if (item.options[answer].kind === 'wrong-op') return item.op === '+' ? 'בדקי: חיבור או חיסור? כשמחפשים את הכול ביחד, מחברים.' : 'בדקי: חיבור או חיסור? כשמחפשים מה נשאר, מחסרים.';
+        return 'בדקי שוב את החישוב.';
+      }
       const r = evaluate(item, answer, 0);
       if (r.kind === 'sign') return "מילים כמו 'בסך הכול' או 'יחד' אומרות שמחברים. מילים כמו 'נשארו' אומרות שמחסרים.";
       if (r.kind === 'order') return 'בחיסור כותבים קודם את מה שהיה, ואחר כך את מה שירד.';

@@ -91,9 +91,9 @@ export function createLine({ mode, t, segment = null, drag = false, onChange = (
       frog.classList.add('invite');
       // "drag me" cue next to the frog, under the chip's row (never over the number chip); gone for good after the first move
       cue = svg('g', { class: 'lp-cue', 'data-role': 'cue' });
-      cue.append(svg('rect', { x: 66, y: 52, width: 158, height: 32, rx: 16 }),
-        svg('text', { x: 118, y: 74, 'text-anchor': 'middle', 'font-size': 20 }, 'גררי אותי'),
-        svg('text', { x: 190, y: 74, 'text-anchor': 'middle', 'font-size': 20, direction: 'ltr' }, '◀ ▶'));
+      cue.append(svg('rect', { x: 84, y: 52, width: 158, height: 32, rx: 16 }),
+        svg('text', { x: 136, y: 74, 'text-anchor': 'middle', 'font-size': 20 }, 'גררי אותי'),
+        svg('text', { x: 208, y: 74, 'text-anchor': 'middle', 'font-size': 20, direction: 'ltr' }, '◀ ▶'));
       root.append(cue);
     }
     root.append(stem, frog);
