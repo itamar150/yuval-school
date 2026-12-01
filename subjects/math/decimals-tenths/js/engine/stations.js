@@ -254,12 +254,13 @@ const GEN = {
 };
 export const crosses = (a, b) => { for (let W = 1; W <= 6; W += 1) if (a < W * 10 && W * 10 < b) return true; return false; };
 
-function draw(type, rng, used, force, level, avoid) {
-  for (let i = 0; i < 500; i += 1) {
+function draw(type, rng, used, force, level, avoid, lastRound) {
+  for (let i = 0; i < 600; i += 1) {
     const spec = GEN[type](rng, force, level);
     if (force && type === 'between' && !crosses(spec.a, spec.b)) continue;
     const k = keyOf(spec);
-    if (avoid && i < 300 && avoid.has(k)) continue; // a question of the last rounds: only when there is nothing else
+    if (avoid && i < 250 && avoid.has(k)) continue; // first try: nothing from the last rounds
+    if (lastRound && i < 500 && lastRound.has(k)) continue; // small pools: at least nothing from the round just played
     if (type !== 'problem' && used.has(k)) continue;
     if (type === 'problem' && [...used].some((u) => u.startsWith(`pr:${spec.tpl}:`))) continue; // different template each time
     used.add(k);
@@ -290,9 +291,10 @@ export function practiceRound(stationId, seed, { level = 1, recent = [] } = {}) 
   const rng = mulberry32(seed);
   const used = new Set();
   const avoid = new Set(recent);
+  const lastRound = new Set(recent.slice(-(ROUND_SIZE[stationId] || 8))); // recent is newest-last
   const plan = LEVEL_PLAN[level] || PLAN;
   let specs = [];
-  const take = (type, force) => draw(type, rng, used, force, level, avoid);
+  const take = (type, force) => draw(type, rng, used, force, level, avoid, lastRound);
   if (stationId === 'words' && level === 2) { // reversal traps come in pairs: 2.5 and 5.2 in the same round
     for (let i = 0; i < 2; i += 1) {
       let t; let tries = 0;
@@ -315,7 +317,7 @@ export function practiceRound(stationId, seed, { level = 1, recent = [] } = {}) 
         const wholeEnd = [8, 18, 28, 38, 48, 10, 20, 30, 40, 50].map((a) => ({ type: 'between', a, b: a + 2 }));
         const edges = [[1, 3], [2, 4], [3, 5], [4, 6], [5, 7], [54, 56], [55, 57], [56, 58], [57, 59]].map(([a, b]) => ({ type: 'between', a, b }));
         // the questions of the last rounds come last in line
-        const pool = (list, k) => { const fresh = rng.shuffle(list.filter((s) => !avoid.has(keyOf(s)))); const old = rng.shuffle(list.filter((s) => avoid.has(keyOf(s)))); return [...fresh, ...old].slice(0, k); };
+        const pool = (list, k) => { const fresh = rng.shuffle(list.filter((s) => !avoid.has(keyOf(s)))); const old = rng.shuffle(list.filter((s) => avoid.has(keyOf(s)) && !lastRound.has(keyOf(s)))); const last = rng.shuffle(list.filter((s) => lastRound.has(keyOf(s)))); return [...fresh, ...old, ...last].slice(0, k); };
         specs.push(...rng.shuffle([...pool(crossing, 2), ...pool(wholeEnd, 3), ...pool(edges, 3)]));
         continue;
       }

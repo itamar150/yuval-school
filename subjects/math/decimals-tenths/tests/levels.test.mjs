@@ -301,3 +301,16 @@ test('word-problem sentence options are always 3 real, different numbers at ever
     assert.equal(nums[it.options.findIndex((o) => o.kind === 'correct')], fmt(it.r), `${it.key}`);
   }
 });
+
+test('consecutive practice rounds do not repeat questions (fractions level 2 keeps 0.5 in every round on purpose)', async () => {
+  const { pushRecent } = await import('../js/engine/levels.js');
+  for (const { id } of STATIONS) for (const level of [1, 2, 3]) {
+    let recent = []; let prev = new Set(); let worst = 0;
+    for (let r = 0; r < 120; r += 1) {
+      const keys = practiceRound(id, 5000 + r * 13, { level, recent }).map((i) => i.key);
+      worst = Math.max(worst, keys.filter((k) => prev.has(k)).length);
+      prev = new Set(keys); recent = pushRecent(recent, keys);
+    }
+    assert.ok(worst <= (id === 'fractions' && level === 2 ? 1 : 0), `${id} L${level}: ${worst} repeated`);
+  }
+});

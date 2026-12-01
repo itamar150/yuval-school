@@ -1972,7 +1972,8 @@ console.log('QUIZ-004: the word-problem exercise is entered box by box');
       await click('.sign-btn[data-op="-"]'); // fix the sign; the result still has to be fixed
       eq((await boxes())[1].bad, false, 'a new sign takes the red away');
       await click('.pbox[data-k="3"]');
-      for (let i = 0; i < 3; i += 1) await click('.key[data-k="back"]');
+      await click('.key[data-k="back"]'); // one ⌫ clears a red box
+      eq((await boxes())[3].t, '', 'one ⌫ clears the red result box');
       await typePad(fmt(sub.r));
       ok(!(await checkOff()), 'check is on after the change');
       await click('#check');

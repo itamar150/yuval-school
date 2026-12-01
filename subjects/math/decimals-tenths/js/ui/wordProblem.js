@@ -36,6 +36,7 @@ export function createProblem({ item, onChange = () => {} }) {
     },
     onBackEmpty: () => {
       if (locked) return;
+      if (state[active] === 'bad' && vals[active] !== '') { vals[active] = ''; state[active] = 'idle'; paint(); onChange(); return; } // ⌫ on a red box clears it
       let k = active - 1;
       while (k >= 0 && state[k] === 'ok') k -= 1;
       if (k >= 0) choose(k);
@@ -54,7 +55,8 @@ export function createProblem({ item, onChange = () => {} }) {
   function choose(k) {
     if (locked || state[k] === 'ok') return;
     active = k;
-    if (k !== 1) pad.input.value = vals[k];
+    // a red (wrong) box: the next key starts a new number instead of being added to the wrong one
+    if (k !== 1) pad.input.value = state[k] === 'bad' ? '' : vals[k];
     paint();
   }
   function pickOp(op) {
@@ -103,7 +105,7 @@ export function createProblem({ item, onChange = () => {} }) {
       if (phase !== 0 || !result?.marks) return;
       result.marks.forEach((right, k) => { state[k] = right ? 'ok' : 'bad'; });
       const first = state.findIndex((s) => s !== 'ok');
-      if (first >= 0) { active = first; if (first !== 1) pad.input.value = vals[first]; }
+      if (first >= 0) { active = first; if (first !== 1) pad.input.value = ''; } // typing replaces the red value
       paint();
     },
     markCorrect() { if (phase === 0) { state.fill('ok'); paint(); } },
