@@ -8,12 +8,14 @@
   "scripts": {
     "test:math": "npm run test --prefix subjects/math/exam-nov",
     "test:tenths": "npm run test --prefix subjects/math/decimals-tenths",
+    "test:halacha": "npm run test --prefix subjects/halacha/tfila",
     "test:site": "node --test tests/catalog.test.mjs",
     "e2e:math": "npm run e2e --prefix subjects/math/exam-nov",
     "e2e:tenths": "npm run e2e --prefix subjects/math/decimals-tenths",
     "e2e:tora": "npm run e2e --prefix subjects/tora/midbar",
+    "e2e:halacha": "npm run e2e --prefix subjects/halacha/tfila",
     "e2e:site": "node tests/site.e2e.mjs",
-    "test": "npm run test:math && npm run test:tenths && npm run test:site && npm run e2e:math && npm run e2e:tenths && npm run e2e:tora && npm run e2e:site",
+    "test": "npm run test:math && npm run test:tenths && npm run test:halacha && npm run test:site && npm run e2e:math && npm run e2e:tenths && npm run e2e:tora && npm run e2e:halacha && npm run e2e:site",
     "live:math": "node subjects/math/exam-nov/tests/live.mjs https://itamar150.github.io/yuval-school/subjects/math/exam-nov/",
     "live:tenths": "node subjects/math/decimals-tenths/tests/live.mjs https://itamar150.github.io/yuval-school/subjects/math/decimals-tenths/",
     "live:site": "node tests/site.e2e.mjs https://itamar150.github.io/yuval-school/"

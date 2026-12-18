@@ -10,4 +10,7 @@ export const SUBJECTS = [
   { id: 'tora', title: 'תורה', color: '#8b5cf6', units: [
     { id: 'midbar', title: 'מסע במדבר', date: null, path: 'midbar/' },
   ] },
+  { id: 'halacha', title: 'הלכה', color: '#0e9f6e', units: [
+    { id: 'tfila', title: 'ברכות השחר ותפילת שמונה עשרה', date: '2026-12-23', path: 'tfila/' },
+  ] },
 ];
