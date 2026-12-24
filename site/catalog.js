@@ -4,6 +4,7 @@
 // "date" is 'YYYY-MM-DD' or null. "path" is relative to the subject page and ends with '/'.
 export const SUBJECTS = [
   { id: 'math', title: 'מתמטיקה', color: '#4f7cff', units: [
+    { id: 'fractions-mixed', title: 'בוחן 28.12 – שברים ומספרים מעורבים', date: '2026-12-28', path: 'fractions-mixed/' },
     { id: 'decimals-tenths', title: 'בוחן 3.12 – שברים עשרוניים', date: '2026-12-03', path: 'decimals-tenths/' },
     { id: 'exam-nov', title: 'מבחן נובמבר', date: null, path: 'exam-nov/' },
   ] },

@@ -45,15 +45,15 @@ await page.waitForSelector('#units a.unit');
 eq(await page.title(), 'מתמטיקה – בית הספר של יובל', 'math page title');
 eq(await texts('h1'), ['מתמטיקה'], 'math h1');
 const math = SUBJECTS.find((s) => s.id === 'math');
-eq(await page.$$eval('#units a.unit', (a) => a.length), 2, 'math has exactly 2 cards');
+eq(await page.$$eval('#units a.unit', (a) => a.length), 3, 'math has exactly 3 cards');
 eq(await texts('#units .unit-title'), math.units.map((u) => u.title), 'math cards in catalog order');
-eq(await texts('#units .unit-date'), ['3.12.2026'], 'only the first card has a date, shown as 3.12.2026');
-eq(await page.$$eval('#units a.unit', (a) => a.map((x) => x.getAttribute('href'))), ['decimals-tenths/', 'exam-nov/'], 'unit hrefs');
+eq(await texts('#units .unit-date'), ['28.12.2026', '3.12.2026'], 'the two quizzes have a date');
+eq(await page.$$eval('#units a.unit', (a) => a.map((x) => x.getAttribute('href'))), ['fractions-mixed/', 'decimals-tenths/', 'exam-nov/'], 'unit hrefs');
 eq(await page.$eval('#all-subjects', (a) => a.getAttribute('href')), '../../', 'back link');
 await noScroll('math page');
 
 // each card opens its game
-for (const [unit, ready] of [['decimals-tenths', '.stations'], ['exam-nov', '.start']]) {
+for (const [unit, ready] of [['fractions-mixed', '.stations'], ['decimals-tenths', '.stations'], ['exam-nov', '.start']]) {
   await page.goto(base + 'subjects/math/', { waitUntil: 'networkidle2' });
   await page.waitForSelector('#units a.unit');
   await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle2' }), page.click(`a.unit[data-unit="${unit}"]`)]);

@@ -54,6 +54,7 @@ test('every subject has a shell page with its own data-subject and a title', () 
 test('the catalog content the spec fixes', () => {
   const math = SUBJECTS.find((s) => s.id === 'math');
   assert.deepEqual(math.units.map((u) => [u.id, u.title, u.date, u.path]), [
+    ['fractions-mixed', 'בוחן 28.12 – שברים ומספרים מעורבים', '2026-12-28', 'fractions-mixed/'],
     ['decimals-tenths', 'בוחן 3.12 – שברים עשרוניים', '2026-12-03', 'decimals-tenths/'],
     ['exam-nov', 'מבחן נובמבר', null, 'exam-nov/'],
   ]);
